@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "properties": {
+    "label": {"$ref": "common_types.json#/$defs/DynamicString"},
+    "setpoint": {"$ref": "common_types.json#/$defs/DynamicNumber"},
+    "confirm": {"$ref": "common_types.json#/$defs/Action"}
+  },
+  "required": ["setpoint"]
+}

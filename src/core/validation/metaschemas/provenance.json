@@ -1,0 +1,41 @@
+{
+  "source": "jsonschema-specifications==2025.9.1 (official 2020-12 resources)",
+  "resources": {
+    "https://json-schema.org/draft/2020-12/meta/content": {
+      "file": "content.json",
+      "compactSha256": "e110ec8ae8a4653fb46bc24365ed4ad1d77da2444fbe77be8767b50a3c4283d5"
+    },
+    "https://json-schema.org/draft/2020-12/meta/core": {
+      "file": "core.json",
+      "compactSha256": "8bcd2d386c80256722b64c36c2f105794dbb86bee4c334d91d8bdc559840c5bb"
+    },
+    "https://json-schema.org/draft/2020-12/meta/unevaluated": {
+      "file": "unevaluated.json",
+      "compactSha256": "c79be5f9b1a1e053e2525cf0a417f595cdfe4d26d27070f37904666f0a68c3a7"
+    },
+    "https://json-schema.org/draft/2020-12/meta/meta-data": {
+      "file": "meta-data.json",
+      "compactSha256": "74a13f05feb144c5ea242906a1b5622d55774f4c7ca569f5885a960cc2f0b751"
+    },
+    "https://json-schema.org/draft/2020-12/meta/applicator": {
+      "file": "applicator.json",
+      "compactSha256": "0548cdb494bdffd7794974634594588d425c83ec1c617f53e3602974791d1a50"
+    },
+    "https://json-schema.org/draft/2020-12/meta/format-annotation": {
+      "file": "format-annotation.json",
+      "compactSha256": "7c6c5306d38b2938f629089d6caff3cf51977ecc86e0c0de4c95120a2ce4c2ff"
+    },
+    "https://json-schema.org/draft/2020-12/meta/validation": {
+      "file": "validation.json",
+      "compactSha256": "cc9a49b800be8da6c6e4f75fbd8af500fcaef7c1bf54a55591e39dfff7988cee"
+    },
+    "https://json-schema.org/draft/2020-12/schema": {
+      "file": "schema.json",
+      "compactSha256": "b5c4ec400eecde90b235dedfee94bac94d049001ccbbf8a4c3c72a1cb551fa6b"
+    },
+    "https://json-schema.org/draft/2020-12/meta/format-assertion": {
+      "file": "format-assertion.json",
+      "compactSha256": "bd72f85a42d057d2948e433a389aa42170bf9a8a634f0ba9d95b47b9f540baba"
+    }
+  }
+}

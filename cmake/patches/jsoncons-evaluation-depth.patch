@@ -1,0 +1,43 @@
+--- a/include/jsoncons_ext/jsonschema/common/validator.hpp
++++ b/include/jsoncons_ext/jsonschema/common/validator.hpp
+@@ -24,10 +24,17 @@
+ namespace jsoncons {
+ namespace jsonschema {
+     
++    struct evaluation_key_hash {
++        std::size_t operator()(const std::pair<const void*,const void*>& key) const noexcept {
++            return std::hash<const void*>{}(key.first) ^ (std::hash<const void*>{}(key.second) << 1);
++        }
++    };
+     // Scoped work counter; independent from JSON nesting depth and error count.
+     struct evaluation_work {
+         std::size_t remaining;
+         std::size_t visited{0};
++        std::size_t depth{0};
++        std::unordered_set<std::pair<const void*,const void*>,evaluation_key_hash> active;
+     };
+     inline thread_local evaluation_work* active_evaluation_work = nullptr;
+     class evaluation_work_scope {
+@@ -258,6 +265,22 @@
+                 --active_evaluation_work->remaining;
+                 ++active_evaluation_work->visited;
+             }
++            struct depth_scope {
++                evaluation_work* work;
++                std::pair<const void*,const void*> key;
++                depth_scope(evaluation_work* w, const void* validator, const void* value)
++                    : work(w), key(validator,value) {
++                    if (!work) return;
++                    if (work->depth >= 2048)
++                        throw std::runtime_error("Schema evaluation depth limit exceeded");
++                    if (!work->active.insert(key).second)
++                        throw std::runtime_error("Schema reference evaluation cycle");
++                    ++work->depth;
++                }
++                ~depth_scope() {
++                    if (work) { work->active.erase(key); --work->depth; }
++                }
++            } depth_guard(active_evaluation_work, this, std::addressof(instance));
+             return do_validate(context, instance, instance_location, results, reporter, patch);
+         }
+ 

@@ -1,0 +1,164 @@
+// SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
+// SPDX-License-Identifier: Apache-2.0
+
+#include "viewersession.h"
+#include "jsonlines.h"
+#include "viewerintegration.h"
+#include <transport/jsonltransport.h>
+#include <transport/stdiodevice.h>
+#include <transport/websockettransport.h>
+#include <catalogsample.h>
+#include <QCommandLineParser>
+#include <QDir>
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QJsonDocument>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QRegularExpression>
+#include <QTextStream>
+#include <QTimer>
+
+static QString discoverExamples()
+{
+    const QString relative = QStringLiteral("third_party/a2ui/catalogs/basic/v1/examples");
+    const QStringList candidates{QDir(QStringLiteral(A2UI_VIEWER_SOURCE_ROOT)).filePath(relative),
+        QDir::current().filePath(relative), QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("../../../") + relative),
+        QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("examples"))};
+    for (const auto &candidate : candidates) if (QDir(candidate).exists()) return QDir(candidate).absolutePath();
+    return {};
+}
+int main(int argc, char *argv[])
+{
+    QGuiApplication app(argc, argv);
+    app.setApplicationName(QStringLiteral("a2ui-viewer"));
+    app.setApplicationVersion(QStringLiteral("0.1.0"));
+    QQuickStyle::setStyle(QStringLiteral("Basic"));
+    QCommandLineParser parser;
+    parser.setApplicationDescription(QStringLiteral("A2UI 1.0 desktop gallery and message replay"));
+    parser.addHelpOption(); parser.addVersionOption();
+    parser.addOptions({
+        {{QStringLiteral("examples")}, QStringLiteral("Sample directory"), QStringLiteral("DIR")},
+        {{QStringLiteral("replay")}, QStringLiteral("Replay a JSON file (auto-play unless --step is set)"), QStringLiteral("FILE")},
+        {{QStringLiteral("step")}, QStringLiteral("Process exactly N messages"), QStringLiteral("N")},
+        {{QStringLiteral("screenshot")}, QStringLiteral("Render to PNG and exit; errors and QML warnings fail"), QStringLiteral("OUT.png")},
+        {{QStringLiteral("list")}, QStringLiteral("List available samples and exit")},
+        {{QStringLiteral("dump-catalog")}, QStringLiteral("Emit the generated sample HMI catalog and exit")},
+        {{QStringLiteral("dark")}, QStringLiteral("Use dark appearance")},
+        {{QStringLiteral("light")}, QStringLiteral("Use light appearance")},
+        {{QStringLiteral("stdio")}, QStringLiteral("Live JSONL agent on stdin/stdout")},
+        {{QStringLiteral("ws")}, QStringLiteral("Live WebSocket agent"), QStringLiteral("URL")},
+        {{QStringLiteral("size")}, QStringLiteral("Window size (default 1280x800)"), QStringLiteral("WxH")}
+    });
+    parser.process(app);
+    const auto fail = [](const QString &message) { QTextStream(stderr) << message << '\n'; return 2; };
+    const bool live = parser.isSet(QStringLiteral("stdio")) || parser.isSet(QStringLiteral("ws"));
+    if (live && (parser.isSet(QStringLiteral("replay")) || parser.isSet(QStringLiteral("step"))
+        || parser.isSet(QStringLiteral("screenshot")) || parser.isSet(QStringLiteral("list"))))
+        return fail(QStringLiteral("Live transport cannot be combined with replay/step/screenshot/list"));
+    if (parser.isSet(QStringLiteral("stdio")) && parser.isSet(QStringLiteral("ws")))
+        return fail(QStringLiteral("Choose --stdio or --ws"));
+    if (parser.isSet(QStringLiteral("dump-catalog"))) {
+        try { QTextStream(stdout) << QJsonDocument(catalogsample::document()).toJson(QJsonDocument::Indented); return 0; }
+        catch (const std::exception &error) { return fail(QString::fromUtf8(error.what())); }
+    }
+    if (parser.isSet(QStringLiteral("dark")) && parser.isSet(QStringLiteral("light"))) return fail(QStringLiteral("Choose --dark or --light"));
+    int steps = -1;
+    if (parser.isSet(QStringLiteral("step"))) {
+        bool valid = false; steps = parser.value(QStringLiteral("step")).toInt(&valid);
+        if (!valid || steps < 0) return fail(QStringLiteral("--step requires a nonnegative integer"));
+    }
+    int width = 1280, height = 800;
+    if (parser.isSet(QStringLiteral("size"))) {
+        const auto size = QRegularExpression(QStringLiteral("^(\\d+)x(\\d+)$")).match(parser.value(QStringLiteral("size")));
+        if (!size.hasMatch()) return fail(QStringLiteral("--size requires WxH"));
+        width = size.captured(1).toInt(); height = size.captured(2).toInt();
+        if (width < 640 || height < 480 || width > 8192 || height > 8192) return fail(QStringLiteral("--size must be between 640x480 and 8192x8192"));
+    }
+    a2ui::transport::StdioDevice stdio;
+    std::unique_ptr<a2ui::transport::Transport> transport;
+    ViewerSession session; // Destroy the session before its transport and endpoints.
+    session.addCatalog(a2ui::Catalog(a2ui::CatalogApi::fromJson(catalogsample::document())));
+    const auto examples = parser.isSet(QStringLiteral("examples")) ? parser.value(QStringLiteral("examples")) : discoverExamples();
+    if (!QDir(examples).exists() || examples.isEmpty()) return fail(QStringLiteral("Examples directory not found; use --examples DIR"));
+    session.discoverExamples(examples);
+    if (parser.isSet(QStringLiteral("list"))) {
+        const auto *samples = session.samples();
+        QTextStream output(stdout);
+        for (int row = 0; row < samples->rowCount(); ++row)
+            output << samples->data(samples->index(row, 0), ViewerRecords::Title).toString() << '\t'
+                   << samples->data(samples->index(row, 0), ViewerRecords::Source).toString() << '\n';
+        return 0;
+    }
+    const QString replay = parser.isSet(QStringLiteral("replay")) ? parser.value(QStringLiteral("replay"))
+        : QDir(examples).filePath(QStringLiteral("scaffold-simple-login-form.json"));
+    if (!live && !session.loadFile(replay)) return fail(QStringLiteral("Could not load replay: ") + replay);
+    if (parser.isSet(QStringLiteral("stdio"))) {
+        if (!stdio.start()) return fail(QStringLiteral("Could not open asynchronous stdio"));
+        auto jsonl = std::make_unique<a2ui::transport::JsonlTransport>(&stdio, &stdio);
+        session.connectTransport(*jsonl);
+        QTimer::singleShot(0, jsonl.get(), &a2ui::transport::JsonlTransport::start);
+        transport = std::move(jsonl);
+    }
+    if (parser.isSet(QStringLiteral("ws"))) {
+#if A2UI_HAS_WEBSOCKETS
+        auto socket = std::make_unique<a2ui::transport::WebSocketTransport>();
+        session.connectTransport(*socket);
+        if (!socket->open(QUrl(parser.value(QStringLiteral("ws"))))) return fail(QStringLiteral("Could not open WebSocket"));
+        transport = std::move(socket);
+#else
+        return fail(QStringLiteral("QtWebSockets is unavailable in this build"));
+#endif
+    }
+    qmlRegisterType<JsonLines>("A2uiViewer.Models", 1, 0, "JsonLines");
+    qmlRegisterUncreatableType<a2ui::SurfaceModel>("A2uiViewer.Models", 1, 0, "SurfaceModel", QStringLiteral("Owned by ViewerSession"));
+    int qmlWarnings = 0;
+    bool screenshotSaved = false;
+    auto engineOwner = std::make_unique<QQmlApplicationEngine>();
+    auto &engine = *engineOwner;
+    engine.addImportPath(QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("../../qml")));
+    prepareViewerIntegration(engine);
+    engine.rootContext()->setContextProperty(QStringLiteral("viewerSession"), &session);
+    engine.rootContext()->setContextProperty(QStringLiteral("initialWidth"), width);
+    engine.rootContext()->setContextProperty(QStringLiteral("initialHeight"), height);
+    engine.rootContext()->setContextProperty(QStringLiteral("initialAppearance"), parser.isSet(QStringLiteral("dark")) ? 2 : parser.isSet(QStringLiteral("light")) ? 1 : 0);
+    engine.rootContext()->setContextProperty(QStringLiteral("integratedSurface"), viewerHasRealSurface);
+    QObject::connect(&engine, &QQmlEngine::warnings, &app, [&](const QList<QQmlError> &warnings) {
+        qmlWarnings += int(warnings.size());
+        for (const auto &warning : warnings) session.reportViewerError(QStringLiteral("QML"), warning.toString());
+    });
+    QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
+    engine.loadFromModule(QStringLiteral("A2uiViewer"), QStringLiteral("Main"));
+    if (engine.rootObjects().isEmpty()) return 1;
+    if (steps >= 0) session.advance(steps);
+    else if (parser.isSet(QStringLiteral("screenshot"))) session.advance(session.total());
+    else session.play();
+    if (parser.isSet(QStringLiteral("screenshot"))) {
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        if (!window) return fail(QStringLiteral("Gallery did not create a window"));
+        // Allow Controls layout, font loading and the software renderer to settle.
+        QTimer::singleShot(450, &app, [&, window] {
+            const QImage image = window->grabWindow();
+            screenshotSaved = !image.isNull() && image.save(parser.value(QStringLiteral("screenshot")), "PNG");
+            app.exit(screenshotSaved ? 0 : 1);
+        });
+    }
+    const int result = app.exec();
+    engineOwner.reset(); // Include teardown warnings in screenshot mode's verdict.
+    if (parser.isSet(QStringLiteral("screenshot"))) {
+        QTextStream(stdout) << "screenshot=" << (screenshotSaved ? "saved" : "failed") << " processed=" << session.processed()
+            << '/' << session.total() << " errors=" << session.errorCount() << " qmlWarnings=" << qmlWarnings
+            << " integration=" << (viewerHasRealSurface ? "real" : "stand-in") << '\n';
+        // Preserve full diagnostics in batch screenshot evidence, including the
+        // offending component/path. A count alone cannot distinguish causes.
+        auto *records = session.errors();
+        for (int row = 0; row < records->rowCount(); ++row)
+            QTextStream(stdout) << "diagnostic=" << QString::fromUtf8(QJsonDocument::fromVariant(QVariantMap{
+                {QStringLiteral("origin"), records->data(records->index(row, 0), ViewerRecords::Title)},
+                {QStringLiteral("detail"), records->data(records->index(row, 0), ViewerRecords::Detail)}}).toJson(QJsonDocument::Compact)) << '\n';
+        return result == 0 && screenshotSaved && session.errorCount() == 0 && qmlWarnings == 0 && viewerHasRealSurface ? 0 : 1;
+    }
+    return result;
+}

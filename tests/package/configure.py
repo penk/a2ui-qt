@@ -1,0 +1,99 @@
+# SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
+# SPDX-License-Identifier: Apache-2.0
+
+"""Configure-only regressions for package discovery and subdirectory isolation."""
+import argparse
+from pathlib import Path
+import subprocess
+import tempfile
+
+p = argparse.ArgumentParser()
+p.add_argument('--source', required=True)
+p.add_argument('--qt-dir', required=True)
+a = p.parse_args()
+source = Path(a.source)
+
+
+def run(case, text, success=True):
+    with tempfile.TemporaryDirectory(prefix='a2ui-config-') as tmp:
+        work = Path(tmp)
+        (work / 'CMakeLists.txt').write_text(
+            'cmake_minimum_required(VERSION 3.24)\nproject(Probe LANGUAGES CXX)\n'
+            + text)
+        result = subprocess.run(['cmake', '-S', str(work), '-B', str(work / 'build'),
+                                 '-G', 'Ninja', f'-DQt6_DIR={a.qt_dir}'],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        print(f'{case}: exit {result.returncode}\n{result.stdout}', flush=True)
+        return (result.returncode == 0) == success
+
+
+# Generate just the package metadata. Empty exports isolate discovery from linking.
+package = f'''
+include(CMakePackageConfigHelpers)
+set(A2UI_INSTALL_QMLDIR lib/qml)
+set(A2UI_HAS_WEBSOCKETS FALSE)
+find_package(Qt6 REQUIRED COMPONENTS Core)
+math(EXPR _newer_minor "${{Qt6Core_VERSION_MINOR}} + 1")
+set(Qt6Core_VERSION_MINOR "${{_newer_minor}}")
+configure_package_config_file("{source}/cmake/A2uiConfig.cmake.in"
+    "${{CMAKE_BINARY_DIR}}/sdk/A2uiConfig.cmake" INSTALL_DESTINATION lib/cmake/A2ui)
+foreach(component Core Contract Basic Quick Transport)
+    file(WRITE "${{CMAKE_BINARY_DIR}}/sdk/A2ui${{component}}Targets.cmake" "")
+endforeach()
+set(A2ui_DIR "${{CMAKE_BINARY_DIR}}/sdk")
+'''
+# A binary SDK built with a newer Qt minor must refuse this kit.
+results = [run('built-Qt-minimum', package + '''
+find_package(A2ui QUIET CONFIG COMPONENTS Core)
+if(A2ui_FOUND)
+    message(FATAL_ERROR "SDK built with a newer Qt minor accepted this kit")
+endif()
+''')]
+# For other cases use this kit's build version, as a real install would.
+package = package.replace('set(Qt6Core_VERSION_MINOR "${_newer_minor}")', '')
+results.append(run('optional-Quick-and-repeat', package + '''
+set(CMAKE_DISABLE_FIND_PACKAGE_Qt6Quick ON)
+find_package(A2ui REQUIRED CONFIG COMPONENTS Core OPTIONAL_COMPONENTS Quick)
+if(NOT A2ui_Core_FOUND OR A2ui_Quick_FOUND)
+    message(FATAL_ERROR "Optional Quick availability reported incorrectly")
+endif()
+unset(CMAKE_DISABLE_FIND_PACKAGE_Qt6Quick)
+find_package(A2ui REQUIRED CONFIG COMPONENTS Core Quick)
+if(NOT A2ui_Core_FOUND OR NOT A2ui_Quick_FOUND)
+    message(FATAL_ERROR "Repeated discovery did not recover Quick")
+endif()
+'''))
+results.append(run('consumer-QML-cache', package + '''
+set(QML_IMPORT_PATH "host/cache" CACHE STRING "host imports")
+set(QML_IMPORT_PATH "host/local")
+find_package(A2ui REQUIRED CONFIG COMPONENTS Quick)
+find_package(A2ui REQUIRED CONFIG COMPONENTS Quick)
+get_property(cached CACHE QML_IMPORT_PATH PROPERTY VALUE)
+if(NOT cached STREQUAL "host/cache" OR NOT QML_IMPORT_PATH STREQUAL "host/local")
+    message(FATAL_ERROR "Package changed consumer QML_IMPORT_PATH")
+endif()
+if(NOT A2UI_QML_DIR)
+    message(FATAL_ERROR "Package did not export A2UI_QML_DIR")
+endif()
+'''))
+subdirectory = f'''
+set(A2UI_BUILD_TESTS OFF CACHE BOOL "")
+set(A2UI_BUILD_TOOLS OFF CACHE BOOL "")
+set(A2UI_BUILD_SAMPLES OFF CACHE BOOL "")
+set(A2UI_INSTALL OFF CACHE BOOL "")
+add_subdirectory("{source}" a2ui)
+file(WRITE "${{CMAKE_BINARY_DIR}}/parent.cpp" "int parent() {{ return 1; }}")
+add_library(parent "${{CMAKE_BINARY_DIR}}/parent.cpp")
+get_target_property(kind parent TYPE)
+if(NOT kind STREQUAL STATIC_LIBRARY)
+    message(FATAL_ERROR "Subproject changed parent's default library type")
+endif()
+get_property(cached CACHE BUILD_SHARED_LIBS PROPERTY TYPE SET)
+if(cached)
+    message(FATAL_ERROR "Subproject created global BUILD_SHARED_LIBS cache entry")
+endif()
+'''
+results.append(run('parent-library-default', subdirectory))
+results.append(run('install-disabled-absolute-libdir',
+                   'set(CMAKE_INSTALL_LIBDIR "/opt/host/lib")\n' + subdirectory))
+raise SystemExit(0 if all(results) else 1)

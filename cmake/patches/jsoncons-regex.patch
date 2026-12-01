@@ -1,0 +1,160 @@
+--- a/include/jsoncons_ext/jsonschema/evaluation_options.hpp
++++ b/include/jsoncons_ext/jsonschema/evaluation_options.hpp
+@@ -8,6 +8,8 @@
+ #define JSONCONS_EXT_JSONSCHEMA_EVALUATION_OPTIONS_HPP
+ 
+ #include <string>
++#include <functional>
++#include <memory>
+ 
+ namespace jsoncons {
+ namespace jsonschema {
+@@ -43,6 +45,11 @@
+ 
+     class evaluation_options
+     {
++    public:
++        using pattern_predicate = std::function<bool(const std::string&)>;
++        using pattern_compiler = std::function<pattern_predicate(const std::string&)>;
++    private:
++        std::shared_ptr<const pattern_compiler> pattern_compiler_;
+         std::string default_version_;
+         bool require_format_validation_{false};
+         bool compatibility_mode_{false};
+@@ -58,6 +65,16 @@
+         evaluation_options(const evaluation_options& other) = default;
+ 
+         evaluation_options& operator=(const evaluation_options& other) = default;
++
++        const std::shared_ptr<const pattern_compiler>& pattern_compilation() const
++        {
++            return pattern_compiler_;
++        }
++        evaluation_options& pattern_compilation(pattern_compiler compile)
++        {
++            pattern_compiler_ = std::make_shared<const pattern_compiler>(std::move(compile));
++            return *this;
++        }
+ 
+         bool require_format_validation() const
+         {
+@@ -111,7 +128,8 @@
+ 
+         friend bool operator==(const evaluation_options& lhs, const evaluation_options& rhs) 
+         {
+-            return lhs.default_version_ == rhs.default_version_
++            return lhs.pattern_compiler_ == rhs.pattern_compiler_
++                && lhs.default_version_ == rhs.default_version_
+                 && lhs.require_format_validation_ == rhs.require_format_validation_
+                 && lhs.compatibility_mode_ == rhs.compatibility_mode_
+                 && lhs.default_base_uri_ == rhs.default_base_uri_
+--- a/include/jsoncons_ext/jsonschema/common/keyword_validator_factory.hpp
++++ b/include/jsoncons_ext/jsonschema/common/keyword_validator_factory.hpp
+@@ -52,6 +52,16 @@
+             JSONCONS_ASSERT(factory_ != nullptr);
+         }
+         
++        evaluation_options::pattern_predicate compile_pattern(const std::string& pattern)
++        {
++            if (factory_->options().pattern_compilation())
++            {
++                return (*factory_->options().pattern_compilation())(pattern);
++            }
++            std::regex re(pattern, std::regex::ECMAScript);
++            return [re](const std::string& value) { return std::regex_search(value, re); };
++        }
++
+         // keyword validator factories
+         
+         // No dependence on data members
+@@ -84,14 +94,14 @@
+             uri schema_location = context.get_base_uri();
+             std::string custom_message = context.get_custom_message(keyword);
+ 
+-            std::vector<std::pair<std::regex, schema_validator_ptr_type>> pattern_properties;
++            std::vector<std::pair<evaluation_options::pattern_predicate, schema_validator_ptr_type>> pattern_properties;
+             
+             for (const auto& prop : sch.object_range())
+             {
+                 jsoncons::string_view sub_keys[] = {keyword};
+                 pattern_properties.emplace_back(
+                     std::make_pair(
+-                        std::regex(prop.key(), std::regex::ECMAScript),
++                        compile_pattern(std::string(prop.key())),
+                         factory_->make_cross_draft_schema_validator(context, prop.value(), sub_keys, anchor_dict)));
+                 
+             }
+@@ -456,7 +466,7 @@
+         {
+             uri schema_location = context.make_schema_location("pattern");
+             auto pattern_string = sch.template as<std::string>();
+-            auto regex = std::regex(pattern_string, std::regex::ECMAScript);
++            auto regex = compile_pattern(pattern_string);
+             return jsoncons::make_unique<pattern_validator<Json>>(parent, schema_location, context.get_custom_message("pattern"), 
+                 pattern_string, regex);
+         }
+--- a/include/jsoncons_ext/jsonschema/common/keyword_validator.hpp
++++ b/include/jsoncons_ext/jsonschema/common/keyword_validator.hpp
+@@ -32,6 +32,7 @@
+ #include <jsoncons_ext/jsonschema/common/format_validators.hpp>
+ #include <jsoncons_ext/jsonschema/common/uri_wrapper.hpp>
+ #include <jsoncons_ext/jsonschema/common/validator.hpp>
++#include <jsoncons_ext/jsonschema/evaluation_options.hpp>
+ 
+ #if defined(JSONCONS_HAS_STD_REGEX)
+ #include <regex>
+@@ -615,11 +616,11 @@
+         using keyword_validator_ptr_type = std::unique_ptr<keyword_validator<Json>>;
+ 
+         std::string pattern_string_;
+-        std::regex regex_;
++        evaluation_options::pattern_predicate regex_;
+ 
+     public:
+         pattern_validator(const Json& schema, const uri& schema_location, const std::string& custom_message,
+-            const std::string& pattern_string, const std::regex& regex)
++            const std::string& pattern_string, const evaluation_options::pattern_predicate& regex)
+             : keyword_validator<Json>("pattern", schema, schema_location, custom_message), 
+               pattern_string_(pattern_string), regex_(regex)
+         {
+@@ -640,7 +641,7 @@
+ 
+             eval_context<Json> this_context(context, this->keyword());
+ 
+-            if (!std::regex_search(instance.as_cstring(), regex_))
++            if (!regex_(instance.template as<std::string>()))
+             {
+                 std::string message("String '");
+                 message.append(instance.as_cstring());
+@@ -2716,11 +2717,11 @@
+         using keyword_validator_ptr_type = typename keyword_validator<Json>::keyword_validator_ptr_type;
+         using schema_validator_ptr_type = typename schema_validator<Json>::schema_validator_ptr_type;
+ 
+-        std::vector<std::pair<std::regex, schema_validator_ptr_type>> pattern_properties_;
++        std::vector<std::pair<evaluation_options::pattern_predicate, schema_validator_ptr_type>> pattern_properties_;
+ 
+     public:
+         pattern_properties_validator(const Json& schema, const uri& schema_location, const std::string& custom_message,
+-            std::vector<std::pair<std::regex, schema_validator_ptr_type>>&& pattern_properties)
++            std::vector<std::pair<evaluation_options::pattern_predicate, schema_validator_ptr_type>>&& pattern_properties)
+             : keyword_validator<Json>("patternProperties", schema, std::move(schema_location), custom_message),
+               pattern_properties_(std::move(pattern_properties))
+         {
+@@ -2754,7 +2755,7 @@
+                 // check all matching "patternProperties"
+                 for (auto& schema_pp : pattern_properties_)
+                 {
+-                    if (std::regex_search(prop.key(), schema_pp.first)) 
++                    if (schema_pp.first(std::string(prop.key()))) 
+                     {
+                         allowed_properties.insert(std::string(prop.name()));
+                         std::size_t errors = reporter.error_count();
+@@ -2802,7 +2803,7 @@
+                 // check all matching "patternProperties"
+                 for (auto& schema_pp : pattern_properties_)
+                 {
+-                    if (std::regex_search(prop.key(), schema_pp.first)) 
++                    if (schema_pp.first(std::string(prop.key()))) 
+                     {
+                         allowed_properties.insert(std::string(prop.name()));
+                         result = schema_pp.second->walk(prop_context, prop.value() , prop_location, reporter, patch);

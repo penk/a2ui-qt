@@ -1,0 +1,17 @@
+{
+  "vocabulary.json/schema that uses custom metaschema with with no validation vocabulary": {
+    "reason": "Schema keyword '$schema' at https://schema/using/no/validation#/$schema: unsupported dialect: http://localhost:1234/draft2020-12/metaschema-no-validation.json",
+    "tests": [
+      "applicator vocabulary still works",
+      "no validation: valid number",
+      "no validation: invalid number, but it still validates"
+    ]
+  },
+  "vocabulary.json/ignore unrecognized optional vocabulary": {
+    "reason": "Schema keyword '$schema' at https://a2ui.invalid/schema-root#/$schema: unsupported dialect: http://localhost:1234/draft2020-12/metaschema-optional-vocabulary.json",
+    "tests": [
+      "string value",
+      "number value"
+    ]
+  }
+}

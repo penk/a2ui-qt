@@ -1,0 +1,16 @@
+--- a/include/jsoncons_ext/jsonschema/draft202012/schema_validator_factory_202012.hpp
++++ b/include/jsoncons_ext/jsonschema/draft202012/schema_validator_factory_202012.hpp
+@@ -225,6 +225,13 @@
+                     for (const auto& uri : new_context.uris()) 
+                     { 
+                         this->insert_schema(uri, p);
++                        for (const auto& item : sch.object_range())
++                        {
++                            if (known_keywords().find(item.key().c_str()) == known_keywords().end())
++                            {
++                                this->insert_unknown_keyword(uri, std::string(item.key()), item.value());
++                            }
++                        }
+                     }          
+                     break;
+                 }

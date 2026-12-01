@@ -1,0 +1,96 @@
+{
+  "qt-core": {
+    "core/accessibility.yaml": {
+      "out-of-scope.adapter": 7
+    },
+    "core/actions.yaml": {
+      "out-of-scope.legacy-syntax": 3
+    },
+    "core/adapter_conformance.yaml": {
+      "out-of-scope.adapter": 22
+    },
+    "core/add_catalog.yaml": {},
+    "core/agent_function_routing.yaml": {
+      "out-of-scope.version": 1
+    },
+    "core/agent_to_renderer.yaml": {
+      "out-of-scope.version": 3
+    },
+    "core/catalog.yaml": {
+      "out-of-scope.catalog-export": 15,
+      "out-of-scope.version": 24,
+      "out-of-scope.legacy-syntax": 1
+    },
+    "core/common_types.yaml": {
+      "out-of-scope.version": 10
+    },
+    "core/composition_constraints.yaml": {},
+    "core/data_context.yaml": {},
+    "core/data_deletion.yaml": {},
+    "core/data_model.yaml": {},
+    "core/data_model_pointers.yaml": {},
+    "core/error_responses.yaml": {
+      "out-of-scope.version": 1
+    },
+    "core/expressions.yaml": {},
+    "core/functions.yaml": {
+      "out-of-scope.version": 6,
+      "out-of-scope.legacy-syntax": 21
+    },
+    "core/index_function.yaml": {},
+    "core/message_processor_scaling.yaml": {
+      "out-of-scope.scaling": 3
+    },
+    "core/message_processor_v0_8.yaml": {
+      "out-of-scope.legacy": 4,
+      "out-of-scope.version": 5
+    },
+    "core/message_processor_v0_9.yaml": {
+      "out-of-scope.legacy": 42,
+      "out-of-scope.version": 6
+    },
+    "core/message_processor_v1_0.yaml": {
+      "out-of-scope.version": 1,
+      "out-of-scope.legacy-syntax": 1
+    },
+    "core/multi_catalog.yaml": {},
+    "core/node_resolution.yaml": {
+      "out-of-scope.legacy-syntax": 24
+    },
+    "core/reserved_keys.yaml": {},
+    "core/rpc_functions.yaml": {},
+    "core/validation_result.yaml": {},
+    "core/validator_v0_8.yaml": {
+      "out-of-scope.version": 27
+    },
+    "core/validator_v0_9.yaml": {
+      "out-of-scope.legacy": 1,
+      "out-of-scope.version": 39
+    },
+    "core/validator_v1_0.yaml": {}
+  },
+  "qt-quick": {
+    "adapter/adapter_conformance_v0_9.yaml": {
+      "out-of-scope.version": 16
+    },
+    "adapter/markdown_subset.yaml": {},
+    "core/accessibility.yaml": {},
+    "core/adapter_conformance.yaml": {},
+    "e2e/login_form_action.yaml": {},
+    "e2e/v0_9_1/login_form_action.yaml": {
+      "out-of-scope.version": 1
+    },
+    "e2e/missing_surface_error.yaml": {},
+    "e2e/v0_9_1/missing_surface_error.yaml": {
+      "out-of-scope.version": 1
+    },
+    "e2e/newsletter_signup.yaml": {},
+    "e2e/v0_9_1/newsletter_signup.yaml": {
+      "out-of-scope.version": 1
+    },
+    "e2e/restaurant_list_booking.yaml": {},
+    "e2e/v0_9_1/restaurant_list_booking.yaml": {
+      "out-of-scope.version": 1
+    }
+  }
+}

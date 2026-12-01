@@ -1,0 +1,11 @@
+{
+  "catalog": "../catalogs/basic/v1/catalog.json",
+  "data": {},
+  "components": [
+    {
+      "id": "root",
+      "component": "Card",
+      "child": "greeting"
+    }
+  ]
+}

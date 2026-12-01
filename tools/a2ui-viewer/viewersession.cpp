@@ -1,0 +1,239 @@
+// SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
+// SPDX-License-Identifier: Apache-2.0
+
+#include "viewersession.h"
+
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonParseError>
+#include <QtQml/QQmlEngine>
+#include <algorithm>
+
+static QString json(const QJsonValue &value)
+{
+    if (value.isObject()) return QString::fromUtf8(QJsonDocument(value.toObject()).toJson(QJsonDocument::Indented));
+    if (value.isArray()) return QString::fromUtf8(QJsonDocument(value.toArray()).toJson(QJsonDocument::Indented));
+    return QString::fromUtf8(QJsonDocument(QJsonArray{value}).toJson(QJsonDocument::Compact)).mid(1).chopped(1);
+}
+static QString timestamp() { return QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss.zzz")); }
+
+int ViewerRecords::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : int(m_rows.size()); }
+QVariant ViewerRecords::data(const QModelIndex &index, int role) const
+{
+    if (!index.isValid() || index.row() < 0 || index.row() >= m_rows.size()) return {};
+    return m_rows.at(index.row()).value(QString::fromUtf8(roleNames().value(role)));
+}
+QHash<int, QByteArray> ViewerRecords::roleNames() const
+{
+    return {{Title, "title"}, {Detail, "detail"}, {Source, "source"}, {Group, "group"}, {State, "status"}, {Number, "number"}};
+}
+void ViewerRecords::replace(QList<QVariantMap> rows) { beginResetModel(); m_rows = std::move(rows); endResetModel(); }
+void ViewerRecords::append(QVariantMap row, int maximumRows)
+{
+    if (maximumRows > 0 && m_rows.size() >= maximumRows) {
+        const int remove = int(m_rows.size()) - maximumRows + 1;
+        beginRemoveRows({}, 0, remove - 1);
+        m_rows.remove(0, remove);
+        endRemoveRows();
+    }
+    const int next = int(m_rows.size()); beginInsertRows({}, next, next); m_rows.append(std::move(row)); endInsertRows();
+}
+void ViewerRecords::setState(int row, const QString &value)
+{
+    m_rows[row].insert(QStringLiteral("status"), value); emit dataChanged(index(row), index(row), {State});
+}
+
+ViewerSession::ViewerSession(QObject *parent) : QObject(parent)
+{
+    m_timer.setInterval(160);
+    connect(&m_timer, &QTimer::timeout, this, [this] { if (!step() || m_processed == total()) pause(); });
+    createProcessor();
+}
+ViewerSession::~ViewerSession()
+{
+    m_timer.stop();
+    m_live.reset();
+    disconnect(&m_processor->model(), nullptr, this, nullptr);
+    m_listeners.clear();
+    m_processor.reset();
+}
+void ViewerSession::createProcessor()
+{
+    a2ui::ProcessorOptions options;
+    // This is a renderer preview: let NodeResolver expose unknown/cyclic
+    // fallbacks and their diagnostics. Core still enforces input safety,
+    // catalog routing and resource limits without candidate graph validation.
+    options.validationConfig = std::nullopt;
+    m_processor = std::make_unique<a2ui::MessageProcessor>(QList<a2ui::Catalog>{a2ui::Catalog::basic()}, options);
+    for (const auto &catalog : m_catalogs) m_processor->addCatalog(catalog);
+    m_processor->setOutboundListener([this](QJsonObject value) {
+        if (value.contains(QStringLiteral("error"))) appendError(QStringLiteral("Outbound renderer"), json(value));
+        else {
+            m_actions.append({{QStringLiteral("title"), timestamp() + QStringLiteral("  ·  Resolved action")},
+                              {QStringLiteral("detail"), json(value)}}, 1000);
+            emit actionsChanged();
+        }
+    });
+    connect(&m_processor->model(), &a2ui::SurfaceGroupModel::surfaceAdded, this, &ViewerSession::attach);
+    connect(&m_processor->model(), &a2ui::SurfaceGroupModel::surfaceAboutToBeRemoved, this, [this](const QString &id) {
+        if (m_surface && m_surface->id() == id) { m_surface = nullptr; emit surfaceChanged(); emit dataChanged(); }
+        m_listeners.erase(id);
+    });
+    connect(&m_processor->model(), &a2ui::SurfaceGroupModel::surfaceRemoved, this, [this] {
+        if (!m_surface && !surfaceIds().isEmpty()) setActiveSurfaceId(surfaceIds().first());
+        else emit surfaceChanged();
+    });
+}
+void ViewerSession::attach(a2ui::SurfaceModel *surface)
+{
+    QQmlEngine::setObjectOwnership(surface, QQmlEngine::CppOwnership);
+    auto &listeners = m_listeners[surface->id()];
+    listeners.push_back(surface->dataModel().subscribe(a2ui::JsonPointer::parse(u"/"), [this](QJsonValue) { emit dataChanged(); }).handle);
+    listeners.push_back(surface->errors().subscribe([this, id = surface->id()](const a2ui::A2uiErrorInfo &error) {
+        appendError(QStringLiteral("Surface · ") + id, error.code + QStringLiteral(": ") + error.message
+            + (error.path ? QStringLiteral(" [component/path: %1]").arg(*error.path) : QString{}));
+    }));
+    if (!m_surface) m_surface = surface;
+    emit surfaceChanged(); emit dataChanged();
+}
+QStringList ViewerSession::surfaceIds() const { return m_processor ? m_processor->model().surfaceIds() : QStringList{}; }
+QString ViewerSession::activeSurfaceId() const { return m_surface ? m_surface->id() : QString{}; }
+void ViewerSession::setActiveSurfaceId(const QString &id)
+{
+    auto *next = m_processor->model().surface(id);
+    if (next == m_surface) return;
+    m_surface = next; emit surfaceChanged(); emit dataChanged();
+}
+QString ViewerSession::dataJson() const { return m_surface ? json(m_surface->dataModel().jsonSnapshot()) : QStringLiteral("{}"); }
+void ViewerSession::discoverExamples(const QString &directory)
+{
+    m_allSamples.clear();
+    for (const auto &file : QDir(directory).entryInfoList({QStringLiteral("*.json")}, QDir::Files, QDir::Name)) {
+        QFile input(file.absoluteFilePath());
+        if (!input.open(QIODevice::ReadOnly)) continue;
+        const auto doc = QJsonDocument::fromJson(input.readAll()).object();
+        m_allSamples.append({{QStringLiteral("title"), doc.value(QStringLiteral("name")).toString(file.completeBaseName())},
+                             {QStringLiteral("detail"), doc.value(QStringLiteral("description")).toString()},
+                             {QStringLiteral("source"), file.absoluteFilePath()},
+                             {QStringLiteral("group"), file.fileName().startsWith(QLatin1String("scaffold-")) ? QStringLiteral("01  FOUNDATIONS") : QStringLiteral("02  BASIC CATALOG")}});
+    }
+    std::stable_sort(m_allSamples.begin(), m_allSamples.end(), [](const auto &a, const auto &b) {
+        return a.value(QStringLiteral("group")).toString() < b.value(QStringLiteral("group")).toString();
+    });
+    search({});
+}
+void ViewerSession::search(const QString &query)
+{
+    QList<QVariantMap> matches;
+    for (const auto &entry : m_allSamples)
+        if (entry.value(QStringLiteral("title")).toString().contains(query, Qt::CaseInsensitive)
+            || entry.value(QStringLiteral("source")).toString().contains(query, Qt::CaseInsensitive)) matches.append(entry);
+    m_samples.replace(std::move(matches));
+}
+bool ViewerSession::loadFile(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) { reportViewerError(QStringLiteral("File"), file.errorString()); return false; }
+    if (file.size() > 64 * 1024 * 1024) { reportViewerError(QStringLiteral("File"), QStringLiteral("Replay exceeds 64 MiB")); return false; }
+    QJsonParseError failure;
+    const auto document = QJsonDocument::fromJson(file.readAll(), &failure);
+    if (failure.error != QJsonParseError::NoError) { reportViewerError(QStringLiteral("JSON"), failure.errorString()); return false; }
+    return loadDocument(document.isArray() ? QJsonValue(document.array()) : QJsonValue(document.object()), path);
+}
+bool ViewerSession::loadDocument(const QJsonValue &document, const QString &fileName)
+{
+    QJsonArray messages;
+    if (document.isArray()) messages = document.toArray();
+    else if (document.isObject()) {
+        const auto object = document.toObject();
+        if (object.contains(QStringLiteral("messages"))) {
+            if (!object.value(QStringLiteral("messages")).isArray()) {
+                reportViewerError(QStringLiteral("JSON"), QStringLiteral("messages must be an array")); return false;
+            }
+            messages = object.value(QStringLiteral("messages")).toArray();
+        } else messages.append(object);
+    } else { reportViewerError(QStringLiteral("JSON"), QStringLiteral("Expected an object or array")); return false; }
+    m_input = messages;
+    m_fileName = fileName;
+    const auto object = document.toObject();
+    m_title = object.value(QStringLiteral("name")).toString(QFileInfo(fileName).completeBaseName());
+    if (m_title.isEmpty()) m_title = QStringLiteral("Untitled replay");
+    m_description = object.value(QStringLiteral("description")).toString(QStringLiteral("A2UI 1.0 message replay"));
+    reset(); emit scenarioChanged(); return true;
+}
+void ViewerSession::reset()
+{
+    pause();
+    m_live.reset(); emit connectionStatusChanged();
+    // Unmount the Quick resolver synchronously before Core is destroyed.
+    m_surface = nullptr; emit surfaceChanged(); emit dataChanged();
+    m_listeners.clear(); m_processor.reset();
+    m_actions.replace({}); m_errors.replace({});
+    m_processed = 0;
+    m_errorSerial = 0;
+    QList<QVariantMap> rows;
+    for (const auto &message : m_input) {
+        QString type = QStringLiteral("Invalid message");
+        const auto envelope = message.toObject();
+        for (const auto &key : envelope.keys()) if (key != QLatin1String("version")) { type = key; break; }
+        rows.append({{QStringLiteral("title"), type}, {QStringLiteral("detail"), json(message)},
+                     {QStringLiteral("status"), QStringLiteral("pending")}, {QStringLiteral("number"), rows.size() + 1}});
+    }
+    m_messages.replace(std::move(rows)); createProcessor();
+    emit progressChanged(); emit errorsChanged(); emit actionsChanged();
+}
+bool ViewerSession::step()
+{
+    if (m_live || m_processed >= total()) return false;
+    const int row = m_processed++;
+    const auto before = m_errorSerial;
+    try { m_processor->processMessages(m_input.at(row)); }
+    catch (const std::exception &error) {
+        if (m_errorSerial == before) appendError(QStringLiteral("Processing"), QString::fromUtf8(error.what()));
+    }
+    m_messages.setState(row, m_errorSerial == before ? QStringLiteral("processed") : QStringLiteral("error"));
+    emit dataChanged(); emit progressChanged(); return true;
+}
+void ViewerSession::advance(int count) { for (int i = 0; i < count && step(); ++i) {} }
+void ViewerSession::play() { if (m_processed < total()) { m_timer.start(); emit progressChanged(); } }
+void ViewerSession::pause() { m_timer.stop(); emit progressChanged(); }
+void ViewerSession::appendError(const QString &origin, const QString &detail)
+{
+    m_errors.append({{QStringLiteral("title"), timestamp() + QStringLiteral("  ·  ") + origin}, {QStringLiteral("detail"), detail}}, 1000);
+    ++m_errorSerial;
+    emit errorsChanged();
+}
+void ViewerSession::reportViewerError(const QString &origin, const QString &detail) { appendError(origin, detail); }
+
+QString ViewerSession::connectionStatus() const
+{
+    return m_live ? m_live->status() : QStringLiteral("Offline replay");
+}
+void ViewerSession::connectTransport(a2ui::transport::Transport &transport)
+{
+    m_input = {}; reset();
+    m_title = QStringLiteral("Live agent");
+    m_description = QStringLiteral("NON-official a2ui-qt/1 session");
+    m_fileName.clear();
+    m_processor->setOutboundListener({});
+    m_live = std::make_unique<a2ui::transport::TransportSession>(*m_processor, transport);
+    connect(m_live.get(), &a2ui::transport::TransportSession::statusChanged, this, &ViewerSession::connectionStatusChanged);
+    connect(m_live.get(), &a2ui::transport::TransportSession::diagnostic, this, [this](const QString &detail) {
+        appendError(QStringLiteral("Transport"), detail);
+    });
+    connect(m_live.get(), &a2ui::transport::TransportSession::outbound, this, [this](QJsonObject value) {
+        m_actions.append({{QStringLiteral("title"), timestamp() + QStringLiteral("  ·  Outbound frame")},
+            {QStringLiteral("detail"), json(value)}}, 1000);
+        emit actionsChanged();
+    });
+    connect(m_live.get(), &a2ui::transport::TransportSession::inbound, this, [this](QJsonObject value) {
+        m_messages.append({{QStringLiteral("title"), QStringLiteral("Agent message")},
+            {QStringLiteral("detail"), json(value)}, {QStringLiteral("status"), QStringLiteral("processed")},
+            {QStringLiteral("number"), m_processed + 1}}, 1000);
+        ++m_processed; emit progressChanged();
+    });
+    emit scenarioChanged(); emit connectionStatusChanged();
+}

@@ -1,0 +1,16 @@
+a2ui-qt
+Copyright 2026 Penk Chen <penk.chen@qt.io>
+
+Licensed under the Apache License, Version 2.0; see LICENSE.
+
+This product contains material from other projects:
+
+- A2UI specification schemas and the Basic Catalog, from
+  https://github.com/a2ui-project/a2ui. Copyright Google LLC.
+  Apache License, Version 2.0.
+- A subset of Material Symbols, from
+  https://github.com/google/material-design-icons. Copyright Google LLC.
+  Apache License, Version 2.0; see src/quick/catalog/basic/fonts.
+- Unicode data in src/core/catalog/functions; see UNICODE-LICENSE there.
+- JSON Schema meta-schemas in src/core/validation/metaschemas. Copyright (c) 2022
+  JSON Schema Specification Authors; see LICENSE there.

@@ -1,0 +1,16 @@
+{
+  "catalog": "../catalogs/basic/v1/catalog.json",
+  "data": {
+    "flag": true
+  },
+  "components": [
+    {
+      "id": "root",
+      "component": "CheckBox",
+      "label": "Flag",
+      "value": {
+        "@path": "/flag"
+      }
+    }
+  ]
+}

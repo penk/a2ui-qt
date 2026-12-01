@@ -1,0 +1,120 @@
+--- a/include/jsoncons_ext/jsonschema/common/validator.hpp
++++ b/include/jsoncons_ext/jsonschema/common/validator.hpp
+@@ -10,6 +10,7 @@
+ #include <cstddef>
+ #include <functional>
+ #include <string>
++#include <stdexcept>
+ #include <unordered_set>
+ #include <vector>
+ 
+@@ -23,6 +24,22 @@
+ namespace jsoncons {
+ namespace jsonschema {
+     
++    // Scoped work counter; independent from JSON nesting depth and error count.
++    struct evaluation_work {
++        std::size_t remaining;
++        std::size_t visited{0};
++    };
++    inline thread_local evaluation_work* active_evaluation_work = nullptr;
++    class evaluation_work_scope {
++        evaluation_work* previous_;
++    public:
++        explicit evaluation_work_scope(evaluation_work& work)
++            : previous_(active_evaluation_work) { active_evaluation_work = &work; }
++        ~evaluation_work_scope() { active_evaluation_work = previous_; }
++        evaluation_work_scope(const evaluation_work_scope&) = delete;
++        evaluation_work_scope& operator=(const evaluation_work_scope&) = delete;
++    };
++
+     enum class walk_state {advance, abort};
+ 
+     // For backwards compatibility
+@@ -234,6 +251,13 @@
+             error_reporter<Json>& reporter, 
+             jsoncons::optional<Json>& patch) const 
+         {
++            if (active_evaluation_work)
++            {
++                if (active_evaluation_work->remaining == 0)
++                    throw std::runtime_error("Schema validation work limit exceeded");
++                --active_evaluation_work->remaining;
++                ++active_evaluation_work->visited;
++            }
+             return do_validate(context, instance, instance_location, results, reporter, patch);
+         }
+ 
+--- a/include/jsoncons_ext/jsonschema/evaluation_options.hpp
++++ b/include/jsoncons_ext/jsonschema/evaluation_options.hpp
+@@ -52,6 +52,7 @@
+         std::shared_ptr<const pattern_compiler> pattern_compiler_;
+         std::string default_version_;
+         bool require_format_validation_{false};
++        bool short_circuit_properties_{false};
+         bool compatibility_mode_{false};
+         std::string default_base_uri_;
+         bool enable_custom_error_message_{false};
+@@ -75,6 +76,10 @@
+             pattern_compiler_ = std::make_shared<const pattern_compiler>(std::move(compile));
+             return *this;
+         }
++
++        bool short_circuit_properties() const { return short_circuit_properties_; }
++        evaluation_options& short_circuit_properties(bool value)
++        { short_circuit_properties_ = value; return *this; }
+ 
+         bool require_format_validation() const
+         {
+@@ -131,6 +136,7 @@
+             return lhs.pattern_compiler_ == rhs.pattern_compiler_
+                 && lhs.default_version_ == rhs.default_version_
+                 && lhs.require_format_validation_ == rhs.require_format_validation_
++                && lhs.short_circuit_properties_ == rhs.short_circuit_properties_
+                 && lhs.compatibility_mode_ == rhs.compatibility_mode_
+                 && lhs.default_base_uri_ == rhs.default_base_uri_
+                 && lhs.enable_custom_error_message_ == rhs.enable_custom_error_message_;
+--- a/include/jsoncons_ext/jsonschema/common/keyword_validator_factory.hpp
++++ b/include/jsoncons_ext/jsonschema/common/keyword_validator_factory.hpp
+@@ -82,7 +82,7 @@
+             }
+ 
+             return jsoncons::make_unique<properties_validator<Json>>(parent, std::move(schema_location),
+-                context.get_custom_message(keyword), std::move(properties));
++                context.get_custom_message(keyword), std::move(properties), factory_->options().short_circuit_properties());
+         }
+ 
+ #if defined(JSONCONS_HAS_STD_REGEX)
+--- a/include/jsoncons_ext/jsonschema/common/keyword_validator.hpp
++++ b/include/jsoncons_ext/jsonschema/common/keyword_validator.hpp
+@@ -2554,6 +2554,7 @@
+         using schema_validator_ptr_type = typename schema_validator<Json>::schema_validator_ptr_type;
+ 
+         std::map<std::string, schema_validator_ptr_type,transparent_string_less<std::string>> properties_;
++        bool short_circuit_;
+     public:
+         properties_validator(const properties_validator&) = delete;
+         properties_validator& operator=(const properties_validator&) = delete;
+@@ -2561,9 +2562,9 @@
+         properties_validator& operator=(properties_validator&&) = default;
+ 
+         properties_validator(const Json& schema, const uri& schema_location, const std::string& custom_message,
+-            std::map<std::string, schema_validator_ptr_type,transparent_string_less<std::string>>&& properties)
++            std::map<std::string, schema_validator_ptr_type,transparent_string_less<std::string>>&& properties, bool short_circuit = false)
+             : keyword_validator<Json>("properties", schema, std::move(schema_location), custom_message),
+-              properties_(std::move(properties))
++              properties_(std::move(properties)), short_circuit_(short_circuit)
+         {
+         }
+ 
+@@ -2605,6 +2606,10 @@
+                     {
+                         return result;
+                     }
++                    // Only reduce diagnostics for an already-invalid properties keyword.
++                    // A successful properties evaluation is unchanged.
++                    if (short_circuit_ && errors != reporter.error_count())
++                        return walk_state::advance;
+                     allowed_properties.insert(std::string(prop.name()));
+                     if (errors == reporter.error_count())
+                     {

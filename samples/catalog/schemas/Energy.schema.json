@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "properties": {
+    "label": {"$ref": "common_types.json#/$defs/DynamicString"},
+    "level": {"$ref": "common_types.json#/$defs/DynamicNumber"},
+    "status": {"type": "string", "enum": ["ready", "warning"]}
+  },
+  "required": ["level"]
+}

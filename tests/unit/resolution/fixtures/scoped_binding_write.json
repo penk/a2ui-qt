@@ -1,0 +1,31 @@
+{
+  "catalog": "../catalogs/basic/v1/catalog.json",
+  "data": {
+    "people": [
+      {
+        "name": "Ada"
+      },
+      {
+        "name": "Lin"
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "root",
+      "component": "Column",
+      "children": {
+        "componentId": "nameField",
+        "path": "/people"
+      }
+    },
+    {
+      "id": "nameField",
+      "component": "TextField",
+      "label": "Name",
+      "value": {
+        "@path": "name"
+      }
+    }
+  ]
+}

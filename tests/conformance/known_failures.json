@@ -1,0 +1,56 @@
+[
+  {
+    "suite": "core/rpc_functions.yaml",
+    "case": "test_rpc_call_renderer_function_requires_user_activation",
+    "reason": "The fixture combines requiresUserActivation with allowedCallers rendererOrAgent. The catalog schema requires rendererOnly, so the catalog is refused.",
+    "target": "upstream fixture"
+  },
+  {
+    "suite": "core/rpc_functions.yaml",
+    "case": "test_rpc_call_renderer_function_user_activation_denied",
+    "reason": "The fixture combines requiresUserActivation with allowedCallers rendererOrAgent. The catalog schema requires rendererOnly, so the catalog is refused.",
+    "target": "upstream fixture"
+  },
+  {
+    "suite": "core/rpc_functions.yaml",
+    "case": "test_rpc_call_renderer_function_nested_user_activation_denied",
+    "reason": "The fixture combines requiresUserActivation with allowedCallers rendererOrAgent. The catalog schema requires rendererOnly, so the catalog is refused.",
+    "target": "upstream fixture"
+  },
+  {
+    "suite": "core/rpc_functions.yaml",
+    "case": "test_rpc_call_renderer_function_nested_template_user_activation_denied",
+    "reason": "The fixture combines requiresUserActivation with allowedCallers rendererOrAgent. The catalog schema requires rendererOnly, so the catalog is refused.",
+    "target": "upstream fixture"
+  },
+  {
+    "suite": "core/rpc_functions.yaml",
+    "case": "test_rpc_call_renderer_function_nested_template_user_activation_allowed",
+    "reason": "The fixture combines requiresUserActivation with allowedCallers rendererOrAgent. The catalog schema requires rendererOnly, so the catalog is refused.",
+    "target": "upstream fixture"
+  },
+  {
+    "suite": "core/rpc_functions.yaml",
+    "case": "test_rpc_call_renderer_function_protocol_version_mismatch",
+    "reason": "Needs a v0.9 catalog, which is refused when it is loaded.",
+    "target": "not planned"
+  },
+  {
+    "suite": "core/agent_function_routing.yaml",
+    "case": "test_agent_routing_non_json_argument_fails_locally",
+    "reason": "Uses NaN and infinity, which QJsonValue can't hold. Unit tests cover the refusal.",
+    "target": "upstream fixture format"
+  },
+  {
+    "suite": "core/agent_function_routing.yaml",
+    "case": "test_agent_routing_cancelled_call_is_sent_again_when_its_value_is_rewritten",
+    "reason": "Rewriting an equal value doesn't notify. The alternative on_unrelated_change case passes.",
+    "target": "not planned"
+  },
+  {
+    "suite": "core/agent_function_routing.yaml",
+    "case": "test_agent_routing_malformed_event_context_value",
+    "reason": "QJsonObject sorts keys, so event context entries aren't evaluated in the written order.",
+    "target": "later release"
+  }
+]

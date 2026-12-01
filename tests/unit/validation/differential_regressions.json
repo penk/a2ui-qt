@@ -1,0 +1,1857 @@
+{
+  "seed": 20261130,
+  "pairs": 55000,
+  "annotationMutation": "$comment replaces an unknown extension in this closed profile",
+  "cases": [
+    {
+      "i": 2203,
+      "inputSha256": "11247917d4ac3ca5880c7692580e1fc58ae618401b12bcc45c5c5fcbd3905b37",
+      "schema": {
+        "multipleOf": 2
+      },
+      "instance": 9007199254740993,
+      "exactDecimalOracle": false,
+      "correctImplementations": [
+        "qt",
+        "python"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 3497,
+      "inputSha256": "82e0d76af049dc635fc143630e2ef96edfcbe8f22b418f388f5c42107c2d6358",
+      "schema": {
+        "dependentRequired": {
+          "a": [
+            "b",
+            "a"
+          ]
+        },
+        "$anchor": "local1860",
+        "propertyNames": {
+          "patternProperties": {
+            "^b": {
+              "minItems": 1,
+              "propertyNames": {
+                "type": "array"
+              },
+              "dependentRequired": {
+                "a": []
+              }
+            }
+          },
+          "prefixItems": [
+            {
+              "anyOf": [
+                false,
+                true,
+                false
+              ],
+              "pattern": "^\\s$",
+              "multipleOf": 3
+            }
+          ]
+        },
+        "multipleOf": 3
+      },
+      "instance": 9007199254740993,
+      "exactDecimalOracle": true,
+      "correctImplementations": [
+        "qt",
+        "python"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 8507,
+      "inputSha256": "ce04d325912f373a94d601613b4c1117df8c935395429f0d8535f2cf2bb15972",
+      "schema": {
+        "allOf": [
+          {
+            "minLength": 0
+          },
+          {
+            "multipleOf": 2,
+            "pattern": "^.$",
+            "minimum": 0
+          }
+        ]
+      },
+      "instance": 9007199254740993,
+      "exactDecimalOracle": false,
+      "correctImplementations": [
+        "qt",
+        "python"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 9789,
+      "inputSha256": "f9d0f233ae225a5422033f0a0dbe0c5767eb47323c07a994a5e7a427985acc60",
+      "schema": {
+        "multipleOf": 3
+      },
+      "instance": 9007199254740993,
+      "exactDecimalOracle": true,
+      "correctImplementations": [
+        "qt",
+        "python"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 12568,
+      "inputSha256": "2e629184c2b31891fdd81cade7f92b434a1f63d2c2806ed4d2fd5a8298372615",
+      "schema": {
+        "multipleOf": 3,
+        "dependentSchemas": {
+          "a": {
+            "minItems": 2
+          },
+          "x": {
+            "$anchor": "local6854",
+            "dependentSchemas": {
+              "x": {
+                "propertyNames": {
+                  "type": "boolean"
+                },
+                "anyOf": [
+                  false,
+                  {
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "uniqueItems": true
+          }
+        },
+        "dependentRequired": {
+          "a": [
+            "x",
+            "a",
+            "b"
+          ]
+        }
+      },
+      "instance": 9007199254740993,
+      "exactDecimalOracle": true,
+      "correctImplementations": [
+        "qt",
+        "python"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 13823,
+      "inputSha256": "432aa8a3833bf855c72eec75475039c894aa71691a539b33ef5c0693f1b13de7",
+      "schema": {
+        "prefixItems": [
+          {
+            "exclusiveMinimum": 0,
+            "dependentRequired": {
+              "a": [
+                "x"
+              ]
+            },
+            "multipleOf": 2
+          },
+          {
+            "else": {
+              "contains": false,
+              "maxContains": 1
+            },
+            "pattern": "^\\d+$",
+            "minLength": 0
+          },
+          {
+            "properties": {
+              "x": {
+                "maxLength": 1,
+                "$defs": {
+                  "target": {
+                    "type": "null"
+                  }
+                },
+                "$id": "https://fuzz.invalid/r7509",
+                "$ref": "https://fuzz.invalid/r7509#/$defs/target",
+                "maximum": 1
+              },
+              "b": {
+                "allOf": [
+                  true
+                ]
+              }
+            },
+            "$defs": {
+              "target": {
+                "additionalProperties": false
+              }
+            },
+            "$id": "https://fuzz.invalid/r7510",
+            "$ref": "https://fuzz.invalid/r7510#/$defs/target"
+          }
+        ],
+        "$comment": "Supported annotation mutation; fail-closed unknown keywords are tested separately."
+      },
+      "instance": [
+        9007199254740993,
+        10
+      ],
+      "exactDecimalOracle": false,
+      "correctImplementations": [
+        "qt",
+        "python"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 17242,
+      "inputSha256": "15758bcf3940a647cd42f8c319b4b17c702a3fa252e7ec40aa65e927409873fc",
+      "schema": {
+        "multipleOf": 0.1,
+        "anyOf": [
+          {
+            "dependentSchemas": {
+              "b": {
+                "items": false,
+                "patternProperties": {
+                  ".*": false,
+                  "a": false
+                },
+                "enum": [
+                  [
+                    1,
+                    2
+                  ],
+                  3,
+                  0.3,
+                  "x"
+                ],
+                "if": true
+              },
+              "x": {
+                "maximum": -1,
+                "pattern": "^[a-z]+$"
+              }
+            },
+            "pattern": "^.$",
+            "not": {
+              "properties": {},
+              "maximum": -1
+            },
+            "$anchor": "local9172"
+          },
+          {
+            "required": []
+          }
+        ]
+      },
+      "instance": 0.3,
+      "exactDecimalOracle": true,
+      "correctImplementations": [
+        "qt",
+        "jsoncons"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 17946,
+      "inputSha256": "0ee8e89760d5007e3f131aed03ebca83f59a6c21e51497d8c0343bc9268822f4",
+      "schema": {
+        "minProperties": 3,
+        "multipleOf": 2,
+        "exclusiveMinimum": 3
+      },
+      "instance": 9007199254740993,
+      "exactDecimalOracle": false,
+      "correctImplementations": [
+        "qt",
+        "python"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 22029,
+      "inputSha256": "82db61c8c157be614d538260d1d57f7571e58b2273b4df7c76358d6da833f938",
+      "schema": {
+        "properties": {
+          "a": {
+            "contains": {
+              "additionalProperties": {
+                "type": "null"
+              },
+              "oneOf": [
+                {
+                  "type": "object"
+                }
+              ]
+            },
+            "propertyNames": {
+              "not": {
+                "type": "null"
+              }
+            },
+            "else": {
+              "if": true,
+              "contains": {
+                "type": "integer"
+              },
+              "const": "\u00e9",
+              "minContains": 0
+            },
+            "then": {
+              "not": false,
+              "minItems": 2
+            },
+            "maxContains": 3
+          },
+          "x": {
+            "dependentRequired": {
+              "a": [
+                "x",
+                "a",
+                "b"
+              ]
+            }
+          }
+        },
+        "unevaluatedItems": {
+          "multipleOf": 0.2
+        },
+        "anyOf": [
+          {
+            "multipleOf": 0.1
+          },
+          {
+            "exclusiveMinimum": 3,
+            "items": {
+              "prefixItems": [
+                false,
+                false
+              ],
+              "minProperties": 1,
+              "exclusiveMaximum": 0.1
+            },
+            "enum": [
+              "a",
+              2,
+              []
+            ],
+            "prefixItems": [
+              {
+                "prefixItems": [
+                  false,
+                  {
+                    "type": "object"
+                  }
+                ],
+                "type": [
+                  "null",
+                  "string"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "instance": 0.3,
+      "exactDecimalOracle": true,
+      "correctImplementations": [
+        "qt",
+        "jsoncons"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 22558,
+      "inputSha256": "1b0be3bfc195b508eff9fb54c80c1d7572648dc267d56f8a075d472f5cfa7b54",
+      "schema": {
+        "multipleOf": 0.1,
+        "uniqueItems": false,
+        "exclusiveMinimum": 0,
+        "dependentSchemas": {}
+      },
+      "instance": 0.3,
+      "exactDecimalOracle": true,
+      "correctImplementations": [
+        "qt",
+        "jsoncons"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 22608,
+      "inputSha256": "a159e7cc09d687b16d4773397b557bdaec5303b06544934a74a44246460eccf8",
+      "schema": {
+        "if": {
+          "const": "\u00e9",
+          "exclusiveMinimum": -1,
+          "prefixItems": [
+            {
+              "const": {},
+              "if": false
+            }
+          ]
+        },
+        "anyOf": [
+          {
+            "multipleOf": 2,
+            "type": "null",
+            "additionalProperties": {
+              "maxItems": 3,
+              "dependentSchemas": {
+                "a": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          {
+            "not": {
+              "multipleOf": 3,
+              "patternProperties": {
+                ".*": true,
+                "a": true
+              },
+              "not": true
+            },
+            "unevaluatedItems": {
+              "minimum": -1,
+              "maxItems": 2
+            },
+            "unevaluatedProperties": {
+              "multipleOf": 1,
+              "type": "array"
+            }
+          }
+        ],
+        "maxItems": 3
+      },
+      "instance": {
+        "args": true,
+        "a": {
+          "n": null
+        },
+        "b": []
+      },
+      "exactDecimalOracle": false,
+      "correctImplementations": [
+        "qt",
+        "python"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 22833,
+      "inputSha256": "c9b3dbd4e6f898a07809cd681ad334ce6ff5bb6c89e9962bf34628c3f50b74f3",
+      "schema": {
+        "then": {
+          "multipleOf": 0.3
+        },
+        "dependentSchemas": {
+          "b": {
+            "minProperties": 2,
+            "maxItems": 1
+          }
+        },
+        "multipleOf": 0.1
+      },
+      "instance": 0.3,
+      "exactDecimalOracle": true,
+      "correctImplementations": [
+        "qt",
+        "jsoncons"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 24512,
+      "inputSha256": "c202b81b1210f29e8577bc1ecb18faf4faf73ce448e50b8d4413a8e4e60610ec",
+      "schema": {
+        "multipleOf": 0.1,
+        "then": {
+          "minLength": 0
+        },
+        "required": [
+          "b",
+          "x"
+        ],
+        "additionalProperties": {
+          "exclusiveMaximum": 0
+        }
+      },
+      "instance": 0.3,
+      "exactDecimalOracle": true,
+      "correctImplementations": [
+        "qt",
+        "jsoncons"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 24859,
+      "inputSha256": "1a5e9d7b49baca2307d2ec178e501a4736bd0bc9884a9bcb247e14ab520a3996",
+      "schema": {
+        "multipleOf": 0.3,
+        "then": {
+          "not": {
+            "oneOf": [
+              false,
+              {
+                "type": "null"
+              },
+              {
+                "type": "array"
+              }
+            ],
+            "anyOf": [
+              {
+                "type": "array"
+              }
+            ]
+          },
+          "propertyNames": {
+            "prefixItems": [
+              {
+                "type": "array"
+              },
+              {
+                "type": "boolean"
+              },
+              true
+            ]
+          },
+          "maxProperties": 2,
+          "multipleOf": 0.3
+        }
+      },
+      "instance": 9007199254740992,
+      "exactDecimalOracle": false,
+      "correctImplementations": [
+        "qt"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 25462,
+      "inputSha256": "a89c4c2ec5292bf4f9eb7bebcdfab09abc84a619d9fea5442be05c056661693d",
+      "schema": {
+        "multipleOf": 3,
+        "if": {
+          "enum": [
+            0.1,
+            "hello",
+            null
+          ],
+          "minItems": 2,
+          "else": {
+            "dependentSchemas": {
+              "b": false,
+              "x": {
+                "type": "object"
+              }
+            },
+            "properties": {
+              "a": false,
+              "x": false
+            },
+            "patternProperties": {
+              "^b": true,
+              ".*": true
+            }
+          },
+          "dependentSchemas": {
+            "x": {
+              "exclusiveMinimum": 3,
+              "prefixItems": [
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "integer"
+                },
+                true
+              ],
+              "minLength": 1,
+              "propertyNames": true
+            },
+            "b": {
+              "dependentRequired": {
+                "a": [
+                  "b",
+                  "x"
+                ]
+              },
+              "required": [],
+              "unevaluatedProperties": false
+            }
+          }
+        },
+        "minLength": 1,
+        "anyOf": [
+          {
+            "not": {
+              "minProperties": 3,
+              "maximum": 3,
+              "exclusiveMaximum": -1
+            },
+            "dependentSchemas": {
+              "x": {
+                "unevaluatedProperties": {
+                  "type": "null"
+                },
+                "uniqueItems": false
+              }
+            }
+          }
+        ],
+        "$defs": {
+          "anchored": {
+            "$anchor": "targetAnchor",
+            "type": "integer"
+          }
+        },
+        "$ref": "#targetAnchor"
+      },
+      "instance": 9007199254740993,
+      "exactDecimalOracle": true,
+      "correctImplementations": [
+        "qt",
+        "python"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 26184,
+      "inputSha256": "129a66d1eb0c0f0d52bc26247ec8afa25b7af5baef690690945a322bb845721f",
+      "schema": {
+        "$defs": {
+          "target": {
+            "multipleOf": 0.1
+          }
+        },
+        "$id": "https://fuzz.invalid/r13879",
+        "$ref": "https://fuzz.invalid/r13879#/$defs/target",
+        "not": {
+          "unevaluatedProperties": {
+            "then": true
+          },
+          "exclusiveMaximum": 0.1,
+          "dependentRequired": {
+            "a": []
+          }
+        }
+      },
+      "instance": 0.3,
+      "exactDecimalOracle": true,
+      "correctImplementations": [
+        "qt",
+        "jsoncons"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 26343,
+      "inputSha256": "7e9f5a92ef37783d653c4ad96b5ff46d3ceabc674084cf47f1eb8dd74d6c65b1",
+      "schema": {
+        "unevaluatedProperties": {
+          "propertyNames": {
+            "maxLength": 2,
+            "enum": [
+              false,
+              "\n"
+            ],
+            "exclusiveMaximum": -1,
+            "multipleOf": 1
+          },
+          "$anchor": "local13986",
+          "uniqueItems": false,
+          "type": "number"
+        },
+        "then": {
+          "$defs": {
+            "target": {
+              "$anchor": "local13987",
+              "pattern": "^\\s$"
+            }
+          },
+          "$id": "https://fuzz.invalid/r13988",
+          "$ref": "https://fuzz.invalid/r13988#/$defs/target",
+          "maxItems": 3
+        },
+        "additionalProperties": {
+          "multipleOf": 0.3,
+          "dependentSchemas": {},
+          "unevaluatedItems": {
+            "contains": true,
+            "exclusiveMinimum": 0,
+            "maxProperties": 1,
+            "anyOf": [
+              false
+            ],
+            "maxContains": 3
+          }
+        }
+      },
+      "instance": {
+        "b": 9007199254740992
+      },
+      "exactDecimalOracle": false,
+      "correctImplementations": [
+        "qt"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 30918,
+      "inputSha256": "99a72f525f9e57a6ec586deda6a03602516c9791cbaaec62c9b0955e65790e67",
+      "schema": {
+        "contains": {
+          "exclusiveMinimum": -1,
+          "maximum": 3,
+          "maxItems": 1,
+          "propertyNames": {
+            "allOf": [
+              true,
+              false,
+              {
+                "type": "object"
+              }
+            ],
+            "unevaluatedItems": true,
+            "not": {
+              "type": "null"
+            }
+          }
+        },
+        "then": {
+          "oneOf": [
+            {
+              "maxLength": 3,
+              "additionalProperties": false,
+              "maximum": 0
+            },
+            {
+              "uniqueItems": true,
+              "minLength": 0
+            },
+            {
+              "unevaluatedItems": {
+                "type": "object"
+              }
+            }
+          ],
+          "dependentSchemas": {
+            "x": {
+              "not": false
+            }
+          }
+        },
+        "multipleOf": 2,
+        "else": {
+          "then": {
+            "minLength": 0
+          },
+          "contains": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "object"
+              },
+              true
+            ],
+            "dependentSchemas": {},
+            "dependentRequired": {
+              "a": []
+            },
+            "oneOf": [
+              false
+            ]
+          },
+          "maximum": 1,
+          "maxLength": 2,
+          "maxContains": 0
+        }
+      },
+      "instance": 9007199254740993,
+      "exactDecimalOracle": false,
+      "correctImplementations": [
+        "qt",
+        "python"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 32467,
+      "inputSha256": "181d37afd62694cc199dac9a91c4da2edc1a50e62252c5e70c3626e7a95053ff",
+      "schema": {
+        "$defs": {
+          "target": {
+            "multipleOf": 0.3
+          }
+        },
+        "$id": "https://fuzz.invalid/r17265",
+        "$ref": "https://fuzz.invalid/r17265#/$defs/target",
+        "multipleOf": 0.3,
+        "contains": {
+          "required": [],
+          "additionalProperties": {
+            "const": 0,
+            "properties": {
+              "a": {
+                "type": "object"
+              },
+              "x": false
+            },
+            "minimum": -1
+          },
+          "const": [],
+          "unevaluatedProperties": {
+            "$anchor": "local17266",
+            "unevaluatedProperties": false
+          }
+        }
+      },
+      "instance": 9007199254740992,
+      "exactDecimalOracle": false,
+      "correctImplementations": [
+        "qt"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 32609,
+      "inputSha256": "7cd61a77fba0c80a6c5bc5a81d74d33af9cd3ab577ca044acb0c448325fdc33f",
+      "schema": {
+        "multipleOf": 3,
+        "minLength": 0,
+        "maxItems": 2
+      },
+      "instance": 9007199254740993,
+      "exactDecimalOracle": true,
+      "correctImplementations": [
+        "qt",
+        "python"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 32679,
+      "inputSha256": "c45088d938fac22856e31a5a6dde1b7a0f9ca7d99ff45fd4e0db9171ecb0ba31",
+      "schema": {
+        "$defs": {
+          "target": {
+            "uniqueItems": false,
+            "if": {
+              "minLength": 3,
+              "if": {
+                "type": "object"
+              }
+            },
+            "maxItems": 1
+          }
+        },
+        "$id": "https://fuzz.invalid/r17358",
+        "$ref": "https://fuzz.invalid/r17358#/$defs/target",
+        "multipleOf": 0.1,
+        "minimum": -1
+      },
+      "instance": 0.3,
+      "exactDecimalOracle": true,
+      "correctImplementations": [
+        "qt",
+        "jsoncons"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 33527,
+      "inputSha256": "c751667b923172a76676f60305ce924e6dd22ee647f2f6564cc2344e84bd44db",
+      "schema": {
+        "allOf": [
+          {
+            "maxLength": 1,
+            "multipleOf": 0.1,
+            "if": {
+              "maximum": 0,
+              "contains": true,
+              "minContains": 0,
+              "maxContains": 2
+            }
+          },
+          {
+            "oneOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  true,
+                  false
+                ],
+                "required": [
+                  "b",
+                  "x",
+                  "a"
+                ],
+                "const": "a"
+              },
+              {
+                "unevaluatedItems": true
+              }
+            ],
+            "minProperties": 1,
+            "unevaluatedItems": {
+              "then": {
+                "type": "integer"
+              }
+            }
+          }
+        ]
+      },
+      "instance": 0.3,
+      "exactDecimalOracle": true,
+      "correctImplementations": [
+        "qt",
+        "jsoncons"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 33892,
+      "inputSha256": "a8298dbcd2c79b866ddc0b9b096784692bd4cc24c3b6b5fb2e5842410310fa29",
+      "schema": {
+        "multipleOf": 0.1,
+        "maxProperties": 1
+      },
+      "instance": 0.3,
+      "exactDecimalOracle": true,
+      "correctImplementations": [
+        "qt",
+        "jsoncons"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 33916,
+      "inputSha256": "815062fb8c1ed223ded6be259549ec1f217d0865f887ad64e6019964340716fb",
+      "schema": {
+        "minItems": 0,
+        "contains": {
+          "multipleOf": 0.2,
+          "unevaluatedItems": {
+            "enum": [
+              2,
+              "\u00e9",
+              0,
+              null
+            ]
+          },
+          "prefixItems": [
+            {
+              "const": true,
+              "multipleOf": 1,
+              "pattern": "^\\w+$"
+            }
+          ]
+        },
+        "multipleOf": 0.3,
+        "minContains": 1
+      },
+      "instance": 9007199254740992,
+      "exactDecimalOracle": false,
+      "correctImplementations": [
+        "qt"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 34518,
+      "inputSha256": "c70df549c63f46652dfd27b35be1c502163493e410a2b8e70fd803ed7750c557",
+      "schema": {
+        "else": {
+          "minimum": 0.1,
+          "not": {
+            "then": true,
+            "minLength": 3,
+            "uniqueItems": true,
+            "propertyNames": true
+          },
+          "minProperties": 0,
+          "minItems": 1
+        },
+        "not": {
+          "unevaluatedItems": {
+            "required": [
+              "a"
+            ],
+            "oneOf": [
+              true,
+              false,
+              {
+                "type": "integer"
+              }
+            ],
+            "unevaluatedProperties": true,
+            "prefixItems": [
+              true,
+              {
+                "type": "array"
+              },
+              false
+            ]
+          },
+          "uniqueItems": true,
+          "patternProperties": {
+            "a": {
+              "multipleOf": 0.1
+            },
+            ".*": {
+              "type": "object",
+              "maxItems": 2
+            }
+          }
+        },
+        "unevaluatedItems": {
+          "multipleOf": 1,
+          "maxLength": 1
+        }
+      },
+      "instance": [
+        1.0000000000001,
+        "a",
+        {
+          "n": 9007199254740992
+        }
+      ],
+      "exactDecimalOracle": false,
+      "correctImplementations": [
+        "qt",
+        "python"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 34531,
+      "inputSha256": "1f2f91f291974420a77f1fce7e2b6b0f70559a201c0c1f62c1c98d8fe557eff7",
+      "schema": {
+        "oneOf": [
+          {
+            "not": {
+              "maxLength": 2,
+              "multipleOf": 3,
+              "if": true,
+              "unevaluatedItems": false
+            },
+            "uniqueItems": false,
+            "else": {
+              "maxProperties": 1
+            }
+          },
+          {
+            "required": [
+              "b"
+            ]
+          }
+        ]
+      },
+      "instance": 9007199254740993,
+      "exactDecimalOracle": true,
+      "correctImplementations": [
+        "qt",
+        "python"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 35552,
+      "inputSha256": "1eaa7fdde50e08efc645c9a6fa38fd764c1d045b462d92f2c695cf28fceb8782",
+      "schema": {
+        "multipleOf": 3,
+        "minProperties": 0
+      },
+      "instance": 9007199254740993,
+      "exactDecimalOracle": true,
+      "correctImplementations": [
+        "qt",
+        "python"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 38383,
+      "inputSha256": "66e14b0f097f612f77166e8ad10d38f2e10c3a0493c6079bd01c6d5e33882b5a",
+      "schema": {
+        "$defs": {
+          "target": {
+            "prefixItems": [
+              {
+                "required": [
+                  "x"
+                ],
+                "maxLength": 0
+              },
+              {
+                "not": true,
+                "type": "integer",
+                "patternProperties": {
+                  "a": false,
+                  ".*": true
+                },
+                "exclusiveMinimum": 3
+              },
+              {
+                "propertyNames": false,
+                "type": "array"
+              }
+            ],
+            "propertyNames": {
+              "pattern": "^.$",
+              "patternProperties": {},
+              "multipleOf": 2
+            },
+            "patternProperties": {
+              "a": {
+                "items": false,
+                "propertyNames": true,
+                "maximum": -1,
+                "pattern": "^\\w+$"
+              }
+            },
+            "dependentRequired": {
+              "a": []
+            }
+          }
+        },
+        "$id": "https://fuzz.invalid/r20327",
+        "$ref": "https://fuzz.invalid/r20327#/$defs/target",
+        "multipleOf": 3,
+        "uniqueItems": false
+      },
+      "instance": 9007199254740993,
+      "exactDecimalOracle": true,
+      "correctImplementations": [
+        "qt",
+        "python"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 38423,
+      "inputSha256": "5c5d771cf4893da669285cfdbc739d23e8d9cac47f59ba98298eddd5523da2e7",
+      "schema": {
+        "multipleOf": 0.1,
+        "maximum": 1
+      },
+      "instance": 0.3,
+      "exactDecimalOracle": true,
+      "correctImplementations": [
+        "qt",
+        "jsoncons"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 38581,
+      "inputSha256": "ffd85a7165730dd38423ed251ab4e7d1421677a4c8117011e30ebc59bfc8817b",
+      "schema": {
+        "multipleOf": 0.1,
+        "maximum": 1,
+        "$anchor": "local20413"
+      },
+      "instance": 0.30000000000000004,
+      "exactDecimalOracle": false,
+      "correctImplementations": [
+        "qt",
+        "python"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 39228,
+      "inputSha256": "132f1dbb37a45ff182085b7910a16880c7ef09ac2b6a7f7e1f40ae64d2a6efb1",
+      "schema": {
+        "multipleOf": 0.1,
+        "$defs": {
+          "target": {
+            "else": {
+              "prefixItems": [
+                {
+                  "type": "object"
+                }
+              ]
+            },
+            "minLength": 2,
+            "unevaluatedProperties": {
+              "items": false,
+              "propertyNames": {
+                "type": "integer"
+              },
+              "maxProperties": 1,
+              "properties": {
+                "a": true
+              }
+            }
+          }
+        },
+        "$id": "https://fuzz.invalid/r20780",
+        "$ref": "https://fuzz.invalid/r20780#/$defs/target",
+        "dependentSchemas": {
+          "a": {
+            "maximum": 3,
+            "multipleOf": 0.2,
+            "patternProperties": {
+              "^b": {
+                "contains": false,
+                "maxProperties": 2,
+                "minLength": 2,
+                "items": true,
+                "maxContains": 3
+              }
+            }
+          }
+        }
+      },
+      "instance": 0.3,
+      "exactDecimalOracle": true,
+      "correctImplementations": [
+        "qt",
+        "jsoncons"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 41432,
+      "inputSha256": "137ecc6385f082e5671f4266e733e5619d8a3eb4ef42d3cac01dca60d8270ce9",
+      "schema": {
+        "multipleOf": 0.3,
+        "minLength": 3,
+        "prefixItems": [
+          {
+            "prefixItems": [
+              {
+                "maximum": -1,
+                "unevaluatedProperties": {
+                  "type": "null"
+                },
+                "additionalProperties": false,
+                "minLength": 1
+              },
+              {
+                "minimum": -1,
+                "$defs": {
+                  "target": false
+                },
+                "$id": "https://fuzz.invalid/r21901",
+                "$ref": "https://fuzz.invalid/r21901#/$defs/target"
+              }
+            ]
+          },
+          {
+            "$defs": {
+              "target": {
+                "exclusiveMaximum": 0,
+                "maxItems": 0
+              }
+            },
+            "$id": "https://fuzz.invalid/r21902",
+            "$ref": "https://fuzz.invalid/r21902#/$defs/target",
+            "uniqueItems": false
+          },
+          {
+            "contains": {
+              "prefixItems": [
+                true,
+                {
+                  "type": "null"
+                }
+              ],
+              "uniqueItems": true,
+              "exclusiveMaximum": 0
+            },
+            "minContains": 1
+          }
+        ]
+      },
+      "instance": 9007199254740992,
+      "exactDecimalOracle": false,
+      "correctImplementations": [
+        "qt"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 43014,
+      "inputSha256": "9069ef16e08e338e4fee2cd74e8199fa692c1a9cd23a5ddff554be965807a7d3",
+      "schema": {
+        "multipleOf": 0.1,
+        "if": {
+          "allOf": [
+            {
+              "exclusiveMinimum": -1,
+              "minLength": 1,
+              "patternProperties": {}
+            },
+            {
+              "dependentSchemas": {
+                "b": true,
+                "a": true
+              },
+              "$defs": {
+                "target": true
+              },
+              "$id": "https://fuzz.invalid/r22723",
+              "$ref": "https://fuzz.invalid/r22723#/$defs/target",
+              "maximum": 0,
+              "multipleOf": 0.1
+            },
+            {
+              "items": false,
+              "anyOf": [
+                false,
+                false,
+                false
+              ],
+              "else": {
+                "type": "array"
+              },
+              "minItems": 3
+            }
+          ],
+          "type": "array",
+          "maxProperties": 3
+        }
+      },
+      "instance": 0.30000000000000004,
+      "exactDecimalOracle": false,
+      "correctImplementations": [
+        "qt",
+        "python"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 44419,
+      "inputSha256": "8b7f636abc202a29200823c071eee5ab91887fc17f69aa41e6219ba682d05a0a",
+      "schema": {
+        "$anchor": "local23440",
+        "unevaluatedItems": {
+          "maxItems": 3,
+          "exclusiveMinimum": 0.1,
+          "contains": {
+            "unevaluatedProperties": {
+              "type": "array"
+            },
+            "$anchor": "local23441"
+          },
+          "required": [
+            "b",
+            "a",
+            "x"
+          ],
+          "minContains": 0,
+          "maxContains": 3
+        },
+        "multipleOf": 2,
+        "then": {
+          "maxProperties": 2,
+          "type": "null",
+          "required": [],
+          "prefixItems": [
+            {
+              "type": "number",
+              "maxLength": 3
+            },
+            {
+              "else": false
+            },
+            {
+              "else": true
+            }
+          ]
+        }
+      },
+      "instance": 9007199254740993,
+      "exactDecimalOracle": false,
+      "correctImplementations": [
+        "qt",
+        "python"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 44666,
+      "inputSha256": "e24df284607b5fa95dc6d7c70ce0bca9c4d1fa4b6ea0b49ab5a4cd5c99843786",
+      "schema": {
+        "required": [],
+        "minimum": 0,
+        "multipleOf": 0.1,
+        "$comment": "Supported annotation mutation; fail-closed unknown keywords are tested separately."
+      },
+      "instance": 0.3,
+      "exactDecimalOracle": true,
+      "correctImplementations": [
+        "qt",
+        "jsoncons"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 48064,
+      "inputSha256": "5dd91f282b82141e9df25826af959906674a24e5b16d4fea8c3655be8e37c70e",
+      "schema": {
+        "multipleOf": 0.1,
+        "maxItems": 2,
+        "anyOf": [
+          {
+            "items": {
+              "properties": {},
+              "items": {
+                "type": "boolean"
+              },
+              "maxItems": 0
+            }
+          }
+        ],
+        "pattern": "a"
+      },
+      "instance": 0.30000000000000004,
+      "exactDecimalOracle": false,
+      "correctImplementations": [
+        "qt",
+        "python"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 49182,
+      "inputSha256": "399d6383d19ff37684a12c9adf8c91a5175ea6268d5f3e4d4c74a4b89e3fc1f2",
+      "schema": {
+        "unevaluatedProperties": {
+          "const": {
+            "n": null
+          }
+        },
+        "then": {
+          "allOf": [
+            {
+              "else": false
+            },
+            {
+              "multipleOf": 2,
+              "dependentSchemas": {
+                "b": true
+              },
+              "exclusiveMinimum": 0
+            },
+            {
+              "minLength": 0,
+              "minItems": 1
+            }
+          ],
+          "dependentRequired": {
+            "a": [
+              "a"
+            ]
+          },
+          "prefixItems": [
+            {
+              "dependentSchemas": {
+                "x": true
+              },
+              "pattern": "^a$"
+            },
+            {
+              "then": true,
+              "minItems": 3,
+              "not": true
+            }
+          ]
+        },
+        "if": {
+          "allOf": [
+            {
+              "unevaluatedItems": false,
+              "uniqueItems": true
+            }
+          ],
+          "contains": {
+            "minProperties": 1,
+            "maximum": -1,
+            "oneOf": [
+              false,
+              true
+            ]
+          }
+        },
+        "const": 9007199254740993
+      },
+      "instance": 9007199254740993,
+      "exactDecimalOracle": false,
+      "correctImplementations": [
+        "qt",
+        "python"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 50243,
+      "inputSha256": "cd5cace0d8839391f7458a0489f496e1fbddc0e2e93eef42acfa82012a280552",
+      "schema": {
+        "multipleOf": 2,
+        "$anchor": "local26387",
+        "patternProperties": {}
+      },
+      "instance": 9007199254740993,
+      "exactDecimalOracle": false,
+      "correctImplementations": [
+        "qt",
+        "python"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 51521,
+      "inputSha256": "e19d80d93f154aae021a5dda158d8faddec7e8458b99c3c84e3c83d225defce6",
+      "schema": {
+        "then": {
+          "if": {
+            "maxItems": 0
+          }
+        },
+        "multipleOf": 0.3,
+        "patternProperties": {
+          "^b": {
+            "anyOf": [
+              {
+                "required": [
+                  "x",
+                  "b"
+                ],
+                "prefixItems": [
+                  false,
+                  {
+                    "type": "array"
+                  },
+                  true
+                ]
+              },
+              {
+                "exclusiveMaximum": 0
+              }
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "prefixItems": [
+              {
+                "$anchor": "local27072",
+                "allOf": [
+                  false,
+                  false,
+                  {
+                    "type": "array"
+                  }
+                ],
+                "unevaluatedItems": false
+              }
+            ],
+            "enum": [
+              2
+            ]
+          },
+          ".*": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                false,
+                {
+                  "type": "boolean"
+                }
+              ],
+              "$defs": {
+                "target": true
+              },
+              "$id": "https://fuzz.invalid/r27073",
+              "$ref": "https://fuzz.invalid/r27073#/$defs/target",
+              "enum": [
+                false,
+                2,
+                [],
+                1.0000000000001
+              ],
+              "allOf": [
+                true,
+                {
+                  "type": "object"
+                }
+              ]
+            },
+            "properties": {}
+          }
+        }
+      },
+      "instance": 9007199254740992,
+      "exactDecimalOracle": false,
+      "correctImplementations": [
+        "qt"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 51911,
+      "inputSha256": "587551187b1481ee4aaaae09be1515ca143c433c1148ac7e77775efc566a8192",
+      "schema": {
+        "properties": {
+          "x": {
+            "minProperties": 1,
+            "unevaluatedItems": {
+              "patternProperties": {},
+              "dependentSchemas": {
+                "b": false
+              }
+            },
+            "oneOf": [
+              {
+                "dependentRequired": {
+                  "a": [
+                    "b"
+                  ]
+                }
+              },
+              {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  true,
+                  false
+                ],
+                "propertyNames": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "a": {
+            "$defs": {
+              "target": {
+                "uniqueItems": false,
+                "maxItems": 0
+              }
+            },
+            "$id": "https://fuzz.invalid/r27251",
+            "$ref": "https://fuzz.invalid/r27251#/$defs/target"
+          }
+        },
+        "multipleOf": 0.3,
+        "not": {
+          "enum": [
+            0.3,
+            "\n",
+            -1
+          ]
+        },
+        "$comment": "Supported annotation mutation; fail-closed unknown keywords are tested separately."
+      },
+      "instance": 9007199254740992,
+      "exactDecimalOracle": false,
+      "correctImplementations": [
+        "qt"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 52399,
+      "inputSha256": "7bb78721e3ad01858e33b1467b9be8480c662e3ebbc0f34ea640dc476bc190ca",
+      "schema": {
+        "uniqueItems": false,
+        "multipleOf": 0.1
+      },
+      "instance": 0.3,
+      "exactDecimalOracle": true,
+      "correctImplementations": [
+        "qt",
+        "jsoncons"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 54413,
+      "inputSha256": "2ac9b4b74a7da914a60462d9e8dcad813dfd8210ecf5121828215f89f62e6b39",
+      "schema": {
+        "dependentSchemas": {},
+        "exclusiveMinimum": -1,
+        "prefixItems": [
+          {
+            "items": {
+              "maxItems": 3
+            },
+            "else": {
+              "dependentRequired": {
+                "a": [
+                  "x"
+                ]
+              }
+            },
+            "dependentRequired": {
+              "a": [
+                "b",
+                "x",
+                "a"
+              ]
+            },
+            "multipleOf": 0.3
+          },
+          {
+            "contains": {
+              "$anchor": "local28569",
+              "minLength": 0,
+              "enum": [
+                "\n",
+                {}
+              ]
+            },
+            "enum": [
+              true
+            ],
+            "minContains": 0,
+            "maxContains": 2
+          },
+          {
+            "items": {
+              "required": [
+                "b",
+                "x",
+                "a"
+              ]
+            },
+            "anyOf": [
+              {
+                "patternProperties": {
+                  ".*": false,
+                  "a": false
+                },
+                "then": false
+              },
+              {
+                "unevaluatedProperties": false,
+                "minimum": 0
+              }
+            ],
+            "properties": {
+              "a": {
+                "enum": [
+                  "\ud835\udc65Label",
+                  0.1,
+                  9007199254740993
+                ],
+                "required": [
+                  "b",
+                  "a"
+                ],
+                "minimum": 3,
+                "else": {
+                  "type": "boolean"
+                }
+              },
+              "b": {
+                "propertyNames": {
+                  "type": "array"
+                },
+                "allOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ],
+                "unevaluatedItems": true
+              }
+            }
+          }
+        ]
+      },
+      "instance": [
+        9007199254740992
+      ],
+      "exactDecimalOracle": false,
+      "correctImplementations": [
+        "qt"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    },
+    {
+      "i": 54993,
+      "inputSha256": "286db735b5083a4721de64b3ce4aaa0b82239f382c45b335c31dd4b63189211e",
+      "schema": {
+        "unevaluatedProperties": {
+          "additionalProperties": {
+            "allOf": [
+              true
+            ]
+          },
+          "unevaluatedProperties": {
+            "dependentSchemas": {
+              "b": {
+                "type": "boolean"
+              }
+            },
+            "enum": [
+              [
+                true,
+                1
+              ],
+              3,
+              0.3,
+              10
+            ],
+            "additionalProperties": {
+              "type": "null"
+            },
+            "properties": {
+              "a": true
+            }
+          }
+        },
+        "multipleOf": 2,
+        "properties": {
+          "b": {
+            "not": {
+              "patternProperties": {},
+              "enum": [
+                3,
+                1.0
+              ],
+              "minItems": 2
+            },
+            "minProperties": 2,
+            "exclusiveMaximum": 3,
+            "else": {
+              "$anchor": "local28879",
+              "prefixItems": [
+                false
+              ]
+            }
+          }
+        },
+        "minProperties": 0,
+        "$comment": "Supported annotation mutation; fail-closed unknown keywords are tested separately."
+      },
+      "instance": 9007199254740993,
+      "exactDecimalOracle": false,
+      "correctImplementations": [
+        "qt",
+        "python"
+      ],
+      "reason": "Complete schema re-evaluated with rational multipleOf over JSON decimal values."
+    }
+  ]
+}

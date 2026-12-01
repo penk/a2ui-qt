@@ -1,0 +1,16 @@
+Material Symbols Outlined, Google LLC, Apache License 2.0 (see LICENSE).
+Modified: static outlined instance (FILL=0, GRAD=0, opsz=24, wght=400),
+59 catalog-name cmap entries, no ligatures. Family renamed A2UI Material Symbols.
+Source commit: 10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7
+Source URL:
+https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/variablefont/MaterialSymbolsOutlined%5BFILL,GRAD,opsz,wght%5D.ttf
+Source SHA256: f7837ba8573d9a7a74931618ced8307bc81f96d49af296bf6c8052c772ed5282
+Codepoints SHA256: a7404d9e5a1b63f496cf05ace45d386075886b5a7f123fba9f29527cb6006fde
+Subset SHA256: ba6573fe82d61f7042b23014d251868c3f60edb1880230f25969a27d07b50a5c
+Reproduce from repository root:
+UV_PROJECT_ENVIRONMENT=$PWD/build-b1/uv-font-env UV_CACHE_DIR=$PWD/build-b1/uv-cache PYTHONDONTWRITEBYTECODE=1 uv run --no-project tools/subset-material-symbols.py --build-dir build-b1
+CamelCase is converted to snake_case by the script; catalog aliases:
+favoriteOff -> favorite (outlined), play -> play_arrow,
+rewind -> fast_rewind, starOff -> star_border.
+Exactly the 59 catalog names are exposed by names.json and Symbols.qml.
+Unknown names use a neutral square from the host fallback font.
