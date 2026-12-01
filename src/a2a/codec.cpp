@@ -1,0 +1,575 @@
+// SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
+// SPDX-License-Identifier: Apache-2.0
+
+#include "codec.h"
+#include <core/processing/messageprocessor.h>
+#include <QJsonDocument>
+#include <QSet>
+#include <QStringDecoder>
+#include <cmath>
+#include <limits>
+
+namespace a2ui::a2a {
+CodecError::CodecError(Error code) : std::runtime_error("Invalid A2A value"), m_code(code) {}
+static void require(bool valid, Error code = Error::Malformed)
+{
+    if (!valid) throw CodecError(code);
+}
+static void validateLimits(const Limits &limits)
+{
+    for (auto bound : {limits.cardBytes, limits.jsonBytes, limits.lineBytes, limits.eventBytes,
+         limits.exchangeBytes, limits.outgoingBytes, limits.pendingBytes, limits.queuedEntries,
+         limits.listItems, limits.identityEntries, limits.identityBytes, limits.idBytes})
+        require(bound > 0, Error::Limit);
+    require(limits.depth > 0 && limits.depth <= 50, Error::Limit);
+}
+PendingQueue::PendingQueue(Limits limits) : m_limits(limits) { validateLimits(limits); }
+bool PendingQueue::append(QByteArray value)
+{
+    const auto available = m_limits.pendingBytes - m_bytes;
+    if (entries() >= m_limits.queuedEntries || available < 64 || value.size() > available - 64) return false;
+    const auto charge = value.size() + 64;
+    m_values.push_back(std::move(value)); m_bytes += charge;
+    return true;
+}
+QByteArray PendingQueue::take()
+{
+    require(!m_values.empty());
+    auto value = std::move(m_values.front()); m_values.pop_front(); m_bytes -= value.size() + 64;
+    return value;
+}
+void PendingQueue::clear() { m_values.clear(); m_bytes = 0; }
+static void utf8(QByteArrayView bytes)
+{
+    QStringDecoder decoder(QStringDecoder::Utf8, QStringConverter::Flag::Stateless);
+    const QString text = decoder(bytes);
+    Q_UNUSED(text);
+    require(!decoder.hasError());
+}
+static QString id(QJsonValue value, const Limits &limits, bool optional = false)
+{
+    if (optional && value.isUndefined()) return {};
+    require(value.isString() && !value.toString().isEmpty());
+    const auto text = value.toString();
+    require(text.toUtf8().size() <= limits.idBytes, Error::Limit);
+    return text;
+}
+static qsizetype valueBytes(QJsonValue value, qsizetype maximum, const Limits &limits)
+{
+    try {
+        return rpcJsonBytes(value, maximum, limits.depth);
+    }
+    catch (const RpcLimitError &) { throw CodecError(Error::Limit); }
+    catch (const A2uiError &) { throw CodecError(Error::Malformed); }
+}
+// Check depth, node count and duplicate keys before Qt constructs the tree.
+class JsonScan {
+public:
+    JsonScan(QByteArrayView bytes, const Limits &limits) : m_bytes(bytes), m_limits(limits) {}
+    void run() { value(0); space(); require(m_pos == m_bytes.size()); }
+private:
+    QByteArrayView m_bytes;
+    const Limits &m_limits;
+    qsizetype m_pos = 0, m_nodes = 0;
+    void space() {
+        while (m_pos < m_bytes.size() && (m_bytes[m_pos] == ' ' || m_bytes[m_pos] == '\t'
+            || m_bytes[m_pos] == '\r' || m_bytes[m_pos] == '\n')) ++m_pos;
+    }
+    char peek() { space(); return m_pos < m_bytes.size() ? m_bytes[m_pos] : '\0'; }
+    QByteArrayView string() {
+        require(peek() == '"'); const auto begin = m_pos++;
+        while (m_pos < m_bytes.size()) {
+            const auto c = m_bytes[m_pos++];
+            if (c == '"') return m_bytes.sliced(begin, m_pos - begin);
+            if (c == '\\') { require(m_pos < m_bytes.size()); ++m_pos; }
+            else require(static_cast<unsigned char>(c) >= 0x20);
+        }
+        throw CodecError(Error::Malformed);
+    }
+    void value(int depth) {
+        require(depth <= m_limits.depth && ++m_nodes <= 200000, Error::Limit);
+        const auto token = peek(); require(token != '\0');
+        if (token == '"') { string(); return; }
+        if (token != '{' && token != '[') {
+            const auto begin = m_pos;
+            while (m_pos < m_bytes.size() && m_bytes[m_pos] != ',' && m_bytes[m_pos] != ']'
+                && m_bytes[m_pos] != '}' && m_bytes[m_pos] != ' ' && m_bytes[m_pos] != '\r'
+                && m_bytes[m_pos] != '\n' && m_bytes[m_pos] != '\t') ++m_pos;
+            require(begin != m_pos); return;
+        }
+        ++m_pos; QSet<QString> keys;
+        const auto close = token == '{' ? '}' : ']';
+        if (peek() == close) { ++m_pos; return; }
+        for (;;) {
+            if (token == '{') {
+                const auto key = string();
+                QByteArray encoded("["); encoded.append(key.data(), key.size()); encoded.append(']');
+                QJsonParseError error;
+                const auto parsed = QJsonDocument::fromJson(encoded, &error).array();
+                require(error.error == QJsonParseError::NoError && parsed.size() == 1);
+                const auto name = parsed[0].toString();
+                require(!keys.contains(name)); keys.insert(name);
+                require(peek() == ':'); ++m_pos;
+            }
+            value(depth + 1);
+            const auto next = peek(); require(next == close || next == ','); ++m_pos;
+            if (next == close) return;
+        }
+    }
+};
+static QJsonObject parse(QByteArrayView bytes, qsizetype maximum, const Limits &limits)
+{
+    validateLimits(limits);
+    require(bytes.size() <= maximum, Error::Limit);
+    utf8(bytes); JsonScan(bytes, limits).run();
+    QJsonParseError error;
+    const auto document = QJsonDocument::fromJson(QByteArray(bytes.data(), bytes.size()), &error);
+    require(error.error == QJsonParseError::NoError && document.isObject());
+    valueBytes(document.object(), maximum, limits);
+    return document.object();
+}
+SseDecoder::SseDecoder(Limits limits) : m_limits(limits) { validateLimits(limits); }
+qsizetype SseDecoder::retainedBytes() const
+{
+    return m_line.size() + m_data.size() + m_event.toUtf8().size() + m_id.toUtf8().size();
+}
+void SseDecoder::line(const std::function<void(SseEvent)> &consume)
+{
+    if (m_first) {
+        m_first = false;
+        if (m_line.startsWith(QByteArray::fromHex("efbbbf"))) m_line.remove(0, 3);
+    }
+    utf8(m_line);
+    if (m_line.isEmpty()) {
+        const bool dispatch = m_hasData && (m_event.isEmpty() || m_event == QLatin1String("message"));
+        SseEvent event;
+        if (dispatch) {
+            event = {std::move(m_data), m_id, m_retry};
+            event.data.chop(1);
+        }
+        m_data.clear(); m_event.clear(); m_hasData = false; m_eventBytes = 0;
+        if (dispatch) consume(std::move(event));
+        return;
+    }
+    if (m_line[0] == ':') { m_line.clear(); return; }
+    const auto colon = m_line.indexOf(':');
+    const auto field = colon < 0 ? m_line : m_line.first(colon);
+    auto value = colon < 0 ? QByteArray{} : m_line.sliced(colon + 1);
+    if (value.startsWith(' ')) value.remove(0, 1);
+    if (field == "data") {
+        require(value.size() + 1 <= m_limits.eventBytes - m_data.size(), Error::Limit);
+        m_data.append(value); m_data.append('\n'); m_hasData = true;
+    } else if (field == "event") m_event = QString::fromUtf8(value);
+    else if (field == "id" && !value.contains('\0')) {
+        require(value.size() <= m_limits.idBytes, Error::Limit);
+        m_id = QString::fromUtf8(value);
+    } else if (field == "retry" && !value.isEmpty()) {
+        bool decimal = true;
+        for (auto c : value) decimal = decimal && c >= '0' && c <= '9';
+        bool valid = false; const auto retry = value.toULongLong(&valid);
+        if (decimal && valid) m_retry = retry;
+    }
+    m_line.clear();
+}
+void SseDecoder::feed(QByteArrayView bytes, const std::function<void(SseEvent)> &consume)
+{
+    require(!m_finished && !m_failed);
+    try {
+        require(bytes.size() <= m_limits.exchangeBytes - m_received, Error::Limit);
+        m_received += bytes.size();
+        for (auto c : bytes) {
+            if (m_skipLf) {
+                m_skipLf = false;
+                if (c == '\n') continue;
+            }
+            require(m_eventBytes < m_limits.eventBytes, Error::Limit); ++m_eventBytes;
+            if (c == '\r' || c == '\n') {
+                m_skipLf = c == '\r'; line(consume);
+            } else {
+                require(m_line.size() < m_limits.lineBytes, Error::Limit);
+                m_line.append(c);
+            }
+        }
+    } catch (...) {
+        m_failed = true; m_line.clear(); m_data.clear(); m_event.clear(); m_id.clear();
+        throw;
+    }
+}
+void SseDecoder::finish()
+{
+    require(!m_failed);
+    if (m_finished) return;
+    m_finished = true;
+    const auto pending = std::exchange(m_line, {});
+    m_data.clear(); m_event.clear(); m_id.clear();
+    utf8(pending);
+}
+RpcReply decodeReply(QByteArrayView bytes, QStringView expectedId, bool streamed, Limits limits)
+{
+    const auto object = parse(bytes, streamed ? limits.eventBytes : limits.jsonBytes, limits);
+    require(object.value(QStringLiteral("jsonrpc")) == QLatin1String("2.0"));
+    require(id(object.value(QStringLiteral("id")), limits) == expectedId);
+    require(!object.contains(QStringLiteral("method")) && !object.contains(QStringLiteral("params")));
+    const bool result = object.contains(QStringLiteral("result"));
+    require(result != object.contains(QStringLiteral("error")));
+    RpcReply reply;
+    if (result) {
+        require(object.value(QStringLiteral("result")).isObject());
+        reply.result = object.value(QStringLiteral("result")).toObject();
+        const auto kind = reply.result.value(QStringLiteral("kind")).toString();
+        require(kind == QLatin1String("message") || kind == QLatin1String("task")
+            || kind == QLatin1String("status-update") || kind == QLatin1String("artifact-update"));
+    } else {
+        require(object.value(QStringLiteral("error")).isObject());
+        const auto error = object.value(QStringLiteral("error")).toObject();
+        const auto code = error.value(QStringLiteral("code")); const auto number = code.toDouble();
+        require(code.isDouble() && std::isfinite(number) && number == std::trunc(number)
+            && number >= std::numeric_limits<qint32>::min() && number <= std::numeric_limits<qint32>::max());
+        require(error.value(QStringLiteral("message")).isString());
+        reply.errorCode = qint32(number); reply.errorMessage = error.value(QStringLiteral("message")).toString();
+        reply.errorData = error.value(QStringLiteral("data"));
+    }
+    return reply;
+}
+QString extensionUri() { return QStringLiteral("https://a2ui.org/a2a-extension/a2ui/v1.0"); }
+bool isA2uiPart(const QJsonObject &part)
+{
+    return part.value(QStringLiteral("kind")) == QLatin1String("data")
+        && part.value(QStringLiteral("metadata")).toObject().value(QStringLiteral("mimeType")) == QLatin1String("application/a2ui+json");
+}
+static QStringList strings(QJsonValue value, const Limits &limits)
+{
+    require(value.isArray()); require(value.toArray().size() <= limits.listItems, Error::Limit);
+    QStringList result;
+    for (const auto &item : value.toArray()) { require(item.isString()); result.append(item.toString()); }
+    return result;
+}
+static QUrl endpoint(QJsonValue value)
+{
+    require(value.isString());
+    const auto text = value.toString();
+    for (auto c : text) require(c.unicode() > 0x20 && c.unicode() != 0x7f);
+    const QUrl url(text, QUrl::StrictMode);
+    require(url.isValid() && !url.isRelative() && !url.host().isEmpty()
+        && (url.scheme() == QLatin1String("https") || url.scheme() == QLatin1String("http"))
+        && url.userInfo().isEmpty() && !url.hasQuery() && !url.hasFragment());
+    return url;
+}
+AgentCard decodeCard(QByteArrayView bytes, Limits limits)
+{
+    const auto card = parse(bytes, limits.cardBytes, limits);
+    require(card.value(QStringLiteral("protocolVersion")).isString());
+    const auto version = card.value(QStringLiteral("protocolVersion")).toString();
+    if (card.contains(QStringLiteral("preferredTransport"))) require(card.value(QStringLiteral("preferredTransport")).isString());
+    const auto transport = card.value(QStringLiteral("preferredTransport")).toString(QStringLiteral("JSONRPC"));
+    AgentCard result; bool versionSupported = version == QLatin1String("0.3.0");
+    if (versionSupported && transport == QLatin1String("JSONRPC")) result.endpoint = endpoint(card.value(QStringLiteral("url")));
+    if (card.contains(QStringLiteral("additionalInterfaces"))) {
+        const auto interfaces = card.value(QStringLiteral("additionalInterfaces")); require(interfaces.isArray());
+        require(interfaces.toArray().size() <= limits.listItems, Error::Limit);
+        for (const auto &entry : interfaces.toArray()) {
+            require(entry.isObject()); const auto interface = entry.toObject();
+            require(interface.value(QStringLiteral("transport")).isString());
+            if (interface.contains(QStringLiteral("protocolVersion"))) require(interface.value(QStringLiteral("protocolVersion")).isString());
+            const auto wireVersion = interface.value(QStringLiteral("protocolVersion")).toString(version);
+            versionSupported = versionSupported || wireVersion == QLatin1String("0.3.0");
+            if (result.endpoint.isEmpty() && wireVersion == QLatin1String("0.3.0")
+                && interface.value(QStringLiteral("transport")) == QLatin1String("JSONRPC"))
+                result.endpoint = endpoint(interface.value(QStringLiteral("url")));
+        }
+    }
+    require(versionSupported, Error::UnsupportedVersion);
+    require(!result.endpoint.isEmpty(), Error::UnsupportedBinding);
+    const auto capabilities = card.value(QStringLiteral("capabilities")); require(capabilities.isObject());
+    const auto caps = capabilities.toObject();
+    require(caps.value(QStringLiteral("streaming")) == QJsonValue(true), Error::UnsupportedBinding);
+    if (caps.contains(QStringLiteral("extensions"))) {
+        const auto extensions = caps.value(QStringLiteral("extensions")); require(extensions.isArray());
+        require(extensions.toArray().size() <= limits.listItems, Error::Limit);
+        QSet<QString> seen;
+        for (const auto &entry : extensions.toArray()) {
+            require(entry.isObject()); const auto extension = entry.toObject();
+            const auto uri = extension.value(QStringLiteral("uri")); require(uri.isString() && !uri.toString().isEmpty());
+            require(!seen.contains(uri.toString())); seen.insert(uri.toString());
+            if (extension.contains(QStringLiteral("required"))) require(extension.value(QStringLiteral("required")).isBool());
+            if (uri != extensionUri()) {
+                require(!extension.value(QStringLiteral("required")).toBool(), Error::UnsupportedExtension); continue;
+            }
+            result.a2ui = true;
+            const auto params = extension.value(QStringLiteral("params"));
+            if (params.isUndefined() || params.isNull()) continue;
+            require(params.isObject()); const auto inner = params.toObject();
+            require(!inner.contains(QStringLiteral("1.0")));
+            if (inner.contains(QStringLiteral("acceptsInlineCatalogs"))) {
+                require(inner.value(QStringLiteral("acceptsInlineCatalogs")).isBool());
+                result.acceptsInlineCatalogs = inner.value(QStringLiteral("acceptsInlineCatalogs")).toBool();
+            }
+            if (inner.contains(QStringLiteral("supportedCatalogIds"))) result.supportedCatalogIds = strings(inner.value(QStringLiteral("supportedCatalogIds")), limits);
+        }
+    }
+    return result;
+}
+bool activate(const AgentCard &card, const QStringList &requested)
+{
+    return card.a2ui && requested.contains(extensionUri());
+}
+Offer makeOffer(const AgentCard &card, QJsonObject capabilities, const QStringList &approved,
+    bool offerUi, bool allowUnadvertised, Limits limits)
+{
+    validateLimits(limits);
+    Offer result; result.advertised = card.a2ui;
+    result.ui = offerUi && (card.a2ui || allowUnadvertised); result.conversationUi = result.ui;
+    if (!result.ui) return result;
+    require(capabilities.value(QStringLiteral("1.0")).isObject());
+    auto inner = capabilities.value(QStringLiteral("1.0")).toObject();
+    strings(inner.value(QStringLiteral("supportedCatalogIds")), limits);
+    const auto inlineValue = inner.value(QStringLiteral("inlineCatalogs"));
+    if (!inlineValue.isUndefined()) {
+        require(inlineValue.isArray());
+        require(inlineValue.toArray().size() <= limits.listItems, Error::Limit);
+    }
+    inner.remove(QStringLiteral("inlineCatalogs"));
+    if (card.a2ui && card.acceptsInlineCatalogs && inlineValue.isArray()) {
+        QJsonArray filtered;
+        for (const auto &catalog : inlineValue.toArray()) {
+            require(catalog.isObject()); const auto name = catalog.toObject().value(QStringLiteral("catalogId"));
+            require(name.isString());
+            if (approved.contains(name.toString()) && !card.supportedCatalogIds.contains(name.toString())) filtered.append(catalog);
+        }
+        inner.insert(QStringLiteral("inlineCatalogs"), filtered);
+    }
+    result.capabilities.insert(QStringLiteral("1.0"), inner);
+    valueBytes(result.capabilities, limits.outgoingBytes, limits);
+    return result;
+}
+QJsonObject textPart(QString text)
+{
+    return {{QStringLiteral("kind"), QStringLiteral("text")}, {QStringLiteral("text"), std::move(text)}};
+}
+QJsonObject dataPart(QJsonObject data)
+{
+    return {{QStringLiteral("kind"), QStringLiteral("data")}, {QStringLiteral("data"), std::move(data)},
+        {QStringLiteral("metadata"), QJsonObject{{QStringLiteral("mimeType"), QStringLiteral("application/a2ui+json")}}}};
+}
+QByteArray makeRequest(QString rpcId, QString messageId, QString contextId, QJsonArray parts,
+    const Offer &offer, std::optional<QJsonObject> dataModel, QString taskId, Limits limits)
+{
+    validateLimits(limits);
+    id(rpcId, limits); id(messageId, limits); id(contextId, limits);
+    if (!taskId.isEmpty()) id(taskId, limits);
+    require(parts.size() <= limits.listItems, Error::Limit);
+    for (const auto &value : parts) {
+        require(value.isObject()); const auto part = value.toObject();
+        if (part.value(QStringLiteral("kind")) == QLatin1String("text")) require(part.value(QStringLiteral("text")).isString());
+        else {
+            require(offer.conversationUi && isA2uiPart(part) && part.value(QStringLiteral("data")).isObject());
+            try { validateOutbound(part.value(QStringLiteral("data")).toObject()); }
+            catch (const A2uiError &) { throw CodecError(Error::Malformed); }
+        }
+    }
+    QJsonObject metadata;
+    if (offer.ui) metadata.insert(QStringLiteral("a2uiRendererCapabilities"), offer.capabilities);
+    if (offer.conversationUi && dataModel) {
+        require(dataModel->size() == 2 && dataModel->value(QStringLiteral("version")) == QLatin1String("1.0")
+            && dataModel->value(QStringLiteral("surfaces")).isObject());
+        const auto surfaces = dataModel->value(QStringLiteral("surfaces")).toObject();
+        for (auto it = surfaces.begin(); it != surfaces.end(); ++it) require(it.value().isObject());
+        if (!dataModel->value(QStringLiteral("surfaces")).toObject().isEmpty()) metadata.insert(QStringLiteral("a2uiRendererDataModel"), *dataModel);
+    }
+    QJsonObject message{{QStringLiteral("kind"), QStringLiteral("message")}, {QStringLiteral("role"), QStringLiteral("user")},
+        {QStringLiteral("messageId"), messageId}, {QStringLiteral("contextId"), contextId}, {QStringLiteral("parts"), parts}};
+    if (!metadata.isEmpty()) message.insert(QStringLiteral("metadata"), metadata);
+    if (!taskId.isEmpty()) message.insert(QStringLiteral("taskId"), taskId);
+    QJsonObject request{{QStringLiteral("jsonrpc"), QStringLiteral("2.0")}, {QStringLiteral("id"), rpcId},
+        {QStringLiteral("method"), QStringLiteral("message/stream")},
+        {QStringLiteral("params"), QJsonObject{{QStringLiteral("message"), message}}}};
+    valueBytes(request, limits.outgoingBytes, limits);
+    return QJsonDocument(request).toJson(QJsonDocument::Compact);
+}
+IdentityLedger::IdentityLedger(Limits limits) : m_limits(limits) { validateLimits(limits); }
+qsizetype IdentityLedger::rememberMessage(QString context, QString task, QString messageId, QJsonArray parts)
+{
+    id(context, m_limits); id(messageId, m_limits); if (!task.isEmpty()) id(task, m_limits);
+    require(parts.size() <= m_limits.listItems, Error::Limit);
+    const auto key = QString::fromUtf8(QJsonDocument(QJsonArray{context, task, messageId}).toJson(QJsonDocument::Compact));
+    const auto found = m_messages.constFind(key);
+    qsizetype prefix = 0, previousBytes = 0;
+    if (found != m_messages.cend()) {
+        const auto previous = QJsonDocument::fromJson(*found).array();
+        prefix = previous.size(); require(parts.size() >= prefix, Error::IdentityConflict);
+        for (qsizetype i = 0; i < prefix; ++i) require(previous[i] == parts[i], Error::IdentityConflict);
+        previousBytes = found->size();
+    } else require(entries() < m_limits.identityEntries, Error::Limit);
+    const auto bytes = valueBytes(parts, m_limits.identityBytes, m_limits);
+    const auto charge = bytes - previousBytes + (found == m_messages.cend() ? 128 + 2 * key.size() : 0);
+    require(charge <= m_limits.identityBytes - m_bytes, Error::Limit);
+    m_messages.insert(key, QJsonDocument(parts).toJson(QJsonDocument::Compact)); m_bytes += charge;
+    return prefix;
+}
+bool IdentityLedger::rememberCall(QString callId, QJsonObject call)
+{
+    id(callId, m_limits);
+    const auto bytes = valueBytes(call, m_limits.identityBytes, m_limits);
+    const auto encoded = QJsonDocument(call).toJson(QJsonDocument::Compact);
+    const auto found = m_calls.constFind(callId);
+    if (found != m_calls.cend()) { require(found->payload == encoded, Error::IdentityConflict); return false; }
+    require(entries() < m_limits.identityEntries, Error::Limit);
+    const auto charge = bytes + 128 + 2 * callId.size();
+    require(charge <= m_limits.identityBytes - m_bytes, Error::Limit);
+    m_calls.insert(std::move(callId), {encoded, {}}); m_bytes += charge;
+    return true;
+}
+void IdentityLedger::rememberResult(QString callId, QJsonObject result)
+{
+    const auto found = m_calls.find(callId); require(found != m_calls.end());
+    const auto bytes = valueBytes(result, m_limits.identityBytes, m_limits);
+    const auto encoded = QJsonDocument(result).toJson(QJsonDocument::Compact);
+    if (found->result) { require(*found->result == encoded, Error::IdentityConflict); return; }
+    require(bytes <= m_limits.identityBytes - m_bytes, Error::Limit);
+    found->result = encoded; m_bytes += bytes;
+}
+std::optional<QJsonObject> IdentityLedger::callResult(QStringView callId) const
+{
+    const auto found = m_calls.constFind(callId.toString());
+    if (found == m_calls.cend() || !found->result) return {};
+    return QJsonDocument::fromJson(*found->result).object();
+}
+EventDecoder::EventDecoder(QString context, bool offeredUi, IdentityLedger &identities, Limits limits)
+    : m_limits(limits), m_context(std::move(context)), m_ui(offeredUi), m_identities(identities)
+{
+    validateLimits(limits); id(m_context, limits);
+}
+void EventDecoder::bind(QString context, QString task)
+{
+    require(context == m_context);
+    require(m_task.isEmpty() || task == m_task);
+    if (!task.isEmpty()) m_task = std::move(task);
+}
+QList<Item> EventDecoder::message(QJsonObject message, QString task)
+{
+    require(message.value(QStringLiteral("kind")) == QLatin1String("message"));
+    const auto role = message.value(QStringLiteral("role"));
+    require(role == QLatin1String("user") || role == QLatin1String("agent"));
+    const auto messageId = id(message.value(QStringLiteral("messageId")), m_limits);
+    const auto context = id(message.value(QStringLiteral("contextId")), m_limits, true);
+    const auto explicitTask = id(message.value(QStringLiteral("taskId")), m_limits, true);
+    require(context.isEmpty() || context == m_context);
+    require(explicitTask.isEmpty() || task.isEmpty() || explicitTask == task);
+    if (!explicitTask.isEmpty()) { bind(m_context, explicitTask); task = explicitTask; }
+    require(message.value(QStringLiteral("parts")).isArray());
+    const auto parts = message.value(QStringLiteral("parts")).toArray();
+    require(parts.size() <= m_limits.listItems, Error::Limit);
+    QList<Item> result;
+    qsizetype retainedBytes = 0;
+    const auto append = [&](Item item) {
+        const auto available = m_limits.pendingBytes - retainedBytes;
+        require(available >= 128, Error::Limit);
+        const auto payload = item.kind == Item::Text ? item.text.toUtf8().size()
+            : item.kind == Item::Envelope ? valueBytes(item.envelope, m_limits.eventBytes, m_limits) : 0;
+        require(payload <= available - 128, Error::Limit);
+        result.append(std::move(item)); retainedBytes += payload + 128;
+    };
+    // Echoes are structurally checked but never admitted as agent identities.
+    if (role == QLatin1String("user")) return result;
+    const auto prefix = m_identities.rememberMessage(m_context, task, messageId, parts);
+    for (qsizetype i = prefix; i < parts.size(); ++i) {
+        require(parts[i].isObject()); const auto part = parts[i].toObject();
+        const auto kind = part.value(QStringLiteral("kind")); require(kind.isString());
+        if (kind == QLatin1String("text")) {
+            require(!part.contains(QStringLiteral("data")) && !part.contains(QStringLiteral("file")) && part.value(QStringLiteral("text")).isString());
+            append({Item::Text, part.value(QStringLiteral("text")).toString(), {}});
+        } else if (kind == QLatin1String("data")) {
+            require(!part.contains(QStringLiteral("text")) && !part.contains(QStringLiteral("file")));
+            if (!m_ui || !isA2uiPart(part)) continue;
+            const auto payload = part.value(QStringLiteral("data"));
+            require(payload.isObject() || payload.isArray());
+            const QJsonArray items = payload.isArray() ? payload.toArray() : QJsonArray{payload};
+            require(items.size() <= m_limits.listItems, Error::Limit);
+            for (const auto &item : items) {
+                if (!item.isObject() || item.toObject().contains(QStringLiteral("messages"))) {
+                    append({Item::InvalidItem, {}, {}}); continue;
+                }
+                const auto envelope = item.toObject();
+                // Reject legacy and renderer-direction envelopes locally. Other
+                // malformed objects still receive Core's ordinary validation.
+                if ((envelope.contains(QStringLiteral("version")) && envelope.value(QStringLiteral("version")) != QLatin1String("1.0"))
+                    || envelope.contains(QStringLiteral("action")) || envelope.contains(QStringLiteral("error"))
+                    || envelope.contains(QStringLiteral("callAgentFunction")) || envelope.contains(QStringLiteral("rendererFunctionResponse"))) {
+                    append({Item::InvalidItem, {}, {}}); continue;
+                }
+                for (const auto &operation : {QStringLiteral("callRendererFunction"), QStringLiteral("agentFunctionResponse")}) {
+                    const auto body = envelope.value(operation).toObject();
+                    const auto callId = body.value(QStringLiteral("functionCallId"));
+                    if (callId.isString() && !callId.toString().isEmpty()) id(callId, m_limits);
+                }
+                const auto call = envelope.value(QStringLiteral("callRendererFunction")).toObject();
+                const auto callId = call.value(QStringLiteral("functionCallId"));
+                if (callId.isString() && !callId.toString().isEmpty()) {
+                    if (!m_identities.rememberCall(callId.toString(), envelope)) continue;
+                }
+                append({Item::Envelope, {}, envelope});
+            }
+        }
+    }
+    return result;
+}
+static bool terminal(QStringView state)
+{
+    return state == u"completed" || state == u"failed" || state == u"canceled" || state == u"rejected";
+}
+Event EventDecoder::decode(QJsonObject value)
+{
+    valueBytes(value, m_limits.eventBytes, m_limits);
+    const auto kind = value.value(QStringLiteral("kind")); require(kind.isString());
+    Event event; event.contextId = m_context;
+    if (m_finalSeen) return event;
+    if (kind == QLatin1String("message")) {
+        require(!value.contains(QStringLiteral("status")) && !value.contains(QStringLiteral("artifact"))
+            && !value.contains(QStringLiteral("id")) && !value.contains(QStringLiteral("final")));
+        event.kind = Event::Message; event.items = message(value, m_task);
+        if (m_indeterminate) event.items.clear();
+        // A direct agent message is a supported message-only response. A user
+        // echo alone cannot prove completion.
+        if (value.value(QStringLiteral("role")) == QLatin1String("agent") && m_task.isEmpty()) m_complete = true;
+        event.taskId = m_task; return event;
+    }
+    const bool task = kind == QLatin1String("task");
+    require(task || kind == QLatin1String("status-update") || kind == QLatin1String("artifact-update"));
+    bind(id(value.value(QStringLiteral("contextId")), m_limits), id(value.value(task ? QStringLiteral("id") : QStringLiteral("taskId")), m_limits));
+    event.taskId = m_task;
+    if (kind == QLatin1String("artifact-update")) {
+        event.kind = Event::Artifact; require(value.value(QStringLiteral("artifact")).isObject());
+        const auto artifact = value.value(QStringLiteral("artifact")).toObject();
+        event.artifactId = id(artifact.value(QStringLiteral("artifactId")), m_limits);
+        require(artifact.value(QStringLiteral("parts")).isArray());
+        require(!value.contains(QStringLiteral("status")));
+        for (const auto &flag : {QStringLiteral("append"), QStringLiteral("lastChunk")})
+            if (value.contains(flag)) require(value.value(flag).isBool());
+        event.append = value.value(QStringLiteral("append")).toBool(); event.lastChunk = value.value(QStringLiteral("lastChunk")).toBool();
+        return event;
+    }
+    event.kind = task ? Event::Task : Event::Status;
+    require(!value.contains(QStringLiteral("artifact")));
+    if (task) {
+        if (value.contains(QStringLiteral("history"))) require(value.value(QStringLiteral("history")).isArray());
+        if (value.contains(QStringLiteral("artifacts"))) require(value.value(QStringLiteral("artifacts")).isArray());
+    }
+    require(value.value(QStringLiteral("status")).isObject()); const auto status = value.value(QStringLiteral("status")).toObject();
+    require(status.value(QStringLiteral("state")).isString()); event.state = status.value(QStringLiteral("state")).toString();
+    require(terminal(event.state) || event.state == QLatin1String("submitted") || event.state == QLatin1String("working")
+        || event.state == QLatin1String("input-required") || event.state == QLatin1String("auth-required") || event.state == QLatin1String("unknown"));
+    if (status.contains(QStringLiteral("timestamp"))) {
+        require(status.value(QStringLiteral("timestamp")).isString()); event.timestamp = status.value(QStringLiteral("timestamp")).toString();
+    }
+    if (value.contains(QStringLiteral("final"))) require(!task && value.value(QStringLiteral("final")).isBool());
+    event.final = value.value(QStringLiteral("final")).toBool();
+    m_indeterminate = event.state == QLatin1String("unknown");
+    if (status.contains(QStringLiteral("message"))) {
+        require(status.value(QStringLiteral("message")).isObject()); event.items = message(status.value(QStringLiteral("message")).toObject(), m_task);
+        if (m_indeterminate) event.items.clear();
+    }
+    m_complete = event.final || terminal(event.state);
+    m_finalSeen = m_complete;
+    return event;
+}
+}

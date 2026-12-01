@@ -1,0 +1,20 @@
+{
+  "profile": "A2A 0.3.0 JSONRPC, A2UI 1.0",
+  "changes": [
+    "HTTP headers removed",
+    "Opaque identifiers replaced consistently within each entity",
+    "Service endpoint replaced by literal loopback",
+    "Descriptions and diagnostic documentation URLs removed"
+  ],
+  "entities": {
+    "card.json": "01-card.response",
+    "newsletter.sse": "02-newsletter.response",
+    "rpc.sse": "07-price-response.response",
+    "array-error.json": "08-array-probe.response",
+    "resub-error.sse": "12-resub-terminal.response",
+    "interrupted.sse": "17-disconnect-after-task.response",
+    "task.json": "19-get-after-reconnect.response",
+    "plain.sse": "21-plain-agent.response",
+    "renderer-call.sse": "23-reverse-stream.response"
+  }
+}

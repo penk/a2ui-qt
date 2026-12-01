@@ -1,0 +1,2 @@
+data: {"id":"r1","jsonrpc":"2.0","result":{"contextId":"c1","final":false,"kind":"status-update","status":{"message":{"contextId":"c1","kind":"message","messageId":"m1","metadata":{"a2uiRendererCapabilities":{"1.0":{"supportedCatalogIds":["https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"]}}},"parts":[{"kind":"text","text":"Show a newsletter sign-up form with an email field and a \"Subscribe\" button."}],"role":"user","taskId":"t1"},"state":"submitted","timestamp":"2026-12-01T13:15:58.644599+00:00"},"taskId":"t1"}}
+

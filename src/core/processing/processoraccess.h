@@ -3,12 +3,19 @@
 
 #pragma once
 #include "messageprocessor.h"
+#include "invocationticket.h"
 #include <QScopeGuard>
 
 namespace a2ui::detail {
 // Transport support only; the application listener keeps its bare-envelope API.
 class ProcessorAccess {
 public:
+    static InvocationTicket invocationTicket(const MessageProcessor &processor, QStringView id) {
+        return processor.m_rpc.invocationTicket(id);
+    }
+    static bool isCurrent(const MessageProcessor &processor, const InvocationTicket &ticket) {
+        return processor.m_rpc.isCurrent(ticket);
+    }
     static void setOutboundListener(MessageProcessor &processor,
         std::function<void(QJsonObject, std::weak_ptr<SurfaceLifetime>)> listener,
         std::function<bool(std::weak_ptr<SurfaceLifetime>)> admission) {

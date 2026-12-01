@@ -1,0 +1,6 @@
+data: {"id":"r1","jsonrpc":"2.0","result":{"contextId":"c1","final":false,"kind":"status-update","status":{"state":"submitted","timestamp":"2026-12-01T13:18:33.143980+00:00"},"taskId":"t1"}}
+
+data: {"id":"r1","jsonrpc":"2.0","result":{"contextId":"c1","final":false,"kind":"status-update","status":{"message":{"contextId":"c1","kind":"message","messageId":"m1","parts":[{"data":{"version":"1.0","callRendererFunction":{"functionCallId":"f1","callFunction":{"@call":"notify","args":{"message":"Saved"},"catalogId":"conformance/agent_functions"}}},"kind":"data","metadata":{"mimeType":"application/a2ui+json"}}],"role":"agent","taskId":"t1"},"state":"working","timestamp":"2026-12-01T13:18:33.144516+00:00"},"taskId":"t1"}}
+
+data: {"id":"r1","jsonrpc":"2.0","result":{"contextId":"c1","final":true,"kind":"status-update","status":{"message":{"contextId":"c1","kind":"message","messageId":"m2","parts":[{"kind":"text","text":"Renderer returned Saved"}],"role":"agent","taskId":"t1"},"state":"completed","timestamp":"2026-12-01T13:18:33.147813+00:00"},"taskId":"t1"}}
+

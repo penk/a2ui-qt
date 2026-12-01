@@ -1,0 +1,377 @@
+{
+  "id": "r1",
+  "jsonrpc": "2.0",
+  "result": {
+    "artifacts": [
+      {
+        "artifactId": "a1",
+        "parts": [
+          {
+            "data": {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "newsletter-signup",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "sendDataModel": true,
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Card",
+                    "child": "container"
+                  },
+                  {
+                    "id": "container",
+                    "component": "Column",
+                    "children": [
+                      "title",
+                      "description",
+                      "emailInput",
+                      "subscribeBtn"
+                    ]
+                  },
+                  {
+                    "id": "title",
+                    "component": "Text",
+                    "text": "### Subscribe to our Newsletter"
+                  },
+                  {
+                    "id": "description",
+                    "component": "Text",
+                    "text": "Get the latest updates and news delivered straight to your inbox.",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "emailInput",
+                    "component": "TextField",
+                    "label": "Email Address",
+                    "value": {
+                      "@path": "/email"
+                    },
+                    "@checks": [
+                      {
+                        "condition": {
+                          "@call": "email",
+                          "args": {
+                            "value": {
+                              "@path": "/email"
+                            }
+                          }
+                        },
+                        "message": "Please enter a valid email address."
+                      }
+                    ]
+                  },
+                  {
+                    "id": "subscribeBtn",
+                    "component": "Button",
+                    "variant": "primary",
+                    "child": "subscribeText",
+                    "action": {
+                      "event": {
+                        "name": "subscribe",
+                        "context": {
+                          "email": {
+                            "@path": "/email"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "subscribeText",
+                    "component": "Text",
+                    "text": "Subscribe"
+                  }
+                ],
+                "dataModel": {
+                  "email": ""
+                }
+              }
+            },
+            "kind": "data",
+            "metadata": {
+              "mimeType": "application/a2ui+json"
+            }
+          }
+        ]
+      }
+    ],
+    "contextId": "c1",
+    "history": [
+      {
+        "contextId": "c1",
+        "kind": "message",
+        "messageId": "m1",
+        "metadata": {
+          "a2uiRendererCapabilities": {
+            "1.0": {
+              "supportedCatalogIds": [
+                "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+              ]
+            }
+          }
+        },
+        "parts": [
+          {
+            "kind": "text",
+            "text": "Show a newsletter sign-up form with an email field and a \"Subscribe\" button."
+          }
+        ],
+        "role": "user",
+        "taskId": "t1"
+      },
+      {
+        "contextId": "c1",
+        "kind": "message",
+        "messageId": "m1",
+        "metadata": {
+          "a2uiRendererCapabilities": {
+            "1.0": {
+              "supportedCatalogIds": [
+                "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+              ]
+            }
+          }
+        },
+        "parts": [
+          {
+            "kind": "text",
+            "text": "Show a newsletter sign-up form with an email field and a \"Subscribe\" button."
+          }
+        ],
+        "role": "user",
+        "taskId": "t1"
+      },
+      {
+        "kind": "message",
+        "messageId": "m2",
+        "parts": [
+          {
+            "kind": "text",
+            "text": "Here is a sign-up form for your newsletter."
+          }
+        ],
+        "role": "agent"
+      },
+      {
+        "kind": "message",
+        "messageId": "m2",
+        "parts": [
+          {
+            "kind": "text",
+            "text": "Here is a sign-up form for your newsletter."
+          }
+        ],
+        "role": "agent"
+      },
+      {
+        "kind": "message",
+        "messageId": "m3",
+        "parts": [
+          {
+            "data": {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "newsletter-signup",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "sendDataModel": true,
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Card",
+                    "child": "container"
+                  },
+                  {
+                    "id": "container",
+                    "component": "Column",
+                    "children": [
+                      "title",
+                      "description",
+                      "emailInput",
+                      "subscribeBtn"
+                    ]
+                  },
+                  {
+                    "id": "title",
+                    "component": "Text",
+                    "text": "### Subscribe to our Newsletter"
+                  },
+                  {
+                    "id": "description",
+                    "component": "Text",
+                    "text": "Get the latest updates and news delivered straight to your inbox.",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "emailInput",
+                    "component": "TextField",
+                    "label": "Email Address",
+                    "value": {
+                      "@path": "/email"
+                    },
+                    "@checks": [
+                      {
+                        "condition": {
+                          "@call": "email",
+                          "args": {
+                            "value": {
+                              "@path": "/email"
+                            }
+                          }
+                        },
+                        "message": "Please enter a valid email address."
+                      }
+                    ]
+                  },
+                  {
+                    "id": "subscribeBtn",
+                    "component": "Button",
+                    "variant": "primary",
+                    "child": "subscribeText",
+                    "action": {
+                      "event": {
+                        "name": "subscribe",
+                        "context": {
+                          "email": {
+                            "@path": "/email"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "subscribeText",
+                    "component": "Text",
+                    "text": "Subscribe"
+                  }
+                ],
+                "dataModel": {
+                  "email": ""
+                }
+              }
+            },
+            "kind": "data",
+            "metadata": {
+              "mimeType": "application/a2ui+json"
+            }
+          }
+        ],
+        "role": "agent"
+      },
+      {
+        "kind": "message",
+        "messageId": "m3",
+        "parts": [
+          {
+            "data": {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "newsletter-signup",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "sendDataModel": true,
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Card",
+                    "child": "container"
+                  },
+                  {
+                    "id": "container",
+                    "component": "Column",
+                    "children": [
+                      "title",
+                      "description",
+                      "emailInput",
+                      "subscribeBtn"
+                    ]
+                  },
+                  {
+                    "id": "title",
+                    "component": "Text",
+                    "text": "### Subscribe to our Newsletter"
+                  },
+                  {
+                    "id": "description",
+                    "component": "Text",
+                    "text": "Get the latest updates and news delivered straight to your inbox.",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "emailInput",
+                    "component": "TextField",
+                    "label": "Email Address",
+                    "value": {
+                      "@path": "/email"
+                    },
+                    "@checks": [
+                      {
+                        "condition": {
+                          "@call": "email",
+                          "args": {
+                            "value": {
+                              "@path": "/email"
+                            }
+                          }
+                        },
+                        "message": "Please enter a valid email address."
+                      }
+                    ]
+                  },
+                  {
+                    "id": "subscribeBtn",
+                    "component": "Button",
+                    "variant": "primary",
+                    "child": "subscribeText",
+                    "action": {
+                      "event": {
+                        "name": "subscribe",
+                        "context": {
+                          "email": {
+                            "@path": "/email"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "subscribeText",
+                    "component": "Text",
+                    "text": "Subscribe"
+                  }
+                ],
+                "dataModel": {
+                  "email": ""
+                }
+              }
+            },
+            "kind": "data",
+            "metadata": {
+              "mimeType": "application/a2ui+json"
+            }
+          }
+        ],
+        "role": "agent"
+      }
+    ],
+    "id": "t1",
+    "kind": "task",
+    "metadata": {
+      "adk_app_name": "a2ui_e2e_agent",
+      "adk_user_id": "A2A_USER_3d0f98f6-d892-4563-a7ab-43e6ed71aced",
+      "adk_session_id": "3d0f98f6-d892-4563-a7ab-43e6ed71aced",
+      "adk_invocation_id": "e-6b20ee87-2fb3-49b2-982e-9ae76030dc63",
+      "adk_author": "a2ui_e2e_agent",
+      "adk_event_id": "3827d5af-d044-4fe2-af35-cf1d995629fd",
+      "adk_actions": {
+        "stateDelta": {},
+        "artifactDelta": {},
+        "requestedAuthConfigs": {},
+        "requestedToolConfirmations": {}
+      }
+    },
+    "status": {
+      "state": "completed",
+      "timestamp": "2026-12-01T13:15:58.956498+00:00"
+    }
+  }
+}

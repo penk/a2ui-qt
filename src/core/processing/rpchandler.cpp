@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "rpchandler.h"
+#include "invocationticket.h"
 #include "messageprocessor.h"
 #include <core/datamodel/datacontext.h>
 #include <core/common/identifier.h>
@@ -251,6 +252,25 @@ RpcHandler::RpcHandler(RpcScheduler scheduler, std::chrono::milliseconds timeout
 RpcHandler::~RpcHandler() { dispose(); }
 qsizetype RpcHandler::pendingCallCount() const { return qsizetype(m_state->pending.size()); }
 qsizetype RpcHandler::pendingRequestBytes() const { return m_state->bytes; }
+detail::InvocationTicket RpcHandler::invocationTicket(QStringView id) const
+{
+    detail::InvocationTicket ticket;
+    const auto found = m_state->pending.find(id.toString());
+    if (found == m_state->pending.end() || found->second.response || m_state->disposed) return ticket;
+    ticket.m_state = m_state;
+    ticket.m_identity = found->second.identity;
+    ticket.m_id = id.toString();
+    ticket.m_epoch = m_state->generation;
+    return ticket;
+}
+bool RpcHandler::isCurrent(const detail::InvocationTicket &ticket) const
+{
+    if (m_state->disposed || ticket.m_state.lock() != m_state || ticket.m_epoch != m_state->generation) return false;
+    const auto identity = ticket.m_identity.lock();
+    if (!identity) return false;
+    const auto found = m_state->pending.find(ticket.m_id);
+    return found != m_state->pending.end() && found->second.identity == identity && !found->second.response;
+}
 RpcHandle RpcHandler::deferDelivery() {
     const auto state = m_state; ++state->holds;
     return RpcHandle([state] { if (--state->holds == 0 && !state->draining) state->enqueue([] {}); });

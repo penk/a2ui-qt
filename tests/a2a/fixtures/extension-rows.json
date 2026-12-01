@@ -1,0 +1,57 @@
+[
+  {
+    "name": "test_create_a2ui_part",
+    "status": "skipped",
+    "reason": "Explicit 0.9.1 input; only 1.0 is supported."
+  },
+  {
+    "name": "test_create_a2ui_part_legacy_default",
+    "status": "skipped",
+    "reason": "Legacy default MIME; only canonical 1.0 output is supported."
+  },
+  {
+    "name": "test_is_a2ui_part",
+    "status": "applicable",
+    "reason": "Canonical MIME recognition."
+  },
+  {
+    "name": "test_try_activate_extension_success",
+    "status": "skipped",
+    "reason": "0.8 activation helper."
+  },
+  {
+    "name": "test_try_activate_extension_failure",
+    "status": "adapted",
+    "reason": "Client selection rejects unknown URI; role adapted."
+  },
+  {
+    "name": "test_get_extension_minimal",
+    "status": "skipped",
+    "reason": "0.8 card helper."
+  },
+  {
+    "name": "test_get_extension_with_inline",
+    "status": "skipped",
+    "reason": "0.8 card helper."
+  },
+  {
+    "name": "test_get_extension_with_catalogs",
+    "status": "skipped",
+    "reason": "0.8 card helper."
+  },
+  {
+    "name": "test_try_activate_success",
+    "status": "skipped",
+    "reason": "0.8 activation helper."
+  },
+  {
+    "name": "test_try_activate_not_requested",
+    "status": "skipped",
+    "reason": "0.8 activation helper."
+  },
+  {
+    "name": "test_select_newest",
+    "status": "skipped",
+    "reason": "Synthetic multi-version selection; only 1.0 is supported."
+  }
+]

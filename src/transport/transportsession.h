@@ -7,6 +7,7 @@
 #include <QPointer>
 #include <deque>
 
+namespace a2ui::detail { class PeerLifetime; }
 namespace a2ui::transport {
 class A2UITRANSPORT_EXPORT TransportSession : public QObject {
     Q_OBJECT
@@ -46,7 +47,6 @@ signals:
     void diagnostic(QString);
 private:
     void sendMessage(QJsonObject);
-    bool concernsLocalSurface(const std::weak_ptr<SurfaceLifetime> &) const;
     void fail(QString) noexcept;
     void receive(QJsonObject);
     void receiveImpl(QJsonObject);
@@ -58,7 +58,6 @@ private:
     void setReady(bool);
     void lost();
     void endPeer(bool removeListener);
-    struct Cleanup;
     bool transmit(QJsonObject);
     MessageProcessor &m_processor;
     QPointer<Transport> m_transport;
@@ -66,14 +65,9 @@ private:
     bool m_ready = false, m_stopped = false;
     bool m_handshaking = false;
     QPointer<SurfaceGroupModel> m_model;
-    struct CoreCallbacks;
-    std::shared_ptr<CoreCallbacks> m_coreCallbacks;
+    std::shared_ptr<detail::PeerLifetime> m_peer;
     std::deque<QPair<QJsonObject, qint64>> m_received;
     qint64 m_receivedBytes = 0;
     bool m_receiveScheduled = false, m_deliveringDeferred = false, m_receiveParked = false;
-    std::shared_ptr<Cleanup> m_cleanup;
-    quint64 m_connectionEpoch = 0;
-    QList<QPair<QString, QPointer<SurfaceModel>>> m_existingSurfaces;
-    std::vector<std::weak_ptr<SurfaceLifetime>> m_existingOrigins;
 };
 }

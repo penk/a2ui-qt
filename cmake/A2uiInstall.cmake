@@ -15,7 +15,11 @@ write_basic_package_version_file("${PROJECT_BINARY_DIR}/A2uiConfigVersion.cmake"
 install(FILES "${PROJECT_BINARY_DIR}/A2uiConfig.cmake" "${PROJECT_BINARY_DIR}/A2uiConfigVersion.cmake"
     DESTINATION "${_package_dir}" COMPONENT Development)
 
-foreach(component IN ITEMS Core Contract Basic Quick Transport)
+set(_a2ui_install_components Core Contract Basic Quick Transport)
+if(A2UI_WITH_A2A)
+    list(APPEND _a2ui_install_components A2a)
+endif()
+foreach(component IN LISTS _a2ui_install_components)
     set(target A2ui${component})
     get_property(qml_targets GLOBAL PROPERTY ${target}_qml_targets)
     install(TARGETS ${target} ${qml_targets} EXPORT A2ui${component}Targets

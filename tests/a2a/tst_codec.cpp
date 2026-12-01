@@ -1,0 +1,464 @@
+// SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
+// SPDX-License-Identifier: Apache-2.0
+
+#include <a2a/codec.h>
+#include <core/processing/processoraccess.h>
+#include <QFile>
+#include <QJsonDocument>
+#include <QtTest>
+#include <random>
+
+using namespace a2ui::a2a;
+static QByteArray fixture(const char *name)
+{
+    QFile file(QString::fromUtf8(A2UI_A2A_FIXTURES) + QLatin1Char('/') + QString::fromUtf8(name));
+    if (!file.open(QIODevice::ReadOnly)) qFatal("Cannot open codec fixture");
+    return file.readAll();
+}
+static QJsonObject object(QByteArray bytes) { return QJsonDocument::fromJson(bytes).object(); }
+static QJsonObject message(QJsonArray parts, QString id = QStringLiteral("m"))
+{
+    return {{QStringLiteral("kind"), QStringLiteral("message")}, {QStringLiteral("role"), QStringLiteral("agent")},
+        {QStringLiteral("messageId"), id}, {QStringLiteral("contextId"), QStringLiteral("c")}, {QStringLiteral("parts"), parts}};
+}
+static QJsonObject ui()
+{
+    return object(R"({"version":"1.0","deleteSurface":{"surfaceId":"s"}})");
+}
+static QJsonArray decodeSse(QByteArray bytes, qsizetype split)
+{
+    SseDecoder decoder;
+    QJsonArray events;
+    const auto consume = [&](SseEvent event) { events.append(QString::fromUtf8(event.data)); };
+    decoder.feed(QByteArrayView(bytes).first(split), consume);
+    decoder.feed(QByteArrayView(bytes).sliced(split), consume);
+    decoder.finish();
+    return events;
+}
+static QJsonArray capturedTrace(const QByteArray &bytes)
+{
+    QJsonArray result;
+    for (const auto &line : bytes.split('\n'))
+        if (line.startsWith("data: ")) result.append(QString::fromUtf8(line.sliced(6)));
+    return result;
+}
+template<class F> static bool fails(F run, Error expected = Error::Malformed)
+{
+    try { run(); } catch (const CodecError &error) { return error.code() == expected; }
+    return false;
+}
+class CodecTest : public QObject {
+    Q_OBJECT
+private slots:
+    void originalRows();
+    void sseGrammar();
+    void capturedPartitions_data();
+    void capturedPartitions();
+    void captures();
+    void rpcValidation();
+    void cardNegotiation();
+    void outgoingMetadata();
+    void orderedParts();
+    void identities();
+    void malformedEvents();
+    void limits();
+    void deterministicInput();
+    void messageContinuation();
+    void pendingBudget();
+    void exactLimits();
+    void largeNestedData();
+    void duplicateCalls();
+    void statusAndArtifactValidation();
+    void listContinuesThroughCoreError();
+    void tinyEvents();
+    void malformedModel();
+};
+void CodecTest::originalRows()
+{
+    const auto rows = QJsonDocument::fromJson(fixture("extension-rows.json")).array();
+    QCOMPARE(rows.size(), 11);
+    QSet<QString> names;
+    int applicable = 0, adapted = 0, skipped = 0;
+    for (const auto &row : rows) {
+        const auto value = row.toObject();
+        names.insert(value.value(QStringLiteral("name")).toString());
+        const auto status = value.value(QStringLiteral("status")).toString();
+        applicable += status == QLatin1String("applicable");
+        adapted += status == QLatin1String("adapted");
+        skipped += status == QLatin1String("skipped");
+        QVERIFY(!value.value(QStringLiteral("reason")).toString().isEmpty());
+    }
+    QCOMPARE(names.size(), 11); QCOMPARE(applicable, 1); QCOMPARE(adapted, 1); QCOMPARE(skipped, 9);
+    QVERIFY(isA2uiPart(dataPart(ui())));
+    AgentCard card; card.a2ui = true;
+    QVERIFY(!activate(card, {QStringLiteral("other")}));
+}
+void CodecTest::sseGrammar()
+{
+    const QByteArray bytes = QByteArray::fromHex("efbbbf") +
+        ": comment\r\nunknown: ignored\rdata: first\rdata:  second\nid: cursor\nretry: 12\n\n"
+        "event: ignored\ndata: hidden\n\nevent: message\ndata:\n\ndata: unterminated";
+    for (qsizetype split = 0; split <= bytes.size(); ++split) {
+        SseDecoder decoder; QList<SseEvent> events;
+        auto consume = [&](SseEvent event) { events.append(event); };
+        decoder.feed(QByteArrayView(bytes).first(split), consume);
+        decoder.feed(QByteArrayView(bytes).sliced(split), consume); decoder.finish();
+        QCOMPARE(events.size(), 2);
+        QCOMPARE(events[0].data, QByteArray("first\n second"));
+        QCOMPARE(events[0].id, QStringLiteral("cursor"));
+        QCOMPARE(events[0].retry, std::optional<quint64>(12));
+        QCOMPARE(events[1].data, QByteArray());
+        QCOMPARE(decoder.retainedBytes(), 0);
+    }
+    const auto unicode = QByteArray("data: ") + QString::fromUtf8("Grüße 🌍").toUtf8() + "\n\n";
+    for (qsizetype split = 0; split <= unicode.size(); ++split)
+        QCOMPARE(decodeSse(unicode, split), QJsonArray{QString::fromUtf8("Grüße 🌍")});
+    SseDecoder bad;
+    QVERIFY(fails([&] { bad.feed(QByteArray("data: \xff\n\n"), [](SseEvent) {}); }));
+    SseDecoder truncated;
+    truncated.feed(QByteArray("data: \xc3"), [](SseEvent) {});
+    QVERIFY(fails([&] { truncated.finish(); }));
+}
+void CodecTest::capturedPartitions_data()
+{
+    QTest::addColumn<QString>("file");
+    for (const auto *name : {"newsletter.sse", "rpc.sse", "resub-error.sse", "plain.sse", "renderer-call.sse", "interrupted.sse"})
+        QTest::newRow(name) << QString::fromUtf8(name);
+}
+void CodecTest::capturedPartitions()
+{
+    QFETCH(QString, file);
+    const auto bytes = fixture(file.toUtf8().constData());
+    const auto expected = capturedTrace(bytes); QVERIFY(!expected.isEmpty());
+    QCOMPARE(decodeSse(bytes, 0), expected);
+    for (qsizetype split = 0; split <= bytes.size(); ++split) QCOMPARE(decodeSse(bytes, split), expected);
+    SseDecoder decoder; QJsonArray actual;
+    for (const auto byte : bytes) decoder.feed(QByteArrayView(&byte, 1), [&](SseEvent event) { actual.append(QString::fromUtf8(event.data)); });
+    decoder.finish(); QCOMPARE(actual, expected);
+}
+void CodecTest::captures()
+{
+    struct Sample { const char *file; int texts, envelopes; bool complete; };
+    for (const auto &sample : {Sample{"newsletter.sse", 1, 1, true}, {"rpc.sse", 0, 1, true},
+                             {"plain.sse", 1, 0, true}, {"renderer-call.sse", 1, 1, true},
+                             {"interrupted.sse", 0, 0, false}}) {
+        IdentityLedger identities; EventDecoder decoder(QStringLiteral("c1"), true, identities);
+        SseDecoder sse; int texts = 0, envelopes = 0;
+        sse.feed(fixture(sample.file), [&](SseEvent data) {
+            const auto reply = decodeReply(data.data, u"r1", true);
+            QVERIFY(!reply.errorCode);
+            const auto event = decoder.decode(reply.result);
+            for (const auto &item : event.items) {
+                texts += item.kind == Item::Text;
+                envelopes += item.kind == Item::Envelope;
+            }
+        });
+        sse.finish(); QCOMPARE(texts, sample.texts); QCOMPARE(envelopes, sample.envelopes);
+        QCOMPARE(decoder.completeAtEof(), sample.complete);
+    }
+    const auto error = decodeReply(fixture("array-error.json"), u"r1", false);
+    QCOMPARE(error.errorCode, std::optional<qint32>(-32602));
+    IdentityLedger identities; EventDecoder decoder(QStringLiteral("c1"), true, identities);
+    const auto task = decoder.decode(decodeReply(fixture("task.json"), u"r1", false).result);
+    QCOMPARE(task.kind, Event::Task); QVERIFY(task.items.isEmpty()); QVERIFY(decoder.completeAtEof());
+}
+void CodecTest::rpcValidation()
+{
+    for (const auto *bad : {R"([])", R"({"jsonrpc":"2.0","id":"r"})", R"({"jsonrpc":"1.0","id":"r","result":{}})",
+        R"({"jsonrpc":"2.0","id":"other","result":{}})", R"({"jsonrpc":"2.0","id":1,"result":{}})",
+        R"({"jsonrpc":"2.0","id":"r","result":{},"error":{}})", R"({"jsonrpc":"2.0","id":"r","result":[]})",
+        R"({"jsonrpc":"2.0","id":"r","error":{"code":1.5,"message":"x"}})",
+        R"({"jsonrpc":"2.0","id":"r","error":{"code":1,"message":1}})",
+        R"({"jsonrpc":"2.0","id":"r","id":"r","result":{}})",
+        R"({"jsonrpc":"2.0","id":"r","result":{"kind":"message"},"method":"x"})"})
+        QVERIFY2(fails([&] { decodeReply(QByteArrayView(bad), u"r", false); }), bad);
+    const auto reply = decodeReply(R"({"jsonrpc":"2.0","id":"r","error":{"code":-1,"message":"x","data":null}})", u"r", false);
+    QCOMPARE(reply.errorCode, std::optional<qint32>(-1)); QVERIFY(reply.errorData.isNull());
+}
+void CodecTest::cardNegotiation()
+{
+    const auto bytes = fixture("card.json"); const auto card = decodeCard(bytes);
+    QVERIFY(card.a2ui); QVERIFY(!card.acceptsInlineCatalogs);
+    QVERIFY(activate(card, {extensionUri()})); QVERIFY(!activate(card, {}));
+    auto json = object(bytes); json.insert(QStringLiteral("protocolVersion"), QStringLiteral("1.0"));
+    QVERIFY(fails([&] { decodeCard(QJsonDocument(json).toJson()); }, Error::UnsupportedVersion));
+    json.insert(QStringLiteral("additionalInterfaces"), QJsonArray{object(R"({"transport":"JSONRPC","url":"https://[::1]/alt","protocolVersion":"0.3.0"})")});
+    QCOMPARE(decodeCard(QJsonDocument(json).toJson()).endpoint.path(), QStringLiteral("/alt"));
+    json = object(bytes); auto caps = json.value(QStringLiteral("capabilities")).toObject();
+    caps.insert(QStringLiteral("extensions"), QJsonArray{object(R"({"uri":"other","required":true})")}); json.insert(QStringLiteral("capabilities"), caps);
+    QVERIFY(fails([&] { decodeCard(QJsonDocument(json).toJson()); }, Error::UnsupportedExtension));
+    caps.insert(QStringLiteral("extensions"), QJsonArray{object(R"({"uri":"https://a2ui.org/a2a-extension/a2ui/v1.0","params":{"1.0":{}}})")}); json.insert(QStringLiteral("capabilities"), caps);
+    QVERIFY(fails([&] { decodeCard(QJsonDocument(json).toJson()); }));
+    caps.insert(QStringLiteral("extensions"), QJsonArray{object(R"({"uri":"https://a2ui.org/a2a-extension/a2ui/v0.9"})")}); json.insert(QStringLiteral("capabilities"), caps);
+    QVERIFY(!decodeCard(QJsonDocument(json).toJson()).a2ui);
+    caps.insert(QStringLiteral("streaming"), false); json.insert(QStringLiteral("capabilities"), caps);
+    QVERIFY(fails([&] { decodeCard(QJsonDocument(json).toJson()); }, Error::UnsupportedBinding));
+}
+void CodecTest::outgoingMetadata()
+{
+    const auto caps = object(R"({"1.0":{"supportedCatalogIds":["known","inline","private"],"inlineCatalogs":[{"catalogId":"known"},{"catalogId":"inline"},{"catalogId":"private"}]},"0.9":{}})");
+    AgentCard card; card.a2ui = true; card.acceptsInlineCatalogs = true; card.supportedCatalogIds = {QStringLiteral("known")};
+    const auto offer = makeOffer(card, caps, {QStringLiteral("known"), QStringLiteral("inline")});
+    QCOMPARE(offer.capabilities.keys(), QStringList{QStringLiteral("1.0")});
+    QCOMPARE(offer.capabilities.value(QStringLiteral("1.0")).toObject().value(QStringLiteral("inlineCatalogs")).toArray(), QJsonArray{object(R"({"catalogId":"inline"})")});
+    const auto model = object(R"({"version":"1.0","surfaces":{"s":{"value":null}}})");
+    const auto bytes = makeRequest(QStringLiteral("r"), QStringLiteral("m"), QStringLiteral("c"), {textPart(QStringLiteral("hello")), dataPart(object(R"({"version":"1.0","rendererFunctionResponse":{"functionCallId":"f","value":null}})"))}, offer, model, QStringLiteral("paused"));
+    const auto request = object(bytes); QCOMPARE(request.value(QStringLiteral("method")).toString(), QStringLiteral("message/stream"));
+    const auto msg = request.value(QStringLiteral("params")).toObject().value(QStringLiteral("message")).toObject();
+    QCOMPARE(msg.value(QStringLiteral("taskId")).toString(), QStringLiteral("paused"));
+    const auto metadata = msg.value(QStringLiteral("metadata")).toObject();
+    QCOMPARE(metadata.value(QStringLiteral("a2uiRendererCapabilities")).toObject(), offer.capabilities);
+    QCOMPARE(metadata.value(QStringLiteral("a2uiRendererDataModel")).toObject(), model);
+    QVERIFY(msg.value(QStringLiteral("parts")).toArray()[1].toObject().value(QStringLiteral("data")).isObject());
+    auto withdrawn = makeOffer(card, caps, {}, false); withdrawn.conversationUi = true;
+    const auto next = object(makeRequest(QStringLiteral("r2"), QStringLiteral("m2"), QStringLiteral("c"), {textPart(QStringLiteral("text"))}, withdrawn, model));
+    const auto nextMeta = next.value(QStringLiteral("params")).toObject().value(QStringLiteral("message")).toObject().value(QStringLiteral("metadata")).toObject();
+    QVERIFY(!nextMeta.contains(QStringLiteral("a2uiRendererCapabilities"))); QVERIFY(nextMeta.contains(QStringLiteral("a2uiRendererDataModel")));
+    AgentCard plain;
+    QVERIFY(!makeOffer(plain, caps, {}).ui);
+    const auto unadvertised = makeOffer(plain, caps, {}, true, true);
+    QVERIFY(unadvertised.ui); QVERIFY(!unadvertised.advertised);
+    QVERIFY(!unadvertised.capabilities.value(QStringLiteral("1.0")).toObject().contains(QStringLiteral("inlineCatalogs")));
+    const auto plainRequest = object(makeRequest(QStringLiteral("r"), QStringLiteral("m"), QStringLiteral("c"), {textPart(QStringLiteral("hi"))}, {}, model));
+    QVERIFY(plainRequest.value(QStringLiteral("params")).toObject().value(QStringLiteral("message")).toObject().value(QStringLiteral("metadata")).toObject().isEmpty());
+}
+void CodecTest::orderedParts()
+{
+    IdentityLedger ledger; EventDecoder decoder(QStringLiteral("c"), true, ledger);
+    auto list = dataPart(ui()); list.insert(QStringLiteral("data"), QJsonArray{ui(), 42, QJsonArray{ui()}, QJsonObject{}, ui()});
+    auto legacy = list; legacy.insert(QStringLiteral("metadata"), object(R"({"mimeType":"application/json+a2ui"})"));
+    const auto event = decoder.decode(message({textPart(QStringLiteral("before")), list, legacy, textPart(QStringLiteral("after"))}));
+    QCOMPARE(event.items.size(), 7);
+    QCOMPARE(event.items[0].text, QStringLiteral("before"));
+    QCOMPARE(event.items[1].kind, Item::Envelope); QCOMPARE(event.items[2].kind, Item::InvalidItem);
+    QCOMPARE(event.items[3].kind, Item::InvalidItem); QCOMPARE(event.items[4].kind, Item::Envelope);
+    QVERIFY(event.items[4].envelope.isEmpty()); QCOMPARE(event.items[5].envelope, ui());
+    QCOMPARE(event.items[6].text, QStringLiteral("after"));
+    IdentityLedger plainLedger; EventDecoder plain(QStringLiteral("c"), false, plainLedger);
+    QCOMPARE(plain.decode(message({dataPart(ui()), textPart(QStringLiteral("text"))})).items.size(), 1);
+    auto echo = message({dataPart(ui())}, QStringLiteral("echo")); echo.insert(QStringLiteral("role"), QStringLiteral("user"));
+    QVERIFY(decoder.decode(echo).items.isEmpty());
+}
+void CodecTest::identities()
+{
+    IdentityLedger ledger;
+    QCOMPARE(ledger.rememberMessage(QStringLiteral("c"), {}, QStringLiteral("m"), {textPart(QStringLiteral("a"))}), 0);
+    QCOMPARE(ledger.rememberMessage(QStringLiteral("c"), {}, QStringLiteral("m"), {textPart(QStringLiteral("a"))}), 1);
+    QCOMPARE(ledger.rememberMessage(QStringLiteral("c"), {}, QStringLiteral("m"), {textPart(QStringLiteral("a")), dataPart(ui())}), 1);
+    QVERIFY(fails([&] { ledger.rememberMessage(QStringLiteral("c"), {}, QStringLiteral("m"), {textPart(QStringLiteral("b"))}); }, Error::IdentityConflict));
+    QVERIFY(ledger.rememberCall(QStringLiteral("f"), ui())); QVERIFY(!ledger.rememberCall(QStringLiteral("f"), ui()));
+    ledger.rememberResult(QStringLiteral("f"), object(R"({"value":null})"));
+    QVERIFY(ledger.callResult(u"f")->value(QStringLiteral("value")).isNull());
+    QVERIFY(fails([&] { ledger.rememberCall(QStringLiteral("f"), {}); }, Error::IdentityConflict));
+}
+void CodecTest::malformedEvents()
+{
+    for (const auto *bytes : {R"({"kind":"task","id":"t","contextId":"c","status":{"state":"nonsense"}})",
+        R"({"kind":"status-update","taskId":"t","contextId":"c","final":"yes","status":{"state":"working"}})",
+        R"({"kind":"message","messageId":"m","role":"agent","parts":"text"})",
+        R"({"kind":"message","messageId":"m","role":"agent","contextId":"other","parts":[]})",
+        R"({"kind":"status-update","taskId":"t","contextId":"c","status":{"state":"working","message":{"kind":"message","role":"agent","messageId":"m","taskId":"other","parts":[]}}})"}) {
+        IdentityLedger ledger; EventDecoder decoder(QStringLiteral("c"), true, ledger);
+        QVERIFY2(fails([&] { decoder.decode(object(bytes)); }), bytes);
+    }
+    IdentityLedger ledger; EventDecoder decoder(QStringLiteral("c"), true, ledger);
+    auto final = object(R"({"kind":"status-update","taskId":"t","contextId":"c","final":true,"status":{"state":"input-required"}})");
+    auto status = final.value(QStringLiteral("status")).toObject(); status.insert(QStringLiteral("message"), message({textPart(QStringLiteral("answer"))})); final.insert(QStringLiteral("status"), status);
+    QCOMPARE(decoder.decode(final).items.size(), 1); QVERIFY(decoder.completeAtEof());
+    QVERIFY(decoder.decode(final).items.isEmpty());
+}
+void CodecTest::limits()
+{
+    Limits limits; limits.lineBytes = 8; limits.eventBytes = 16; limits.exchangeBytes = 24;
+    SseDecoder decoder(limits);
+    QVERIFY(fails([&] { decoder.feed(QByteArray("data: 123\n\n"), [](SseEvent) {}); }, Error::Limit));
+    limits.lineBytes = 32; limits.eventBytes = 8; SseDecoder event(limits);
+    QVERIFY(fails([&] { event.feed(QByteArray("data: 123\n\n"), [](SseEvent) {}); }, Error::Limit));
+    limits.eventBytes = 32; SseDecoder comments(limits);
+    QVERIFY(fails([&] { comments.feed(QByteArray(25, ':'), [](SseEvent) {}); }, Error::Limit));
+    limits = {}; limits.identityEntries = 1; IdentityLedger ledger(limits);
+    ledger.rememberMessage(QStringLiteral("c"), {}, QStringLiteral("m"), {});
+    QVERIFY(fails([&] { ledger.rememberCall(QStringLiteral("f"), {}); }, Error::Limit));
+    limits = {}; limits.identityBytes = 8; IdentityLedger small(limits);
+    QVERIFY(fails([&] { small.rememberMessage(QStringLiteral("c"), {}, QStringLiteral("m"), {}); }, Error::Limit));
+    limits = {}; limits.idBytes = 1; IdentityLedger ids(limits);
+    QVERIFY(fails([&] { ids.rememberMessage(QStringLiteral("cc"), {}, QStringLiteral("m"), {}); }, Error::Limit));
+    limits = {}; limits.outgoingBytes = 10;
+    QVERIFY(fails([&] { makeRequest(QStringLiteral("r"), QStringLiteral("m"), QStringLiteral("c"), {}, {}, {}, {}, limits); }, Error::Limit));
+    limits = {}; limits.depth = 2;
+    QVERIFY(fails([&] { decodeReply(R"({"jsonrpc":"2.0","id":"r","result":{"a":{"b":{}}}})", u"r", false, limits); }, Error::Limit));
+    limits = {}; limits.pendingBytes = 128;
+    IdentityLedger retained; EventDecoder output(QStringLiteral("c"), true, retained, limits);
+    QVERIFY(fails([&] { output.decode(message({textPart(QStringLiteral("too large"))})); }, Error::Limit));
+}
+void CodecTest::deterministicInput()
+{
+    std::mt19937 random(0xa2a030);
+    const auto captured = fixture("newsletter.sse"); const auto expected = capturedTrace(captured);
+    QVERIFY(!expected.isEmpty());
+    for (int run = 0; run < 100; ++run) {
+        SseDecoder decoder; QJsonArray actual;
+        for (qsizetype offset = 0; offset < captured.size();) {
+            const auto count = qMin<qsizetype>(1 + random() % 127, captured.size() - offset);
+            decoder.feed(QByteArrayView(captured).sliced(offset, count), [&](SseEvent event) { actual.append(QString::fromUtf8(event.data)); }); offset += count;
+        }
+        decoder.finish(); QCOMPARE(actual, expected);
+    }
+    for (int run = 0; run < 500; ++run) {
+        auto bytes = captured;
+        bytes[qsizetype(random() % unsigned(bytes.size()))] = char(random() % 256);
+        IdentityLedger identities; EventDecoder events(QStringLiteral("c1"), true, identities);
+        SseDecoder decoder;
+        try {
+            decoder.feed(bytes, [&](SseEvent event) {
+                const auto reply = decodeReply(event.data, u"r1", true);
+                if (!reply.errorCode) events.decode(reply.result);
+            });
+            decoder.finish();
+        } catch (const CodecError &) {}
+        QVERIFY(identities.retainedBytes() <= Limits{}.identityBytes);
+        QVERIFY(decoder.retainedBytes() <= Limits{}.eventBytes + Limits{}.lineBytes + Limits{}.idBytes);
+    }
+    for (int run = 0; run < 2000; ++run) {
+        QByteArray bytes; const auto length = random() % 512;
+        for (unsigned i = 0; i < length; ++i) bytes.append(char(random() % 256));
+        try { SseDecoder decoder; decoder.feed(bytes, [](SseEvent) {}); decoder.finish(); } catch (const CodecError &) {}
+        try { decodeReply(bytes, u"r", true); } catch (const CodecError &) {}
+        try { decodeCard(bytes); } catch (const CodecError &) {}
+    }
+}
+void CodecTest::messageContinuation()
+{
+    IdentityLedger ledger; EventDecoder decoder(QStringLiteral("c"), true, ledger);
+    const auto first = message({textPart(QStringLiteral("a"))});
+    QCOMPARE(decoder.decode(first).items.size(), 1);
+    QVERIFY(decoder.completeAtEof());
+    QCOMPARE(decoder.decode(message({textPart(QStringLiteral("a")), dataPart(ui())})).items.size(), 1);
+    QCOMPARE(decoder.decode(message({textPart(QStringLiteral("a"))}, QStringLiteral("next"))).items.size(), 1);
+    QVERIFY(fails([&] { decoder.decode(message({textPart(QStringLiteral("conflict"))})); }, Error::IdentityConflict));
+}
+void CodecTest::pendingBudget()
+{
+    Limits limits; limits.pendingBytes = 192; limits.queuedEntries = 2;
+    PendingQueue queue(limits);
+    QVERIFY(queue.append(QByteArray())); QVERIFY(queue.append(QByteArray(64, 'x')));
+    QCOMPARE(queue.entries(), 2); QCOMPARE(queue.retainedBytes(), 192);
+    QVERIFY(!queue.append(QByteArray())); QCOMPARE(queue.take(), QByteArray());
+    QVERIFY(!queue.append(QByteArray(65, 'x'))); QCOMPARE(queue.retainedBytes(), 128);
+    QCOMPARE(queue.take(), QByteArray(64, 'x')); QCOMPARE(queue.retainedBytes(), 0);
+    QVERIFY(queue.append(QByteArray(128, 'x'))); QVERIFY(!queue.append(QByteArray()));
+    queue.clear(); QCOMPARE(queue.entries(), 0); QCOMPARE(queue.retainedBytes(), 0);
+}
+void CodecTest::exactLimits()
+{
+    for (qsizetype bound : {qsizetype(7), qsizetype(8), qsizetype(9)}) {
+        Limits limits; limits.lineBytes = bound;
+        SseDecoder decoder(limits);
+        const bool rejected = fails([&] { decoder.feed(QByteArray("data: 12\n\n"), [](SseEvent) {}); }, Error::Limit);
+        QCOMPARE(rejected, bound < 8);
+        limits = {}; limits.exchangeBytes = bound;
+        SseDecoder total(limits);
+        QCOMPARE(fails([&] { total.feed(QByteArray(8, ':'), [](SseEvent) {}); }, Error::Limit), bound < 8);
+    }
+    auto card = fixture("card.json");
+    for (qsizetype delta : {-1, 0, 1}) {
+        Limits limits; limits.cardBytes = card.size() + delta;
+        QCOMPARE(fails([&] { decodeCard(card, limits); }, Error::Limit), delta < 0);
+    }
+    const QByteArray json = R"({"jsonrpc":"2.0","id":"r","error":{"code":1,"message":"x"}})";
+    for (qsizetype delta : {-1, 0, 1}) {
+        Limits limits; limits.jsonBytes = json.size() + delta;
+        QCOMPARE(fails([&] { decodeReply(json, u"r", false, limits); }, Error::Limit), delta < 0);
+    }
+    Limits limits; limits.listItems = 2;
+    IdentityLedger ledger(limits); EventDecoder decoder(QStringLiteral("c"), true, ledger, limits);
+    QVERIFY(fails([&] { decoder.decode(message({textPart(QStringLiteral("a")), textPart(QStringLiteral("b")), textPart(QStringLiteral("c"))})); }, Error::Limit));
+    const auto wire = makeRequest(QStringLiteral("r"), QStringLiteral("m"), QStringLiteral("c"), {textPart(QStringLiteral("x"))}, {});
+    for (qsizetype delta : {-1, 0, 1}) {
+        limits = {}; limits.outgoingBytes = wire.size() + delta;
+        QCOMPARE(fails([&] { makeRequest(QStringLiteral("r"), QStringLiteral("m"), QStringLiteral("c"), {textPart(QStringLiteral("x"))}, {}, {}, {}, limits); }, Error::Limit), delta < 0);
+    }
+}
+void CodecTest::largeNestedData()
+{
+    QJsonArray rows;
+    QJsonObject columns;
+    for (int i = 0; i < 5000; ++i) {
+        rows.append(QJsonObject{{QStringLiteral("id"), i}});
+        columns.insert(QStringLiteral("c%1").arg(i), i);
+    }
+    const QJsonObject update{{QStringLiteral("version"), QStringLiteral("1.0")}, {QStringLiteral("updateDataModel"),
+        QJsonObject{{QStringLiteral("surfaceId"), QStringLiteral("s")},
+            {QStringLiteral("value"), QJsonObject{{QStringLiteral("rows"), rows}, {QStringLiteral("columns"), columns}}}}}};
+    const QJsonObject reply{{QStringLiteral("jsonrpc"), QStringLiteral("2.0")}, {QStringLiteral("id"), QStringLiteral("r")},
+        {QStringLiteral("result"), message({dataPart(update)})}};
+    const auto decoded = decodeReply(QJsonDocument(reply).toJson(QJsonDocument::Compact), u"r", true);
+    IdentityLedger ledger;
+    EventDecoder decoder(QStringLiteral("c"), true, ledger);
+    const auto event = decoder.decode(decoded.result);
+    QCOMPARE(event.items.size(), 1);
+    QCOMPARE(event.items.first().envelope, update);
+}
+void CodecTest::duplicateCalls()
+{
+    IdentityLedger ledger; EventDecoder decoder(QStringLiteral("c"), true, ledger);
+    const auto call = object(R"({"version":"1.0","callRendererFunction":{"functionCallId":"f","callFunction":{"@call":"notify","catalogId":"basic","args":{}}}})");
+    QCOMPARE(decoder.decode(message({dataPart(call)})).items.size(), 1);
+    QVERIFY(decoder.decode(message({dataPart(call)}, QStringLiteral("again"))).items.isEmpty());
+    auto conflicting = call; auto body = call.value(QStringLiteral("callRendererFunction")).toObject();
+    body.insert(QStringLiteral("surfaceId"), QStringLiteral("other")); conflicting.insert(QStringLiteral("callRendererFunction"), body);
+    QVERIFY(fails([&] { decoder.decode(message({dataPart(conflicting)}, QStringLiteral("conflict"))); }, Error::IdentityConflict));
+}
+void CodecTest::statusAndArtifactValidation()
+{
+    for (const auto *bytes : {R"({"kind":"artifact-update","taskId":"t","contextId":"c","artifact":{"artifactId":"a"}})",
+        R"({"kind":"message","messageId":"m","role":"agent","parts":[{"kind":"text","text":"x","data":{}}]})",
+        R"({"kind":"message","messageId":"m","role":"agent","parts":[],"status":{"state":"completed"}})"}) {
+        IdentityLedger ledger; EventDecoder decoder(QStringLiteral("c"), true, ledger);
+        QVERIFY2(fails([&] { decoder.decode(object(bytes)); }), bytes);
+    }
+    IdentityLedger ledger; EventDecoder decoder(QStringLiteral("c"), true, ledger);
+    const auto artifact = decoder.decode(object(R"({"kind":"artifact-update","taskId":"t","contextId":"c","append":true,"lastChunk":true,"artifact":{"artifactId":"a","parts":[{"kind":"text","text":"ignored"}]}})"));
+    QVERIFY(artifact.items.isEmpty()); QVERIFY(artifact.append); QVERIFY(artifact.lastChunk); QVERIFY(!decoder.completeAtEof());
+    auto unknown = object(R"({"kind":"status-update","taskId":"t","contextId":"c","status":{"state":"unknown"}})");
+    auto status = unknown.value(QStringLiteral("status")).toObject(); status.insert(QStringLiteral("message"), message({dataPart(ui())})); unknown.insert(QStringLiteral("status"), status);
+    QVERIFY(decoder.decode(unknown).items.isEmpty());
+    QVERIFY(decoder.decode(message({dataPart(ui())})).items.isEmpty());
+}
+void CodecTest::listContinuesThroughCoreError()
+{
+    const auto first = object(R"({"version":"1.0","createSurface":{"surfaceId":"s","catalogId":"basic"}})");
+    const auto invalid = object(R"({"version":"1.0","updateDataModel":{"surfaceId":"missing","value":{"n":2}}})");
+    const auto last = object(R"({"version":"1.0","updateDataModel":{"surfaceId":"s","value":{"n":3}}})");
+    auto part = dataPart(first); part.insert(QStringLiteral("data"), QJsonArray{first, invalid, last});
+    a2ui::MessageProcessor processor({a2ui::Catalog::basic(QStringLiteral("basic"))});
+    QJsonArray errors;
+    processor.setOutboundListener([&](QJsonObject error) { a2ui::validateOutbound(error); errors.append(error); });
+    IdentityLedger ledger; EventDecoder decoder(QStringLiteral("c"), true, ledger);
+    const auto event = decoder.decode(message({part})); QCOMPARE(event.items.size(), 3);
+    for (const auto &item : event.items) {
+        try { a2ui::detail::ProcessorAccess::processPeerBytes(processor, QJsonDocument(item.envelope).toJson(QJsonDocument::Compact)); }
+        catch (const a2ui::A2uiError &) {}
+    }
+    QCOMPARE(errors.size(), 1);
+    QCOMPARE(errors[0].toObject().value(QStringLiteral("error")).toObject().value(QStringLiteral("code")).toString(), QStringLiteral("INTEGRITY_ERROR"));
+    QCOMPARE(processor.model().surface(u"s")->dataModel().jsonSnapshot().toObject().value(QStringLiteral("n")).toInt(), 3);
+}
+void CodecTest::tinyEvents()
+{
+    SseDecoder decoder; int count = 0;
+    QByteArray bytes;
+    for (int i = 0; i < 10000; ++i) bytes.append("data: x\n\n");
+    decoder.feed(bytes, [&](SseEvent event) { QCOMPARE(event.data, QByteArray("x")); ++count; });
+    QCOMPARE(count, 10000); QCOMPARE(decoder.retainedBytes(), 0);
+    QCOMPARE(decoder.receivedBytes(), bytes.size()); decoder.finish();
+}
+void CodecTest::malformedModel()
+{
+    Offer offer; offer.conversationUi = true;
+    for (const auto *bytes : {R"({"version":"1.0","surfaces":{"s":[]}})",
+        R"({"version":"1.0","surfaces":{},"extra":1})", R"({"version":"0.9","surfaces":{}})"})
+        QVERIFY(fails([&] { makeRequest(QStringLiteral("r"), QStringLiteral("m"), QStringLiteral("c"), {textPart(QStringLiteral("x"))}, offer, object(bytes)); }));
+}
+QTEST_GUILESS_MAIN(CodecTest)
+#include "tst_codec.moc"

@@ -19,6 +19,7 @@ option(A2UI_INSTALL "Install libraries, headers and package metadata" ${PROJECT_
 option(A2UI_BUILD_SAMPLES "Build sample applications" ${PROJECT_IS_TOP_LEVEL})
 option(A2UI_BUILD_TOOLS "Build the viewer stub" ${PROJECT_IS_TOP_LEVEL})
 option(A2UI_WARNINGS_AS_ERRORS "Treat project warnings as errors" OFF)
+option(A2UI_WITH_A2A "Build the A2A codec" OFF)
 option(A2UI_WITH_WEBSOCKETS "Use Qt WebSockets when available" ON)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick)
@@ -67,6 +68,9 @@ endif()
 add_subdirectory(src/core)
 add_subdirectory(src/quick)
 add_subdirectory(src/transport)
+if(A2UI_WITH_A2A)
+    add_subdirectory(src/a2a)
+endif()
 # The viewer and integration tests also exercise the custom sample catalog.
 if(A2UI_BUILD_SAMPLES OR A2UI_BUILD_TOOLS OR A2UI_BUILD_TESTS)
     add_subdirectory(samples/catalog)

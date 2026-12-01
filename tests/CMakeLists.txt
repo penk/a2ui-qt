@@ -126,3 +126,19 @@ target_sources(tst-rpc-evaluation PRIVATE conformance/processing_handlers.cpp)
 target_link_libraries(tst-rpc-evaluation PRIVATE a2ui-conformance-support)
 
 add_subdirectory(package)
+
+if(A2UI_WITH_A2A)
+    add_subdirectory(a2a)
+endif()
+
+qt_add_executable(tst-a2a-peer a2a/tst_peer.cpp)
+target_link_libraries(tst-a2a-peer PRIVATE A2uiTransport Qt6::Test)
+a2ui_target_defaults(tst-a2a-peer)
+add_test(NAME a2a-peer COMMAND tst-a2a-peer)
+set_tests_properties(a2a-peer PROPERTIES TIMEOUT 60)
+
+if(A2UI_INSTALL)
+    add_test(NAME a2a-package COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/a2a/package.py"
+        --build "${PROJECT_BINARY_DIR}" --enabled "${A2UI_WITH_A2A}")
+    set_tests_properties(a2a-package PROPERTIES LABELS package TIMEOUT 120 RUN_SERIAL TRUE)
+endif()

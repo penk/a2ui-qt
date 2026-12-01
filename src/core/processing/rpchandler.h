@@ -10,6 +10,7 @@
 #include <utility>
 
 namespace a2ui {
+namespace detail { class ProcessorAccess; class InvocationTicket; }
 class MessageProcessor;
 class DataContext;
 struct SurfaceLifetime;
@@ -69,6 +70,9 @@ public:
     qsizetype pendingRequestBytes() const;
 private:
     friend class MessageProcessor;
+    friend class detail::ProcessorAccess;
+    detail::InvocationTicket invocationTicket(QStringView) const;
+    bool isCurrent(const detail::InvocationTicket &) const;
     explicit RpcHandler(RpcScheduler = {}, std::chrono::milliseconds defaultTimeout = std::chrono::seconds(30));
     struct State;
     std::shared_ptr<State> m_state;

@@ -1,0 +1,138 @@
+{
+  "error": {
+    "code": -32602,
+    "data": [
+      {
+        "type": "literal_error",
+        "loc": [
+          "params",
+          "message",
+          "parts",
+          0,
+          "TextPart",
+          "kind"
+        ],
+        "msg": "Input should be 'text'",
+        "input": "data",
+        "ctx": {
+          "expected": "'text'"
+        }
+      },
+      {
+        "type": "missing",
+        "loc": [
+          "params",
+          "message",
+          "parts",
+          0,
+          "TextPart",
+          "text"
+        ],
+        "msg": "Field required",
+        "input": {
+          "kind": "data",
+          "data": [
+            {
+              "version": "1.0",
+              "callAgentFunction": {
+                "surfaceId": "prices",
+                "functionCallId": "f1",
+                "callFunction": {
+                  "@call": "lookupPrice",
+                  "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                  "args": {
+                    "sku": "sku-100"
+                  }
+                }
+              }
+            }
+          ],
+          "metadata": {
+            "mimeType": "application/a2ui+json"
+          }
+        }
+      },
+      {
+        "type": "missing",
+        "loc": [
+          "params",
+          "message",
+          "parts",
+          0,
+          "FilePart",
+          "file"
+        ],
+        "msg": "Field required",
+        "input": {
+          "kind": "data",
+          "data": [
+            {
+              "version": "1.0",
+              "callAgentFunction": {
+                "surfaceId": "prices",
+                "functionCallId": "f1",
+                "callFunction": {
+                  "@call": "lookupPrice",
+                  "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                  "args": {
+                    "sku": "sku-100"
+                  }
+                }
+              }
+            }
+          ],
+          "metadata": {
+            "mimeType": "application/a2ui+json"
+          }
+        }
+      },
+      {
+        "type": "literal_error",
+        "loc": [
+          "params",
+          "message",
+          "parts",
+          0,
+          "FilePart",
+          "kind"
+        ],
+        "msg": "Input should be 'file'",
+        "input": "data",
+        "ctx": {
+          "expected": "'file'"
+        }
+      },
+      {
+        "type": "dict_type",
+        "loc": [
+          "params",
+          "message",
+          "parts",
+          0,
+          "DataPart",
+          "data"
+        ],
+        "msg": "Input should be a valid dictionary",
+        "input": [
+          {
+            "version": "1.0",
+            "callAgentFunction": {
+              "surfaceId": "prices",
+              "functionCallId": "f1",
+              "callFunction": {
+                "@call": "lookupPrice",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "args": {
+                  "sku": "sku-100"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "message": "Invalid parameters"
+  },
+  "id": "r1",
+  "jsonrpc": "2.0"
+}
