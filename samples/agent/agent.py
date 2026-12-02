@@ -368,7 +368,12 @@ async def main(args):
                          max_size=MAX_FRAME, max_queue=8, write_limit=65536) as server:
             port = server.sockets[0].getsockname()[1]
             print(f"LISTENING ws://127.0.0.1:{port}", file=sys.stderr, flush=True)
-            if args.ready_file: Path(args.ready_file).write_text(str(port), encoding="utf-8")
+            if args.ready_file:
+                # Rename into place so readers never see the file before the port is in it.
+                ready = Path(args.ready_file)
+                partial = ready.with_name(ready.name + ".partial")
+                partial.write_text(str(port), encoding="utf-8")
+                os.replace(partial, ready)
             await asyncio.Future()
 
 

@@ -659,6 +659,8 @@ void TransportTest::scripted()
     QStringList diagnostics;
     connect(&session, &TransportSession::diagnostic, &session, [&](const QString &error) { diagnostics << error; });
     QSignalSpy outbound(&session, &TransportSession::outbound);
+    // Each agent turn ends with one turnEnd: the first reply, the action and the two reports.
+    QSignalSpy turns(&session, &TransportSession::turnEnded);
     if (!ws) static_cast<JsonlTransport *>(transport.get())->start();
     QTRY_VERIFY_WITH_TIMEOUT(!processor.model().surfaceIds().isEmpty() || agent.state() == QProcess::NotRunning, 30000);
     QVERIFY2(!processor.model().surfaceIds().isEmpty(), agent.readAllStandardError().constData());
@@ -680,6 +682,7 @@ void TransportTest::scripted()
     field->write(u"value", QStringLiteral("Harbor"));
     button->invokeAction(u"action", {}, ActivationIntent::UserGesture);
     QTRY_VERIFY(surface->dataModel().get(JsonPointer::parse(u"/status")).toString().contains(QLatin1String("Harbor")));
+    QTRY_COMPARE(turns.size(), 2);
     const auto sent = outbound.last().first().toJsonObject();
     validateOutbound(sent.value(QStringLiteral("message")).toObject());
     QCOMPARE(sent.value(QStringLiteral("message")).toObject().value(QStringLiteral("action")).toObject()
@@ -689,10 +692,9 @@ void TransportTest::scripted()
         .value(QStringLiteral("destination")).toString(), QStringLiteral("Harbor"));
     // Generic reports still use the ordered transport path. They do not ask
     // the sample agent to replace a surface or start a reply loop.
-    QSignalSpy turns(&session, &TransportSession::turnEnded);
     for (int i=0; i<2; ++i)
         surface->report({QStringLiteral("ValidationError"), QStringLiteral("VALIDATION_FAILED"), QStringLiteral("Invalid component"), firstId, {}, {}, {}});
-    QTRY_COMPARE(turns.size(),2);
+    QTRY_COMPARE(turns.size(), 4);
     QCOMPARE(processor.model().surfaceIds(),QStringList{firstId});
     QCOMPARE(surface->dataModel().get(JsonPointer::parse(u"/trip/destination")).toString(),QStringLiteral("Harbor"));
     QCOMPARE(outbound.at(outbound.size()-2).first().toJsonObject().value(QStringLiteral("message")).toObject().value(QStringLiteral("error")).toObject().value(QStringLiteral("code")).toString(),QStringLiteral("VALIDATION_FAILED"));
