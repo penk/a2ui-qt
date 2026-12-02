@@ -13,3 +13,10 @@ target_link_libraries(a2ui-viewer PRIVATE A2uiSampleCatalog)
 target_compile_definitions(a2ui-viewer PRIVATE "$<$<CONFIG:Debug>:QT_QML_DEBUG>"
     A2UI_VIEWER_SOURCE_ROOT="${PROJECT_SOURCE_DIR}")
 a2ui_target_defaults(a2ui-viewer)
+
+if(A2UI_WITH_A2A)
+    target_link_libraries(a2ui-viewer-session PUBLIC A2uiA2a)
+    target_compile_definitions(a2ui-viewer-session PUBLIC A2UI_HAS_A2A=1)
+else()
+    target_compile_definitions(a2ui-viewer-session PUBLIC A2UI_HAS_A2A=0)
+endif()

@@ -8,6 +8,9 @@
 #include <QPointer>
 #include <QTimer>
 #include <transport/transportsession.h>
+#if A2UI_HAS_A2A
+#include <a2a/a2asession.h>
+#endif
 
 class ViewerRecords : public QAbstractListModel
 {
@@ -61,7 +64,7 @@ public:
     QString description() const { return m_description; }
     QString fileName() const { return m_fileName; }
     int processed() const { return m_processed; }
-    int total() const { return m_live ? m_processed : int(m_input.size()); }
+    int total() const { return isLive() ? m_processed : int(m_input.size()); }
     int errorCount() const { return m_errors.rowCount(); }
     int actionCount() const { return m_actions.rowCount(); }
     bool playing() const { return m_timer.isActive(); }
@@ -69,6 +72,9 @@ public:
     /// Owning thread: borrows transport and replaces replay with one live session.
     /// Releases the replay listener first. Setup errors may throw; callbacks may reenter.
     void connectTransport(a2ui::transport::Transport &);
+    #if A2UI_HAS_A2A
+    void connectA2a(a2ui::a2a::Options, QString prompt);
+#endif
     void discoverExamples(const QString &directory);
     void addCatalog(a2ui::Catalog catalog) { m_processor->addCatalog(catalog); m_catalogs.append(std::move(catalog)); }
     Q_INVOKABLE void search(const QString &query);
@@ -89,6 +95,12 @@ signals:
     void actionsChanged();
     void connectionStatusChanged();
 private:
+    bool isLive() const {
+#if A2UI_HAS_A2A
+        if (m_a2a) return true;
+#endif
+        return bool(m_live);
+    }
     void createProcessor();
     void attach(a2ui::SurfaceModel *);
     void appendError(const QString &, const QString &);
@@ -101,6 +113,9 @@ private:
     QTimer m_timer;
     std::unique_ptr<a2ui::MessageProcessor> m_processor;
     std::unique_ptr<a2ui::transport::TransportSession> m_live;
+#if A2UI_HAS_A2A
+    std::unique_ptr<a2ui::a2a::A2aSession> m_a2a;
+#endif
     QList<a2ui::Catalog> m_catalogs;
     QPointer<a2ui::SurfaceModel> m_surface;
     std::map<QString, std::vector<a2ui::Subscription>> m_listeners;

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "viewersession.h"
+#include <QMetaEnum>
 
 #include <QDateTime>
 #include <QDir>
@@ -55,6 +56,9 @@ ViewerSession::ViewerSession(QObject *parent) : QObject(parent)
 ViewerSession::~ViewerSession()
 {
     m_timer.stop();
+#if A2UI_HAS_A2A
+    m_a2a.reset();
+#endif
     m_live.reset();
     disconnect(&m_processor->model(), nullptr, this, nullptr);
     m_listeners.clear();
@@ -167,6 +171,9 @@ bool ViewerSession::loadDocument(const QJsonValue &document, const QString &file
 void ViewerSession::reset()
 {
     pause();
+#if A2UI_HAS_A2A
+    m_a2a.reset();
+#endif
     m_live.reset(); emit connectionStatusChanged();
     // Unmount the Quick resolver synchronously before Core is destroyed.
     m_surface = nullptr; emit surfaceChanged(); emit dataChanged();
@@ -187,7 +194,7 @@ void ViewerSession::reset()
 }
 bool ViewerSession::step()
 {
-    if (m_live || m_processed >= total()) return false;
+    if (isLive() || m_processed >= total()) return false;
     const int row = m_processed++;
     const auto before = m_errorSerial;
     try { m_processor->processMessages(m_input.at(row)); }
@@ -210,6 +217,9 @@ void ViewerSession::reportViewerError(const QString &origin, const QString &deta
 
 QString ViewerSession::connectionStatus() const
 {
+#if A2UI_HAS_A2A
+    if (m_a2a) return QString::fromLatin1(QMetaEnum::fromType<a2ui::a2a::A2aSession::State>().valueToKey(m_a2a->state()));
+#endif
     return m_live ? m_live->status() : QStringLiteral("Offline replay");
 }
 void ViewerSession::connectTransport(a2ui::transport::Transport &transport)
@@ -237,3 +247,25 @@ void ViewerSession::connectTransport(a2ui::transport::Transport &transport)
     });
     emit scenarioChanged(); emit connectionStatusChanged();
 }
+
+#if A2UI_HAS_A2A
+void ViewerSession::connectA2a(a2ui::a2a::Options options, QString prompt)
+{
+    m_input = {}; reset();
+    m_title = QStringLiteral("A2A agent"); m_description = QStringLiteral("A2UI 1.0 over A2A 0.3"); m_fileName.clear();
+    m_processor->setOutboundListener({});
+    m_a2a = std::make_unique<a2ui::a2a::A2aSession>(*m_processor, std::move(options));
+    connect(m_a2a.get(), &a2ui::a2a::A2aSession::stateChanged, this, [this, prompt = std::move(prompt), sent = false]() mutable {
+        emit connectionStatusChanged();
+        if (!sent && m_a2a && m_a2a->state() == a2ui::a2a::A2aSession::Ready) { sent = true; m_a2a->sendText(prompt); }
+    });
+    connect(m_a2a.get(), &a2ui::a2a::A2aSession::textReceived, this, [this](const QString &, const QString &text) {
+        m_messages.append({{QStringLiteral("title"), QStringLiteral("Agent text")}, {QStringLiteral("detail"), text},
+            {QStringLiteral("status"), QStringLiteral("received")}, {QStringLiteral("number"), ++m_processed}}, 1000);
+        emit progressChanged();
+    });
+    connect(m_a2a.get(), &a2ui::a2a::A2aSession::failure, this,
+        [this](const QString &, a2ui::a2a::A2aSession::Layer, int, const QString &reason) { appendError(QStringLiteral("A2A"), reason); });
+    m_a2a->open(); emit scenarioChanged(); emit connectionStatusChanged();
+}
+#endif

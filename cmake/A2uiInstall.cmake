@@ -101,6 +101,11 @@ set(A2UI_PUBLIC_HEADERS
 if(A2UI_HAS_WEBSOCKETS)
     list(APPEND A2UI_PUBLIC_HEADERS transport/websockettransport.h)
 endif()
+if(A2UI_WITH_A2A)
+    list(APPEND A2UI_PUBLIC_HEADERS a2a/a2asession.h)
+    install(FILES "${PROJECT_BINARY_DIR}/src/a2a/a2uia2a_export.h"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/a2ui-qt" COMPONENT Development)
+endif()
 foreach(header IN LISTS A2UI_PUBLIC_HEADERS)
     get_filename_component(directory "${header}" DIRECTORY)
     install(FILES "${PROJECT_SOURCE_DIR}/src/${header}"

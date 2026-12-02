@@ -30,6 +30,9 @@ and the plural rules. Sources and hashes are in the scripts.
 | FFmpeg executable (media tests, optional) | generates audio and video samples at test time; those cases skip without it | GPL/LGPL, depending on build |
 | PulseAudio (headless media tests) | null audio sink | LGPL-2.1 |
 | Qt Test | tests | LGPL-3.0 / GPL |
+| OpenSSL command-line tools | generating TLS test certificates for A2A | Apache-2.0 |
+| Node.js and Yarn (optional) | preparing the upstream TypeScript A2A test agent | MIT, BSD-2-Clause |
+| Pinned upstream Python and TypeScript test agents (optional) | A2A interoperability tests | Apache-2.0 |
 | jsoncons (optional, `A2UI_SCHEMA_CROSSCHECK`) | comparing the schema validator | BSL-1.0 |
 | JSON-Schema-Test-Suite (optional, `A2UI_JSON_SCHEMA_TEST_SUITE`) | schema validator tests | MIT |
 

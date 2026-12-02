@@ -235,7 +235,10 @@ void CodecTest::orderedParts()
     QVERIFY(event.items[4].envelope.isEmpty()); QCOMPARE(event.items[5].envelope, ui());
     QCOMPARE(event.items[6].text, QStringLiteral("after"));
     IdentityLedger plainLedger; EventDecoder plain(QStringLiteral("c"), false, plainLedger);
-    QCOMPARE(plain.decode(message({dataPart(ui()), textPart(QStringLiteral("text"))})).items.size(), 1);
+    const auto ignored = plain.decode(message({dataPart(ui()), textPart(QStringLiteral("text"))}));
+    QCOMPARE(ignored.items.size(), 2);
+    QCOMPARE(ignored.items[0].kind, Item::UnrequestedUi); QVERIFY(ignored.items[0].envelope.isEmpty());
+    QCOMPARE(ignored.items[1].kind, Item::Text); QCOMPARE(ignored.items[1].text, QStringLiteral("text"));
     auto echo = message({dataPart(ui())}, QStringLiteral("echo")); echo.insert(QStringLiteral("role"), QStringLiteral("user"));
     QVERIFY(decoder.decode(echo).items.isEmpty());
 }

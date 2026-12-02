@@ -10,6 +10,9 @@
 - **Contract** (`src/quick/contract`) is the part a component sees: `node.props`,
   `node.children`, `node.metadata`, `node.write()` and `node.invokeAction()`.
   A component written against it knows nothing about A2UI messages.
+- **A2A** (`src/a2a`) connects one processor to one A2A agent over HTTP, using
+  Qt Network. It is optional. It cleans up after an agent the same way
+  Transport does, with its own HTTP and A2A framing.
 - **Transport** (`src/transport`) moves messages over a `QIODevice` or a
   WebSocket. It is optional.
 

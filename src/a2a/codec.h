@@ -85,7 +85,7 @@ A2UIA2A_EXPORT QString extensionUri();
 A2UIA2A_EXPORT bool isA2uiPart(const QJsonObject &);
 struct AgentCard {
     QUrl endpoint;
-    bool a2ui = false, acceptsInlineCatalogs = false;
+    bool a2ui = false, acceptsInlineCatalogs = false, requiresBearer = false;
     QStringList supportedCatalogIds;
 };
 A2UIA2A_EXPORT AgentCard decodeCard(QByteArrayView, Limits = {});
@@ -105,7 +105,7 @@ A2UIA2A_EXPORT QByteArray makeRequest(QString rpcId, QString messageId, QString 
     QJsonArray parts, const Offer &, std::optional<QJsonObject> dataModel = {}, QString taskId = {}, Limits = {});
 
 struct Item {
-    enum Kind { Text, Envelope, InvalidItem } kind = InvalidItem;
+    enum Kind { Text, Envelope, InvalidItem, UnrequestedUi } kind = InvalidItem;
     QString text;
     QJsonObject envelope;
 };

@@ -208,7 +208,9 @@ RpcReply decodeReply(QByteArrayView bytes, QStringView expectedId, bool streamed
 {
     const auto object = parse(bytes, streamed ? limits.eventBytes : limits.jsonBytes, limits);
     require(object.value(QStringLiteral("jsonrpc")) == QLatin1String("2.0"));
-    require(id(object.value(QStringLiteral("id")), limits) == expectedId);
+    const auto replyId = object.value(QStringLiteral("id"));
+    const bool uncorrelatedError = !streamed && replyId.isNull() && object.contains(QStringLiteral("error"));
+    require(uncorrelatedError || id(replyId, limits) == expectedId);
     require(!object.contains(QStringLiteral("method")) && !object.contains(QStringLiteral("params")));
     const bool result = object.contains(QStringLiteral("result"));
     require(result != object.contains(QStringLiteral("error")));
@@ -306,6 +308,29 @@ AgentCard decodeCard(QByteArrayView bytes, Limits limits)
             }
             if (inner.contains(QStringLiteral("supportedCatalogIds"))) result.supportedCatalogIds = strings(inner.value(QStringLiteral("supportedCatalogIds")), limits);
         }
+    }
+    if (card.contains(QStringLiteral("security"))) {
+        const auto security = card.value(QStringLiteral("security"));
+        require(security.isArray());
+        const auto alternatives = security.toArray();
+        require(alternatives.size() <= limits.listItems, Error::Limit);
+        bool supported = alternatives.isEmpty();
+        const auto schemes = card.value(QStringLiteral("securitySchemes")).toObject();
+        for (const auto &alternative : alternatives) {
+            require(alternative.isObject());
+            if (alternative.toObject().isEmpty()) { supported = true; result.requiresBearer = false; break; }
+            bool bearer = true;
+            const auto requirements = alternative.toObject();
+            for (auto it = requirements.begin(); it != requirements.end(); ++it) {
+                const auto scheme = schemes.value(it.key()).toObject();
+                require(it.value().isArray());
+                bearer = bearer && scheme.value(QStringLiteral("type")) == QLatin1String("http")
+                    && scheme.value(QStringLiteral("scheme")).toString().compare(QLatin1String("bearer"), Qt::CaseInsensitive) == 0
+                    && it.value().toArray().isEmpty();
+            }
+            if (bearer) { supported = true; result.requiresBearer = true; }
+        }
+        require(supported, Error::UnsupportedBinding);
     }
     return result;
 }
@@ -480,7 +505,8 @@ QList<Item> EventDecoder::message(QJsonObject message, QString task)
             append({Item::Text, part.value(QStringLiteral("text")).toString(), {}});
         } else if (kind == QLatin1String("data")) {
             require(!part.contains(QStringLiteral("text")) && !part.contains(QStringLiteral("file")));
-            if (!m_ui || !isA2uiPart(part)) continue;
+            if (!isA2uiPart(part)) continue;
+            if (!m_ui) { append({Item::UnrequestedUi, {}, {}}); continue; }
             const auto payload = part.value(QStringLiteral("data"));
             require(payload.isObject() || payload.isArray());
             const QJsonArray items = payload.isArray() ? payload.toArray() : QJsonArray{payload};

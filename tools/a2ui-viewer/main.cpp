@@ -50,16 +50,20 @@ int main(int argc, char *argv[])
         {{QStringLiteral("light")}, QStringLiteral("Use light appearance")},
         {{QStringLiteral("stdio")}, QStringLiteral("Live JSONL agent on stdin/stdout")},
         {{QStringLiteral("ws")}, QStringLiteral("Live WebSocket agent"), QStringLiteral("URL")},
+        {{QStringLiteral("a2a")}, QStringLiteral("A2A agent card URL or origin"), QStringLiteral("URL")},
+        {{QStringLiteral("a2a-offer-ui")}, QStringLiteral("Offer A2UI 1.0 even when the agent card does not advertise it")},
+        {{QStringLiteral("a2a-loopback")}, QStringLiteral("Allow credential-free loopback HTTP for A2A")},
+        {{QStringLiteral("prompt")}, QStringLiteral("Initial A2A message"), QStringLiteral("TEXT"), QStringLiteral("Hello")},
         {{QStringLiteral("size")}, QStringLiteral("Window size (default 1280x800)"), QStringLiteral("WxH")}
     });
     parser.process(app);
     const auto fail = [](const QString &message) { QTextStream(stderr) << message << '\n'; return 2; };
-    const bool live = parser.isSet(QStringLiteral("stdio")) || parser.isSet(QStringLiteral("ws"));
+    const bool live = parser.isSet(QStringLiteral("stdio")) || parser.isSet(QStringLiteral("ws")) || parser.isSet(QStringLiteral("a2a"));
     if (live && (parser.isSet(QStringLiteral("replay")) || parser.isSet(QStringLiteral("step"))
         || parser.isSet(QStringLiteral("screenshot")) || parser.isSet(QStringLiteral("list"))))
         return fail(QStringLiteral("Live transport cannot be combined with replay/step/screenshot/list"));
-    if (parser.isSet(QStringLiteral("stdio")) && parser.isSet(QStringLiteral("ws")))
-        return fail(QStringLiteral("Choose --stdio or --ws"));
+    const int liveModes = int(parser.isSet(QStringLiteral("stdio"))) + int(parser.isSet(QStringLiteral("ws"))) + int(parser.isSet(QStringLiteral("a2a")));
+    if (liveModes > 1) return fail(QStringLiteral("Choose one of --stdio, --ws or --a2a"));
     if (parser.isSet(QStringLiteral("dump-catalog"))) {
         try { QTextStream(stdout) << QJsonDocument(catalogsample::document()).toJson(QJsonDocument::Indented); return 0; }
         catch (const std::exception &error) { return fail(QString::fromUtf8(error.what())); }
@@ -110,6 +114,21 @@ int main(int argc, char *argv[])
         transport = std::move(socket);
 #else
         return fail(QStringLiteral("QtWebSockets is unavailable in this build"));
+#endif
+    }
+    if (parser.isSet(QStringLiteral("a2a"))) {
+#if A2UI_HAS_A2A
+        a2ui::a2a::Options options;
+        options.cardUrl = QUrl(parser.value(QStringLiteral("a2a")), QUrl::StrictMode);
+        if (options.cardUrl.path().isEmpty() || options.cardUrl.path() == QLatin1String("/"))
+            options.cardUrl.setPath(QStringLiteral("/.well-known/agent-card.json"));
+        options.allowLoopbackHttp = parser.isSet(QStringLiteral("a2a-loopback"));
+        options.offerUnadvertisedA2ui = parser.isSet(QStringLiteral("a2a-offer-ui"));
+        const auto token = qgetenv("A2UI_A2A_BEARER_TOKEN");
+        if (!token.isEmpty()) options.bearerToken = [token](const QUrl &) { return token; };
+        session.connectA2a(std::move(options), parser.value(QStringLiteral("prompt")));
+#else
+        return fail(QStringLiteral("A2A support requires A2UI_WITH_A2A=ON"));
 #endif
     }
     qmlRegisterType<JsonLines>("A2uiViewer.Models", 1, 0, "JsonLines");

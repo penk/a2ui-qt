@@ -139,6 +139,6 @@ set_tests_properties(a2a-peer PROPERTIES TIMEOUT 60)
 
 if(A2UI_INSTALL)
     add_test(NAME a2a-package COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/a2a/package.py"
-        --build "${PROJECT_BINARY_DIR}" --enabled "${A2UI_WITH_A2A}")
+        --build "${PROJECT_BINARY_DIR}" --enabled "${A2UI_WITH_A2A}" --qt-dir "${Qt6_DIR}")
     set_tests_properties(a2a-package PROPERTIES LABELS package TIMEOUT 120 RUN_SERIAL TRUE)
 endif()

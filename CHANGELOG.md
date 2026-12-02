@@ -10,6 +10,8 @@
   checks on redirects, self-contained container validation and cancellation
   when the view is withdrawn.
 - Play/pause, seeking, playback time, buffering and local error controls.
+- Optional A2A 0.3 streaming session with discovery, task control and function calls.
+- The viewer connects to A2A agents with `--a2a URL`.
 
 ## 0.1.0
 

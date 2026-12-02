@@ -1269,6 +1269,57 @@ supplied allowlist; an absent Origin is
 accepted. The listener serves one peer. Binary messages close the connection.
 Signals are inherited from Transport. No automatic reconnect is performed.
 
+## A2A
+
+Header: `a2a/a2asession.h`, optional component `A2ui::A2a`. See [A2A](a2a.md)
+for the protocol, security and limits.
+
+The session uses an empty processor and owns its network manager. Call it on
+the processor's thread and destroy it before the processor. The constructor
+refuses a processor that another session already uses.
+
+| Member | Description |
+| --- | --- |
+| `A2aSession(MessageProcessor &, Options, QObject *parent = nullptr)` | Creates a closed session. Throws for a processor in use or invalid limits. |
+| `state`, `contextId`, `taskId` | Current state, conversation ID and the ID of the running or paused task. |
+| `open()` | Ends any previous conversation, reads the agent card and starts a new one. |
+| `sendText(QString, bool offerUi = true)` | Queues a message. Returns its ID, or an empty string if it can't be sent. |
+| `replyToInput(QString taskId, QString text)` | Answers the task that asked for input. |
+| `cancelTask()` | Asks the agent to cancel the task. False if there is nothing to cancel. |
+| `observeInterruptedTask()` | Asks for the status of the interrupted task, without changing the UI. |
+| `close()` | Revokes pending calls, aborts requests and removes the agent's surfaces. Safe to call twice. |
+| `stateChanged()`, `contextChanged()`, `taskChanged()` | Emitted when the property changes. |
+| `taskStatus(QString taskId, QString wireState)` | The agent reported a task status. |
+| `textReceived(QString turnId, QString text)` | Plain text from the agent's main reply. |
+| `turnFinished(QString turnId, Outcome)` | How a message ended. Emitted once per message. |
+| `failure(QString turnId, Layer, int code, QString safeReason)` | Something failed locally. Never contains text from the agent. The turn ID is empty for requests that don't belong to a message. |
+
+States are `Closed`, `Discovering`, `Ready`, `Streaming`, `InputRequired`,
+`AuthRequired`, `Interrupted`, `Observing` and `Failed`. Outcomes are
+`Completed`, `NeedsInput`, `NeedsAuth`, `Cancelled`, `Rejected`, `TaskFailed`,
+`Incomplete` and `RequestFailed`. Failure layers are `Network`, `Http`,
+`JsonRpc`, `Task`, `Binding` and `Core`. HTTP and JSON-RPC failures carry their
+own codes; other codes are local.
+
+UI the agent sends without an offer is ignored, with one `Binding` failure for
+the turn. UI in another A2UI version is ignored with a `Binding` failure per
+item. Neither changes the turn's outcome.
+
+`Options` has `cardUrl`, `allowLoopbackHttp` (false), `offerUnadvertisedA2ui`
+(false), `approvedInlineCatalogs`, an optional
+`std::function<QByteArray(const QUrl &origin)> bearerToken`, `SessionLimits`,
+an optional `HttpProxy { QString host; quint16 port; } httpProxy`, and
+`headerTimeoutMs`, `idleTimeoutMs` and `totalTimeoutMs`. The token callback
+must not throw, but may close or delete the session. It may return an empty
+token unless the card requires bearer authentication. `SessionLimits` holds the
+size, queue and ID limits listed in [A2A](a2a.md); the other limits are fixed.
+
+Signal handlers may close or delete the session and must not throw. The UI
+stays after a message completes normally. Closing, an interruption and
+`open()` remove it. `observeInterruptedTask()` keeps the old conversation and
+task but doesn't bring their UI back. The session never retries a request that
+has side effects.
+
 ## Compatibility
 
 Within 0.1.x, the documented C++ API provides source compatibility. Rebuild
