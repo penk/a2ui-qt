@@ -18,6 +18,8 @@ class SuiteTest : public QObject {
     Q_OBJECT
 private slots:
     void required();
+    void formats_data();
+    void formats();
 };
 void SuiteTest::required()
 {
@@ -79,6 +81,36 @@ void SuiteTest::required()
     QCOMPARE(total, 1271);
     QCOMPARE(observed.size(), expectations.size());
     qInfo("Required draft2020-12: %d passed, %d compilation refusals, 0 wrong verdicts (%d total)", passed, refused, total);
+}
+void SuiteTest::formats_data()
+{
+    QTest::addColumn<QString>("name");
+    for (const auto &name : {"date", "time", "date-time"})
+        QTest::newRow(name) << QString::fromLatin1(name);
+}
+void SuiteTest::formats()
+{
+    QFETCH(QString, name);
+    SchemaValidator validator;
+    int passed = 0;
+    const auto path = QStringLiteral(A2UI_SCHEMA_SUITE)
+        + QStringLiteral("/tests/draft2020-12/optional/format/") + name + QStringLiteral(".json");
+    for (const auto &group : read(path).array()) {
+        const auto g = group.toObject();
+        const auto program = validator.compile(g.value(QStringLiteral("schema")), {});
+        for (const auto &test : g.value(QStringLiteral("tests")).toArray()) {
+            const auto t = test.toObject();
+            const auto value = t.value(QStringLiteral("data"));
+            const auto label = name + QLatin1Char('/') + t.value(QStringLiteral("description")).toString();
+            const bool valid = validator.isValid(program, value, true);
+            QVERIFY2(valid == t.value(QStringLiteral("valid")).toBool(), qPrintable(label));
+            QCOMPARE(validator.validate(program, value, true).isEmpty(), valid);
+            QVERIFY(validator.isValid(program, value));
+            ++passed;
+        }
+    }
+    QVERIFY(passed > 0);
+    qInfo().noquote() << name << "format:" << passed << "passed, 0 wrong verdicts";
 }
 QTEST_GUILESS_MAIN(SuiteTest)
 #include "tst_jsonschema_suite.moc"

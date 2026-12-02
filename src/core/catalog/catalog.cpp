@@ -458,7 +458,7 @@ bool CatalogApi::matches(Schema schema, QJsonValue value) const
             found = d->programs.insert(key, validator.compile(local, d->registry));
         program = found.value();
     }
-    return validator.isValid(program, value);
+    return validator.isValid(program, value, true);
 }
 Catalog::Catalog(CatalogApi api, QMap<QString, FunctionImplementation> functions, QMap<QString, QString> defaultValidationMessages)
     : m_api(std::move(api)), m_functions(std::move(functions)), m_validationMessages(std::move(defaultValidationMessages))

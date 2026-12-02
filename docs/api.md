@@ -436,7 +436,7 @@ Their declared copy operations also handle rvalues, leaving the source usable.
 | `components()`, `functions()` | Borrow const maps of `ComponentApi` and `FunctionApi`. |
 | `document()`, `resolvedDocument()` | Return authored and localized-reference documents. |
 | `registry()` | Borrows the schema registry. |
-| `matches(Schema, QJsonValue) const` | Tests a value against a schema. |
+| `matches(Schema, QJsonValue) const` | Tests a value against a schema with format assertions enabled. |
 
 `fromJson()` throws `A2uiCatalogError` for invalid catalog/schema input;
 invalid component metadata can also throw `A2uiValidationError`.
@@ -527,6 +527,14 @@ uses registered documents without fetching external resources.
 | `SchemaValidator::compile(Schema, const SchemaRegistry &) const` | Returns a `CompiledSchema`; schema failures throw `A2uiCatalogError`. |
 | `SchemaValidator::validate(const CompiledSchema &, QJsonValue, bool assertFormats = false) const` | Returns `QList<SchemaIssue>`. |
 | `SchemaValidator::isValid(const CompiledSchema &, QJsonValue, bool assertFormats = false, quint64 *visits = nullptr) const` | Returns a verdict and optionally a work count. |
+
+`format` is only checked when `assertFormats` is `true`. Then `date`, `time`,
+`date-time`, `uri` and `regex` are checked, and any other format on a string
+throws `A2uiValidationError`. Dates and times follow RFC 3339, with fractional
+seconds, offsets and leap seconds at 23:59 UTC. Years have four digits, `0000`
+included. A URI needs an ASCII scheme and no whitespace, as in upstream's
+Python validator, not the full RFC 3986 syntax. Catalog and payload validation
+turn the checks on; `validate()` and `isValid()` leave them off by default.
 
 `SchemaValidator` has a virtual destructor and virtual `compile()` and
 `validate()`. Invalid limits or an empty compiled program throw

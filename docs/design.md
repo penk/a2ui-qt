@@ -32,6 +32,13 @@ Core has its own validator for the part of the draft that A2UI needs. A catalog
 that uses an unsupported keyword is refused when it is loaded. The validator is
 tested with the official JSON Schema test suite.
 
+`format` is only an annotation in plain schema validation. When Core validates
+agent messages against a catalog, it checks `date`, `time`, `date-time` and
+`uri`, like upstream's Python validator. Dates and times follow RFC 3339: times
+need seconds and either `Z` or an offset, fractional seconds are allowed, and a
+leap second has to fall at 23:59 UTC. A URI needs an ASCII scheme, a colon and
+no whitespace. That is all Core checks; it isn't a full RFC 3986 parser.
+
 ## Markdown and images
 
 `Text` passes agent Markdown through `SafeMarkdown` before Qt renders it, which
