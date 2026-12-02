@@ -12,10 +12,8 @@ Controls.Control {
     readonly property alias view: list
     readonly property bool horizontal: node.props.direction === "horizontal"
     readonly property string align: node.props.align ?? "stretch"
-    property real measuredHeight: 0
-    Binding { target: root; property: "measuredHeight"; value: list.contentHeight; delayed: true }
     implicitWidth: 320
-    implicitHeight: horizontal ? 200 : Math.min(360, Math.max(0, measuredHeight))
+    implicitHeight: horizontal ? 200 : Math.min(360, Math.max(0, list.contentHeight))
     contentItem: ListView {
         id: list
         objectName: "listView"

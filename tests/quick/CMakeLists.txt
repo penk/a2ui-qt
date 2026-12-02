@@ -43,6 +43,16 @@ add_test(NAME quick-basic COMMAND tst-quick-basic)
 set_tests_properties(quick-basic PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic;QT_QUICK_BACKEND=software")
 
+qt_add_executable(tst-quick-list tst_list.cpp)
+target_link_libraries(tst-quick-list PRIVATE A2uiQuick Qt6::Test Qt6::QuickControls2)
+target_compile_definitions(tst-quick-list PRIVATE
+    A2UI_QML_DIR="${PROJECT_BINARY_DIR}/qml" A2UI_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+a2ui_target_defaults(tst-quick-list)
+add_dependencies(tst-quick-list A2uiQuickplugin A2uiContractplugin A2uiBasicplugin)
+add_test(NAME quick-list COMMAND tst-quick-list)
+set_tests_properties(quick-list PROPERTIES TIMEOUT 120 ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic;QT_QUICK_BACKEND=software")
+
 qt_add_executable(tst-quick-inputs tst_inputs.cpp mocksource.h)
 target_link_libraries(tst-quick-inputs PRIVATE A2uiQuick Qt6::Test Qt6::QuickControls2 Qt6::Network)
 target_compile_definitions(tst-quick-inputs PRIVATE A2UI_QML_DIR="${PROJECT_BINARY_DIR}/qml" A2UI_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

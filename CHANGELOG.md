@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A `List` of cards could stay empty when the machine was busy. It now sizes
+  itself from its rows directly.
 - Video and AudioPlayer playback through optional Qt Multimedia, enabled by
   the host and started by a user gesture.
 - Bounded in-memory media loading through the engine network manager, URL

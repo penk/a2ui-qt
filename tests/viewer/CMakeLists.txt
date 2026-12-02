@@ -2,6 +2,17 @@
 # SPDX-License-Identifier: Apache-2.0
 
 if(TARGET a2ui-viewer-session)
+    qt_add_executable(tst-viewer-list tst_list.cpp)
+    target_link_libraries(tst-viewer-list PRIVATE a2ui-viewer-session A2uiQuick A2uiSampleCatalog Qt6::QuickControls2 Qt6::Test)
+    target_include_directories(tst-viewer-list PRIVATE "${PROJECT_SOURCE_DIR}/tools/a2ui-viewer")
+    target_compile_definitions(tst-viewer-list PRIVATE
+        A2UI_SOURCE_DIR="${PROJECT_SOURCE_DIR}" A2UI_QML_DIR="${PROJECT_BINARY_DIR}/qml")
+    a2ui_target_defaults(tst-viewer-list)
+    add_dependencies(tst-viewer-list A2uiQuickplugin A2uiContractplugin A2uiBasicplugin)
+    add_test(NAME viewer-list COMMAND tst-viewer-list)
+    set_tests_properties(viewer-list PROPERTIES TIMEOUT 90 LABELS viewer ENVIRONMENT
+        "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic;QT_QUICK_BACKEND=software")
+
     qt_add_executable(tst-viewer-session tst_viewersession.cpp)
     target_link_libraries(tst-viewer-session PRIVATE a2ui-viewer-session Qt6::Test)
     target_include_directories(tst-viewer-session PRIVATE "${PROJECT_SOURCE_DIR}/tools/a2ui-viewer")

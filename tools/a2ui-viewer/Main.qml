@@ -243,10 +243,7 @@ ApplicationWindow {
                     Rectangle {
                         id: preview
                         property int deviceWidth: 0
-                        property real naturalHeight: 0
-                        // Adapter implicit-size changes may arrive during geometry
-                        // assignment. Publish the measurement after that transaction.
-                        Binding { target: preview; property: "naturalHeight"; value: surfaceView.implicitHeight; delayed: true }
+                        readonly property real naturalHeight: surfaceView.implicitHeight
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         color: gallery.canvas
