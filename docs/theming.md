@@ -11,7 +11,8 @@ font attributes on the surface to override them; the rest continue to inherit.
 Changes update the surface's components, including popups, dialogs and pickers,
 without changing the appearance of ancestors or siblings.
 
-Card and media backgrounds keep their rounded frames; replace the component through the catalog to choose another shape.
+Cards and media players keep their own rounded frame. To change its shape,
+replace the component through the catalog.
 
 This example switches between dark and light brand palettes:
 
@@ -78,20 +79,15 @@ T.Button {
 ```
 
 Supply the other controls or choose a fallback style in `qtquickcontrols2.conf`.
-Basic buttons, chips and tabs prefer the palette foreground for their state.
-When the style exposes `background.color`, they check its contrast and choose
-another palette color if needed. If none has enough contrast, they adjust the
-best candidate's lightness while keeping its hue. Disabled controls keep their
-state foreground.
-See [Qt Quick Controls styles](https://doc.qt.io/qt-6.8/qtquickcontrols-styles.html).
-Some native styles restrict palette customization. Choose a customizable style
-if you need exact brand colors. Icon glyph sizes and avatar rounding follow
-their content settings. Image placeholders keep their fixed glyph sizes and line
-height.
+Buttons, chips and tabs take their text color from the palette role the style
+uses for their state. If that color is too close to the control's background,
+they pick another palette color, or darken or lighten it until it reads, so
+text stays readable with any palette. Disabled controls keep their normal
+color.
 
-With the application palette, active buttons, chips and tabs use `highlight`
-and a contrasting text role. Per-surface brand palettes keep their style background roles. Text updates
-with the control state and palette.
+See [Qt Quick Controls styles](https://doc.qt.io/qt-6.8/qtquickcontrols-styles.html).
+Some native styles don't let you change every palette color; use a style that
+does if you need exact brand colors.
 
 The viewer's Appearance selector and `--light` / `--dark` options use two
 example palettes. Your application can give each surface its own appearance.

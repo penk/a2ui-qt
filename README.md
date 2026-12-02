@@ -68,16 +68,38 @@ custom ones and removes the agent's UI while driving.
 
 Both can connect to the Python agent in [samples/agent](samples/agent/README.md).
 It has a scripted mode that doesn't need a model or an API key.
-The viewer can also talk to an A2A agent with `--a2a URL`; see [A2A](docs/a2a.md).
 
-## Data and appearance
+## A2A
+
+The upstream sample agents are served over [A2A](https://a2a-protocol.org).
+Build with `-DA2UI_WITH_A2A=ON` to connect to them. This runs the viewer
+against upstream's
+[restaurant finder](https://github.com/a2ui-project/a2ui/tree/main/samples/agent/node/restaurant_finder),
+which also has a stub mode that needs no API key:
+
+```sh
+./build/tools/a2ui-viewer/a2ui-viewer --a2a http://localhost:10002 --a2a-loopback --a2a-offer-ui
+```
+
+![Restaurant finder over A2A](docs/images/a2a-restaurants.png)
+
+See [A2A](docs/a2a.md) for the API.
+
+## Charts and tables
 
 The optional [Data catalog](docs/data-components.md) adds charts, a sortable
-table, layouts and status displays. Build with `A2UI_WITH_DATA=ON` (the default),
-link `A2ui::Data` and register `A2uiDataCatalog`. Set the host's
-[palette, font and Controls style](docs/theming.md) to choose their appearance.
-The optional Qt Graphs backend requires `A2UI_WITH_GRAPHS=ON`; binaries using it
-fall under GPLv3 unless you use a commercial Qt license.
+table, layouts and status displays. It is built by default; link `A2ui::Data`
+and register `A2uiDataCatalog`. Like the Basic Catalog, it follows the host's
+[palette, font and Controls style](docs/theming.md).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/charts-dark.png">
+  <img alt="Line, bar and donut charts and status displays drawn with Qt Quick" src="docs/images/charts-light.png">
+</picture>
+
+Charts draw with Qt Quick Shapes. With `A2UI_WITH_GRAPHS=ON` they can use Qt
+Graphs instead; binaries using it fall under GPLv3 unless you have a commercial
+Qt license.
 
 ## Usage
 
@@ -194,6 +216,7 @@ supported.
 | ✅ | Messages, validation, data binding, templates and functions |
 | ✅ | Function calls in both directions |
 | ✅ | All 18 Basic Catalog components (`Video` and `AudioPlayer` play when built with Qt Multimedia and enabled by the app) |
+| ✅ | Charts and tables with Qt Quick Shapes |
 | ✅ | Your own QML components |
 | ✅ | Accessibility |
 | ✅ | JSON Lines and WebSocket |
@@ -201,7 +224,6 @@ supported.
 | ✅ | CMake package, shared and static builds |
 | ✅ | API reference |
 | ✅ | macOS (Qt 6.11) and Linux on arm64 and x86-64 (Qt 6.8) |
-| ✅ | Charts and tables with Qt Quick Shapes |
 | 🚧 | Optional Qt Graphs backend ([Qt 6.8.2 leaks under sanitizers](docs/dependencies.md#qt-graphs)) |
 | ⬜ | Action context entries evaluated in the order the agent wrote them |
 | ⬜ | Catalog export |
@@ -209,6 +231,9 @@ supported.
 | ⬜ | AG-UI, MCP, Qt Widgets |
 
 ✅ works · 🚧 being worked on · ⬜ not yet
+
+Known issues: radio-style `ChoicePicker` options and a `DateTimeInput` without a
+label have no accessible name.
 
 ## Documentation
 
