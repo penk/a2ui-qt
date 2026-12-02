@@ -12,6 +12,7 @@
 #include <QVideoSink>
 #include <QVideoFrame>
 #include <QProcess>
+#include <QStandardPaths>
 #include <QFontInfo>
 #include <QTemporaryDir>
 #include <QFile>
@@ -312,8 +313,10 @@ private slots:
         QFETCH(QString,suffix); QFETCH(QString,codec); QFETCH(QByteArray,format);
         QTemporaryDir directory; QVERIFY(directory.isValid());
         const auto path=directory.filePath(QStringLiteral("audio.")+suffix);
+        const auto ffmpeg=QStandardPaths::findExecutable(QStringLiteral("ffmpeg"));
+        if (ffmpeg.isEmpty()) QSKIP("ffmpeg is not installed");
         QProcess encoder;
-        encoder.start(QStringLiteral("ffmpeg"), {QStringLiteral("-v"),QStringLiteral("error"),QStringLiteral("-f"),QStringLiteral("lavfi"),QStringLiteral("-i"),QStringLiteral("sine=frequency=440:sample_rate=8000"),QStringLiteral("-t"),QStringLiteral("1"),QStringLiteral("-ac"),QStringLiteral("2"),QStringLiteral("-strict"),QStringLiteral("experimental"),QStringLiteral("-c:a"),codec,path});
+        encoder.start(ffmpeg, {QStringLiteral("-v"),QStringLiteral("error"),QStringLiteral("-f"),QStringLiteral("lavfi"),QStringLiteral("-i"),QStringLiteral("sine=frequency=440:sample_rate=8000"),QStringLiteral("-t"),QStringLiteral("1"),QStringLiteral("-ac"),QStringLiteral("2"),QStringLiteral("-strict"),QStringLiteral("experimental"),QStringLiteral("-c:a"),codec,path});
         QVERIFY2(encoder.waitForFinished(15000),qPrintable(encoder.errorString()));
         QCOMPARE(encoder.exitCode(),0);
         QFile file(path); QVERIFY(file.open(QIODevice::ReadOnly)); Server server; server.body=file.readAll();
@@ -334,8 +337,10 @@ private slots:
     {
         QTemporaryDir directory; QVERIFY(directory.isValid());
         const auto path=directory.filePath(QStringLiteral("video.mp4"));
+        const auto ffmpeg=QStandardPaths::findExecutable(QStringLiteral("ffmpeg"));
+        if (ffmpeg.isEmpty()) QSKIP("ffmpeg is not installed");
         QProcess encoder;
-        encoder.start(QStringLiteral("ffmpeg"), {QStringLiteral("-v"),QStringLiteral("error"),QStringLiteral("-f"),QStringLiteral("lavfi"),QStringLiteral("-i"),QStringLiteral("testsrc=size=64x48:rate=10"),QStringLiteral("-t"),QStringLiteral("3"),QStringLiteral("-c:v"),QStringLiteral("libx264"),QStringLiteral("-pix_fmt"),QStringLiteral("yuv420p"),QStringLiteral("-map_metadata"),QStringLiteral("-1"),path});
+        encoder.start(ffmpeg, {QStringLiteral("-v"),QStringLiteral("error"),QStringLiteral("-f"),QStringLiteral("lavfi"),QStringLiteral("-i"),QStringLiteral("testsrc=size=64x48:rate=10"),QStringLiteral("-t"),QStringLiteral("3"),QStringLiteral("-c:v"),QStringLiteral("libx264"),QStringLiteral("-pix_fmt"),QStringLiteral("yuv420p"),QStringLiteral("-map_metadata"),QStringLiteral("-1"),path});
         QVERIFY2(encoder.waitForFinished(15000),qPrintable(encoder.errorString()));
         QCOMPARE(encoder.exitCode(),0);
         QFile file(path); QVERIFY(file.open(QIODevice::ReadOnly)); Server server; server.body=file.readAll();

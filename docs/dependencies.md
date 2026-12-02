@@ -27,7 +27,7 @@ and the plural rules. Sources and hashes are in the scripts.
 |---|---|---|
 | CMake 3.24 or above, Ninja, a C++20 compiler | building | |
 | Python 3.10 or above, uv, PyYAML | conformance fixtures | PSF, MIT/Apache-2.0, MIT |
-| FFmpeg executable (media tests) | generates video samples at test time | GPL/LGPL, depending on build |
+| FFmpeg executable (media tests, optional) | generates audio and video samples at test time; those cases skip without it | GPL/LGPL, depending on build |
 | PulseAudio (headless media tests) | null audio sink | LGPL-2.1 |
 | Qt Test | tests | LGPL-3.0 / GPL |
 | jsoncons (optional, `A2UI_SCHEMA_CROSSCHECK`) | comparing the schema validator | BSL-1.0 |
