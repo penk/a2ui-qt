@@ -25,7 +25,7 @@ A2UI has three kinds of [SDK](https://a2ui.org/concepts/sdks/): core, renderer a
 | Library | SDK | Contents | Depends on |
 |---|---|---|---|
 | `A2ui::Core` | Core | Message parsing and validation, data model, bindings, functions, RPC | Qt Core |
-| `A2ui::Quick` | Renderer | `A2uiSurface`, the [Basic Catalog](https://a2ui.org/specification/v1.0-basic-catalog-implementation-guide/) components, support for custom QML components | Qt Quick |
+| `A2ui::Quick` | Renderer | `A2uiSurface`, the [Basic Catalog](https://a2ui.org/specification/v1.0-basic-catalog-implementation-guide/) components, support for custom QML components | Qt Quick, Qt Multimedia (optional) |
 | `A2ui::Transport` | | JSON Lines and WebSocket connection to an agent (optional) | Qt Core, Qt WebSockets |
 
 For the agent side, use the upstream [Agent SDKs](https://a2ui.org/concepts/sdks/#agent-sdk) (Python, TypeScript, Dart).
@@ -160,9 +160,9 @@ agent sees. See [custom catalogs](docs/custom-catalogs.md) and
 ## Security
 
 Agents can only use registered components and functions, and their messages are
-validated before anything is drawn. Remote images and opening links are disabled
-by default. What an action does when the user presses a button is decided in
-your code, so check it there. See [host control](docs/host-control.md).
+validated before anything is drawn. Remote images, audio, video and opening
+links are disabled by default. What an action does when the user presses a
+button is decided in your code, so check it there. See [host control](docs/host-control.md).
 
 ## Conformance
 
@@ -188,6 +188,7 @@ Work in progress, the API can still change. Only A2UI v1.0 is supported.
 | ✅ | API reference |
 | ✅ | macOS (Qt 6.11) and Linux on arm64 and x86-64 (Qt 6.8) |
 | 🚧 | [A2A](https://a2a-protocol.org) |
+| 🚧 | Charts and tables (Qt Quick Shapes, or Qt Graphs as an option) |
 | ⬜ | Event context values evaluated in the order written |
 | ⬜ | Catalog export |
 | ⬜ | Windows, Wayland, embedded boards |
