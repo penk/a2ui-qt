@@ -6,7 +6,10 @@ messages, and displays the data model, actions and errors.
 | Option | |
 |---|---|
 | `--replay FILE` | open an example, a message array or a single message |
-| `--examples DIR` | use another directory of examples |
+| `--examples DIR` | use another directory and open its first example |
+| `--graphs` | use Qt Graphs for Data charts; only available with `A2UI_WITH_GRAPHS=ON` |
+| `--viewport NAME` | Full, Phone, Tablet or HMI preview width |
+| `--palette FILE` | application and surface colors as a JSON object of Qt palette roles, such as `{"base":"#ffffff","text":"#202020"}` |
 | `--list` | print the examples |
 | `--step N` | process N messages, then pause |
 | `--ws URL` | connect to an agent over WebSocket |
@@ -22,4 +25,8 @@ messages, and displays the data model, actions and errors.
 
 With `--screenshot` the exit code is 1 if there were errors or QML warnings.
 
+Viewer binaries built with Qt Graphs fall under GPLv3 unless you use a commercial Qt license.
+
 Remote images are disabled.
+
+Below 1100 pixels wide, the panels stack in a scrollable column.

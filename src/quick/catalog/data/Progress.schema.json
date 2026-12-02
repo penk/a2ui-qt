@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "value": {
+      "$ref": "common_types.json#/$defs/DynamicNumber"
+    },
+    "maximum": {
+      "$ref": "common_types.json#/$defs/DynamicNumber"
+    },
+    "circular": {
+      "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "indeterminate": {
+      "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "label": {
+      "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "weight": {
+      "$ref": "common_types.json#/$defs/DynamicNumber"
+    }
+  },
+  "additionalProperties": false
+}

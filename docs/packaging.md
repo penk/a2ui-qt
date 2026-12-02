@@ -21,6 +21,8 @@ target_link_libraries(app PRIVATE A2ui::Quick A2ui::Transport)
 | `Basic` | `Contract`, Qt Quick Controls, Qt Multimedia if it was built with it |
 | `Quick` | `Core`, `Contract`, `Basic` |
 | `A2a` | `Core`, Qt Network; requires `A2UI_WITH_A2A=ON` |
+| `Data` | `Quick` |
+| `DataGraphs` | `Data`, Qt Graphs |
 | `Transport` | `Core`, Qt WebSockets if it was built with it |
 
 Building from source needs Qt 6.8 or above. An installed package needs at least the Qt minor
@@ -37,6 +39,8 @@ The same target names work with `add_subdirectory()` and FetchContent.
 | `A2UI_BUILD_TESTS`, `A2UI_BUILD_SAMPLES`, `A2UI_BUILD_TOOLS`, `A2UI_INSTALL` | `ON` at top level | |
 | `A2UI_WITH_MULTIMEDIA` | `ON` | playback is built when Qt Multimedia is found; the app must also enable it |
 | `A2UI_WITH_A2A` | `OFF` | builds the optional A2A 0.3 client |
+| `A2UI_WITH_DATA` | `ON` | Data catalog |
+| `A2UI_WITH_GRAPHS` | `OFF` | separate backend, only when Qt Graphs is found |
 | `A2UI_WITH_WEBSOCKETS` | `ON` | used when Qt WebSockets is found |
 | `A2UI_INSTALL_QMLDIR` | `lib/a2ui-qt/qml` | where the QML modules go |
 
@@ -83,3 +87,10 @@ import QtMultimedia. The Basic Catalog keeps its media placeholders. Only
 `A2ui::Basic` links Qt Multimedia. The installed package requires Multimedia
 when resolving Basic or Quick only if the library was built with playback.
 Core, Contract and Transport can be consumed without Qt Multimedia.
+
+## Qt Graphs
+
+Binaries using the optional DataGraphs backend fall under GPLv3 unless a
+commercial Qt license is used. Link `A2ui::DataGraphs` and call
+`a2ui::quick::registerDataGraphs(&engine)` before mounting to select it.
+`A2ui::Data` has no Qt Graphs dependency. See [Data components](data-components.md).

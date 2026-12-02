@@ -1,0 +1,105 @@
+{
+  "name": "Warehouse inventory",
+  "description": "Filter, sort, resize columns and select a row.",
+  "messages": [
+    {
+      "version": "1.0",
+      "createSurface": {
+        "surfaceId": "inventory",
+        "catalogId": "urn:a2ui-qt:data:1",
+        "components": [
+          {
+            "id": "root",
+            "component": "Table",
+            "columns": [
+              {
+                "key": "name",
+                "title": "Product",
+                "width": 220
+              },
+              {
+                "key": "stock",
+                "title": "In stock",
+                "type": "number",
+                "width": 120
+              },
+              {
+                "key": "received",
+                "title": "Received",
+                "type": "date",
+                "width": 180
+              },
+              {
+                "key": "available",
+                "title": "Available",
+                "type": "boolean",
+                "width": 120
+              }
+            ],
+            "rows": {
+              "@path": "/rows"
+            },
+            "rowKey": "sku",
+            "filter": true,
+            "selectable": true,
+            "selected": {
+              "@path": "/selected"
+            },
+            "rowAction": {
+              "event": {
+                "name": "openProduct"
+              }
+            }
+          }
+        ],
+        "dataModel": {
+          "rows": [
+            {
+              "sku": "0",
+              "name": "Sensor module",
+              "stock": 42,
+              "received": "2026-11-28T10:00:00Z",
+              "available": true
+            },
+            {
+              "sku": "1",
+              "name": "Power supply",
+              "stock": 18,
+              "received": "2026-11-28T10:00:00Z",
+              "available": true
+            },
+            {
+              "sku": "2",
+              "name": "Cable set",
+              "stock": 120,
+              "received": "2026-11-28T10:00:00Z",
+              "available": true
+            },
+            {
+              "sku": "3",
+              "name": "Control panel",
+              "stock": 0,
+              "received": "2026-11-28T10:00:00Z",
+              "available": false
+            },
+            {
+              "sku": "4",
+              "name": "Mounting bracket",
+              "stock": 64,
+              "received": "2026-11-28T10:00:00Z",
+              "available": true
+            },
+            {
+              "sku": "5",
+              "name": "Display cover",
+              "stock": 12,
+              "received": "2026-11-28T10:00:00Z",
+              "available": true
+            }
+          ],
+          "selected": "0"
+        }
+      }
+    }
+  ]
+}

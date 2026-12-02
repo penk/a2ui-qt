@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "children": {
+      "$ref": "common_types.json#/$defs/ChildList"
+    },
+    "minimumWidth": {
+      "$ref": "common_types.json#/$defs/DynamicNumber"
+    },
+    "maximumColumns": {
+      "$ref": "common_types.json#/$defs/DynamicNumber"
+    },
+    "gap": {
+      "$ref": "common_types.json#/$defs/DynamicNumber"
+    },
+    "weight": {
+      "$ref": "common_types.json#/$defs/DynamicNumber"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "children"
+  ]
+}

@@ -2,7 +2,7 @@
 
 a2ui-qt 0.1 implements the A2UI v1.0 protocol. The installed CMake targets are
 `A2ui::Core`, `A2ui::Quick`, `A2ui::Contract`, `A2ui::Basic` and
-`A2ui::Transport`; request their corresponding components with
+`A2ui::Transport`, with optional `A2ui::Data` and `A2ui::DataGraphs`; request their corresponding components with
 `find_package(A2ui REQUIRED COMPONENTS Quick Transport)`. Includes use paths
 such as `<core/processing/messageprocessor.h>`, `<quick/surface/a2uisurface.h>`
 and `<transport/transportsession.h>`. Core uses namespace `a2ui`, Quick uses
@@ -849,6 +849,7 @@ the uncreatable `SurfaceModel` type supplied by Core.
 | `surface` / `surface()`, `setSurface(SurfaceModel *surface) noexcept` | Borrows a model; initially null; null withdraws synchronously. |
 | `pendingFallback`, `errorFallback` | Borrow nullable host-owned `QQmlComponent *` values. |
 | `setPendingFallback(QQmlComponent *value) noexcept`, `setErrorFallback(QQmlComponent *value) noexcept` | Select fallback components; destruction clears the corresponding borrow. |
+| `font` / `font()`, `setFont(const QFont &)`, `resetFont()` | Resolved host font; explicitly set attributes override inherited values. |
 | `ready` / `ready()` | True when the root has visual contents, including a fallback. |
 | `windowPopups` / `setWindowPopups(bool value) noexcept` | Host popup containment choice; `false`. |
 | `setEngine(QQmlEngine *engine) noexcept` | Supplies a borrowed engine before mounting a C++-created item. |
@@ -973,6 +974,18 @@ The engine must outlive its mounts.
 mounting and retains the component's schema contract. Registry lookup and
 compilation caches are internal. There are no class-specific signals.
 
+### Data catalog
+
+Header: `quick/registry/a2uidatacatalog.h`; link `A2ui::Data`.
+`A2uiDataCatalog::createCatalog(QQmlEngine *)` and
+`createCatalog(ImplementationRegistry &)` register the Data implementations
+and return the catalog `urn:a2ui-qt:data:1`. Call on the GUI thread before
+mounting; compatible host mappings survive and conflicts throw atomically.
+Header `quick/registry/a2uidatagraphs.h` and target `A2ui::DataGraphs` supply
+`registerDataGraphs(QQmlEngine *)` to select the optional Qt Graphs plot
+backend for that engine before mounting. See [Data components](data-components.md)
+and [host appearance](theming.md).
+
 ## Contract for component authors
 
 Import `A2UI.Contract` versionless or at `1.0`. Public author types are `Node`,
@@ -1066,6 +1079,8 @@ size, gaps and weights. List changes preserve view identity.
 | FlexLayout property/signal | Description and default |
 | --- | --- |
 | `orientation` | `Qt::Orientation`, `Qt::Horizontal`. |
+| `gap`, `wrap` | Space between children (0), and explicit row wrapping (false). |
+| `orderedItems` | Optional list of ChildView items in layout order; otherwise uses direct children. |
 | `justify` | String, `"start"`; supports `end`, `center`, `spaceBetween`, `spaceAround`, `spaceEvenly`, `stretch`. |
 | `align` | String, `"stretch"`; supports `start`, `center`, `end`, `stretch`. |
 | `layoutChanged()` | Notifies layout settings and schedules layout. |

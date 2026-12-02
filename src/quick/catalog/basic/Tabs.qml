@@ -12,6 +12,10 @@ Controls.Control {
     readonly property var tabs: node.props.tabs ?? []
     property int selectedIndex: 0
     readonly property alias bar: bar
+    SystemPalette { id: applicationColors }
+    readonly property bool usesApplicationBevel: Qt.colorEqual(palette.dark, applicationColors.dark)
+    readonly property color activeText: Typography.contrastingText(palette.highlight,
+        [palette.highlightedText, palette.windowText, palette.base, palette.shadow])
     implicitWidth: Math.max(240, bar.implicitWidth, child.implicitWidth)
     implicitHeight: bar.implicitHeight + child.implicitHeight
     onTabsChanged: {
@@ -29,10 +33,15 @@ Controls.Control {
                 model: root.tabs.length
                 Controls.TabButton {
                     id: tabButton
+                    palette.window: root.usesApplicationBevel ? root.palette.highlight : root.palette.window
+                    palette.windowText: root.usesApplicationBevel ? root.activeText : root.palette.windowText
                     contentItem: PlainControlText {
                         control: tabButton
                         centered: true
-                        color: tabButton.checked ? tabButton.palette.windowText : tabButton.palette.brightText
+                        readonly property color preferredColor: tabButton.checked ? tabButton.palette.windowText : tabButton.palette.brightText
+                        color: tabButton.enabled ? Typography.contrastingText(tabButton.background?.color ?? tabButton.palette.window,
+                            [preferredColor, tabButton.palette.highlightedText, tabButton.palette.buttonText,
+                                tabButton.palette.windowText, tabButton.palette.text, tabButton.palette.base, tabButton.palette.shadow]) : preferredColor
                     }
                     required property int index
                     text: root.tabs[index]?.title ?? ""

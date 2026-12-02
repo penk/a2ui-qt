@@ -69,6 +69,9 @@ Controls.Control {
                 onClicked: calendar.open()
                 Controls.Popup {
                     id: calendar
+                    objectName: "datePopup"
+                    font: Typography.resolved(root.font)
+                    palette: root.palette
                     x: Math.min(0, root.width - width - calendarButton.x)
                     y: calendarButton.height
                     width: Math.min(320, root.width, root.ViewContext.popupArea?.width ?? root.width)
@@ -150,6 +153,9 @@ Controls.Control {
                 onClicked: timePopup.open()
                 Controls.Popup {
                     id: timePopup
+                    objectName: "timePopup"
+                    font: Typography.resolved(root.font)
+                    palette: root.palette
                     x: Math.min(0, root.width - width - timeButton.x)
                     y: timeButton.height
                     width: Math.min(300, root.width, root.ViewContext.popupArea?.width ?? root.width)

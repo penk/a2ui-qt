@@ -172,7 +172,13 @@ bool Node::write(QString property, QVariant value) noexcept
 }
 bool Node::invokeAction(QString property, QVariantMap options) noexcept
 {
-    try { return m_source && m_source->invokeAction(property, options); }
+    try {
+        for (auto it = options.begin(); it != options.end(); ++it) {
+            if (it.value().metaType() == QMetaType::fromType<QJSValue>())
+                it.value() = it.value().value<QJSValue>().toVariant();
+        }
+        return m_source && m_source->invokeAction(property, options);
+    }
     catch (...) { return false; }
 }
 }

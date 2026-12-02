@@ -3,8 +3,19 @@
 
 #include "flexlayout.h"
 #include <algorithm>
+#include <utility>
 
 namespace a2ui::quick::contract {
+static std::pair<qreal, qreal> spacing(const QString &justify, qsizetype count, qreal extra, qreal gap)
+{
+    qreal cursor = 0;
+    if (justify == QLatin1String("end")) cursor = extra;
+    else if (justify == QLatin1String("center")) cursor = extra / 2;
+    else if (justify == QLatin1String("spaceBetween") && count > 1) gap += extra / (count - 1);
+    else if (justify == QLatin1String("spaceAround") && count) { gap += extra / count; cursor = extra / count / 2; }
+    else if (justify == QLatin1String("spaceEvenly")) { gap += extra / (count + 1); cursor = extra / (count + 1); }
+    return {cursor, gap};
+}
 FlexLayout::FlexLayout(QQuickItem *parent) : QQuickItem(parent)
 {
     connect(this, &FlexLayout::layoutChanged, this, &QQuickItem::polish);
@@ -40,7 +51,14 @@ void FlexLayout::updatePolish()
     QList<QPointer<ChildView>> children;
     const bool horizontal = m_orientation == Qt::Horizontal;
     qreal natural = 0, crossNatural = 0, totalWeight = 0;
-    for (auto *item : childItems()) {
+    const auto actual = childItems();
+    QList<QQuickItem *> ordered;
+    for (const auto &value : std::as_const(m_order)) {
+        auto *item = value.value<QQuickItem *>();
+        if (actual.contains(item)) ordered << item;
+    }
+    if (m_order.isEmpty()) ordered = actual;
+    for (auto *item : std::as_const(ordered)) {
         auto *child = qobject_cast<ChildView *>(item);
         if (!child || !child->renders())
             continue;
@@ -50,7 +68,9 @@ void FlexLayout::updatePolish()
         crossNatural = qMax(crossNatural, (horizontal ? child->implicitHeight() : child->implicitWidth()) + 2 * margin);
         totalWeight += child->weight();
     }
-    setImplicitWidth(horizontal ? natural : crossNatural);
+    natural += qMax(qsizetype(0), children.size() - 1) * qMax(0., m_gap);
+    const bool constrainedWrap = m_wrap && natural > (horizontal ? width() : height());
+    if (horizontal || !constrainedWrap || children.isEmpty()) setImplicitWidth(horizontal ? natural : crossNatural);
     if (!alive) return;
     if (!horizontal || children.isEmpty()) setImplicitHeight(horizontal ? crossNatural : natural);
     if (!alive) return;
@@ -59,21 +79,14 @@ void FlexLayout::updatePolish()
     const qreal main = horizontal ? width() : height();
     const qreal cross = horizontal ? height() : width();
     const qreal extra = qMax(0., main - natural);
-    qreal cursor = 0, gap = 0;
-    if (totalWeight == 0 && m_justify != QLatin1String("stretch")) {
-        if (m_justify == QLatin1String("end")) cursor = extra;
-        else if (m_justify == QLatin1String("center")) cursor = extra / 2;
-        else if (m_justify == QLatin1String("spaceBetween") && children.size() > 1) gap = extra / (children.size() - 1);
-        else if (m_justify == QLatin1String("spaceAround")) { gap = extra / children.size(); cursor = gap / 2; }
-        else if (m_justify == QLatin1String("spaceEvenly")) { gap = extra / (children.size() + 1); cursor = gap; }
-    }
+    auto [cursor, gap] = spacing(totalWeight == 0 ? m_justify : QString{}, children.size(), extra, qMax(0., m_gap));
     // A row narrower than its content shrinks the widest children first (a
     // common cap), so icons and short labels keep their size and text wraps.
     // Columns are not shrunk: the host scrolls tall content.
     qreal cap = -1;
     if (horizontal && main > 0 && natural > main) {
         QList<qreal> widths;
-        qreal space = main;
+        qreal space = main - qMax(qsizetype(0), children.size() - 1) * qMax(0., m_gap);
         for (const auto &child : children) {
             if (!child) continue;
             widths << child->implicitWidth();
@@ -87,35 +100,63 @@ void FlexLayout::updatePolish()
             space -= widths[i];
         }
     }
-    bool wrap = false;
+    bool wrap = constrainedWrap;
     if (cap >= 0) {
         for (const auto &child : children)
             if (child && child->minimumWidth() > cap) wrap = true;
     }
     if (wrap) {
-        qreal x = 0;
-        qreal y = 0;
-        qreal lineHeight = 0;
+        const qreal rowGap = qMax(0., m_gap);
+        const auto occupiedMain = [main, horizontal](const ChildView *child) {
+            const auto extent = horizontal ? child->implicitWidth() : child->implicitHeight();
+            return qMin(extent, qMax(0., main - 2 * child->margin())) + 2 * child->margin();
+        };
+        QList<QList<QPointer<ChildView>>> rows(1);
+        qreal used = 0;
         for (const auto &child : children) {
             if (!child) continue;
-            const qreal margin = child->margin();
-            const qreal extent = qMin(child->implicitWidth(), qMax(0., main - 2 * margin));
-            const qreal occupied = extent + 2 * margin;
-            if (x > 0 && x + occupied > main) {
-                y += lineHeight;
-                x = 0;
-                lineHeight = 0;
+            const qreal occupied = occupiedMain(child);
+            if (!rows.last().isEmpty() && used + rowGap + occupied > main) {
+                rows.append(QList<QPointer<ChildView>>{});
+                used = 0;
             }
-            child->setPosition(QPointF(x + margin, y + margin));
-            if (!alive) return;
-            if (!child) continue;
-            child->setSize(QSizeF(extent, child->implicitHeight()));
-            if (!alive) return;
-            if (!child) continue;
-            lineHeight = qMax(lineHeight, child->implicitHeight() + 2 * margin);
-            x += occupied;
+            if (!rows.last().isEmpty()) used += rowGap;
+            rows.last() << child;
+            used += occupied;
         }
-        setImplicitHeight(y + lineHeight);
+        qreal y = 0;
+        for (const auto &row : std::as_const(rows)) {
+            if (row.isEmpty()) continue;
+            qreal lineCross = 0, lineWeight = 0, occupied = rowGap * (row.size() - 1);
+            for (const auto &child : row) if (child) {
+                occupied += occupiedMain(child);
+                const auto extent = horizontal ? child->implicitHeight() : child->implicitWidth();
+                lineCross = qMax(lineCross, extent + 2 * child->margin());
+                lineWeight += child->weight();
+            }
+            const qreal remaining = qMax(0., main - occupied);
+            auto [x, lineGap] = spacing(lineWeight == 0 ? m_justify : QString{}, row.size(), remaining, rowGap);
+            for (const auto &child : row) {
+                if (!child) continue;
+                const qreal margin = child->margin();
+                qreal extent = qMin(horizontal ? child->implicitWidth() : child->implicitHeight(), qMax(0., main - 2 * margin));
+                if (lineWeight > 0) extent += remaining * child->weight() / lineWeight;
+                else if (m_justify == QLatin1String("stretch")) extent += remaining / row.size();
+                const qreal crossExtent = m_align == QLatin1String("stretch") ? qMax(0., lineCross - 2 * margin)
+                    : horizontal ? child->implicitHeight() : child->implicitWidth();
+                qreal at = margin;
+                if (m_align == QLatin1String("center")) at = (lineCross - crossExtent) / 2;
+                else if (m_align == QLatin1String("end")) at = lineCross - margin - crossExtent;
+                child->setPosition(horizontal ? QPointF(x + margin, y + at) : QPointF(y + at, x + margin));
+                if (!alive) return;
+                if (child) child->setSize(horizontal ? QSizeF(extent, crossExtent) : QSizeF(crossExtent, extent));
+                if (!alive) return;
+                x += extent + 2 * margin + lineGap;
+            }
+            y += lineCross + rowGap;
+        }
+        if (horizontal) setImplicitHeight(qMax(0., y - rowGap));
+        else setImplicitWidth(qMax(0., y - rowGap));
         return;
     }
     if (horizontal) setImplicitHeight(crossNatural);

@@ -1,0 +1,58 @@
+{
+  "name": "Fleet range",
+  "description": "Horizontal grouped bars compare actual and target range.",
+  "messages": [
+    {
+      "version": "1.0",
+      "createSurface": {
+        "surfaceId": "fleet",
+        "catalogId": "urn:a2ui-qt:data:1",
+        "components": [
+          {
+            "id": "root",
+            "component": "BarChart",
+            "title": "Range remaining, km",
+            "horizontal": true,
+            "series": [
+              {
+                "name": "Actual",
+                "points": [
+                  {
+                    "x": "Van A",
+                    "y": 230
+                  },
+                  {
+                    "x": "Van B",
+                    "y": 180
+                  },
+                  {
+                    "x": "Van C",
+                    "y": 95
+                  }
+                ]
+              },
+              {
+                "name": "Target",
+                "points": [
+                  {
+                    "x": "Van A",
+                    "y": 200
+                  },
+                  {
+                    "x": "Van B",
+                    "y": 200
+                  },
+                  {
+                    "x": "Van C",
+                    "y": 120
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "dataModel": {}
+      }
+    }
+  ]
+}

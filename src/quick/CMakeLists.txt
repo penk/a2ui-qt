@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
 # SPDX-License-Identifier: Apache-2.0
 
-set_source_files_properties(nodes/Accessibility.qml PROPERTIES QT_QML_INTERNAL_TYPE TRUE)
+set_source_files_properties(nodes/Accessibility.qml nodes/SurfaceStyle.qml PROPERTIES QT_QML_INTERNAL_TYPE TRUE)
 add_library(A2uiQuick)
 qt_add_qml_module(A2uiQuick
     OUTPUT_TARGETS A2uiQuick_qml_targets
@@ -19,7 +19,7 @@ qt_add_qml_module(A2uiQuick
         registry/a2uibasiccatalog.cpp registry/a2uibasiccatalog.h
         registry/a2uicatalog.cpp registry/a2uicatalog.h
         policy/a2uihost.cpp policy/a2uihost.h
-    QML_FILES nodes/Accessibility.qml
+    QML_FILES nodes/Accessibility.qml nodes/SurfaceStyle.qml
 )
 target_link_libraries(A2uiQuick PUBLIC A2uiCore Qt6::Quick)
 target_include_directories(A2uiQuick PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/surface"

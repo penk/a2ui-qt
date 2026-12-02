@@ -35,6 +35,11 @@ def check(root, qt_headers=None, module_headers=()):
         def fail(message):
             errors.append(f'{rel}: {message}')
         includes = INCLUDE.findall(code)
+        for dependency in includes + QML_IMPORT.findall(code):
+            if dependency.startswith('QtCharts'):
+                fail(f'Qt Charts is not supported: {dependency}')
+            if dependency.startswith('QtGraphs') and not rel.startswith('src/quick/catalog/data/graphs/'):
+                fail(f'Graphs dependency outside its backend: {dependency}')
         for header in includes:
             normalized = header.replace('\\', '/')
             if 'private' in normalized.split('/') or re.search(r'_p(?:_p)?\.h$', normalized):
@@ -46,8 +51,8 @@ def check(root, qt_headers=None, module_headers=()):
                 fail(f'Quick must consume the Node API: {header}')
         if re.match(r'src/core/(datamodel|expressions|catalog|validation)/', rel) and re.search(r'\b(?:QObject|Q_OBJECT)\b', code):
             fail('value layer must not use QObject/Q_OBJECT')
-        if re.match(r'src/quick/(surface|nodes)/', rel) and re.search(r'catalog\s*[/.:]+\s*basic|A2UI\.Basic', code, re.I):
-            fail('surface/nodes must not reference catalog/basic')
+        if re.match(r'src/quick/(surface|nodes|binding)/', rel) and re.search(r'catalog\s*[/.:]+\s*(?:basic|data)|A2UI\.(?:Basic|Data)', code, re.I):
+            fail('surface/nodes/binding must not reference component catalogs')
         if rel.startswith('src/quick/catalog/'):
             for dependency in includes + QML_IMPORT.findall(code):
                 dep = dependency.strip('"\'')
@@ -60,7 +65,20 @@ def check(root, qt_headers=None, module_headers=()):
                 # (including other catalog implementations) require the contract.
                 project = (in_src and (resolved.exists() or dep.startswith('.'))) or bool(re.search(r'(?:a2ui|(?:^|/)(?:core|quick|surface|nodes|binding|registry|policy|catalog)/)', dep, re.I))
                 contract = in_contract or dep in {'A2UI.Contract', 'a2ui/quick/contract'} or dep.startswith(('contract/', 'a2ui/quick/contract/'))
-                if project and not contract:
+                own_directory = path.parent.resolve()
+                own = rel.startswith('src/quick/catalog/data/') and (
+                    (resolved.parent == own_directory and resolved.exists())
+                    or dep == ('A2UI.Data.Graphs' if '/graphs/' in rel else 'A2UI.Data')
+                    or dep == 'a2uidata_export.h')
+                if path.suffix == '.qml' and rel.startswith('src/quick/catalog/data/'):
+                    allowed = {'QtQuick', 'QtQuick.Controls', 'QtQuick.Layouts',
+                               'QtQuick.Shapes', 'A2UI.Contract',
+                               'A2UI.Data.Graphs' if '/graphs/' in rel else 'A2UI.Data'}
+                    if '/graphs/' in rel:
+                        allowed.add('QtGraphs')
+                    if dep not in allowed:
+                        fail(f'Data component import is not allowed: {dependency}')
+                if project and not contract and not own:
                     fail(f'component implementation may import only contract: {dependency}')
     return errors
 

@@ -13,6 +13,10 @@ Controls.Control {
     readonly property alias checkMessages: messages
     readonly property bool isValid: node.props.isValid !== false
     enabled: node.props.isValid !== false
+    SystemPalette { id: applicationColors }
+    readonly property bool usesApplicationBevel: Qt.colorEqual(palette.dark, applicationColors.dark)
+    readonly property color activeText: Typography.contrastingText(palette.highlight,
+        [palette.highlightedText, palette.windowText, palette.base, palette.shadow])
     implicitWidth: Math.max(100, button.implicitWidth)
     implicitHeight: content.implicitHeight
     contentItem: Column {
@@ -20,14 +24,22 @@ Controls.Control {
         spacing: 8
         Controls.Button {
             id: button
+            palette.dark: root.usesApplicationBevel ? root.palette.highlight : root.palette.dark
+            palette.brightText: root.usesApplicationBevel ? root.activeText : root.palette.brightText
             objectName: "actionControl"
             width: root.availableWidth
             implicitHeight: Math.max(44, implicitContentHeight + topPadding + bottomPadding)
             highlighted: root.node.props.variant === "primary"
             flat: root.node.props.variant === "borderless"
-            palette.windowText: highlighted ? root.palette.brightText : root.palette.buttonText
             enabled: root.node.props.isValid !== false
             contentItem: Item {
+                readonly property color preferredColor: button.checked || button.highlighted ? button.palette.brightText
+                    : button.flat && !button.down ? (button.visualFocus ? button.palette.highlight : button.palette.windowText)
+                    : button.palette.buttonText
+                palette.windowText: button.enabled ? Typography.contrastingText(
+                    button.background?.visible === false ? button.palette.window : (button.background?.color ?? button.palette.button),
+                    [preferredColor, button.palette.highlightedText, button.palette.buttonText,
+                        button.palette.windowText, button.palette.text, button.palette.base, button.palette.shadow]) : preferredColor
                 implicitWidth: child.implicitWidth
                 implicitHeight: child.implicitHeight
                 ChildView {

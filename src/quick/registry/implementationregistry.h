@@ -31,6 +31,7 @@ public:
 private:
     friend class A2uiCatalog;
     friend class A2uiBasicCatalog;
+    friend class A2uiDataCatalog;
     friend class NodeView;
     friend class SurfaceContext;
     const ComponentImplementation *find(QStringView catalogId, QStringView type) const;

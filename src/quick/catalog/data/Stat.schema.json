@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "properties": {
+    "value": {
+      "$ref": "common_types.json#/$defs/DynamicValue"
+    },
+    "label": {
+      "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "trend": {
+      "$ref": "common_types.json#/$defs/DynamicNumber"
+    },
+    "weight": {
+      "$ref": "common_types.json#/$defs/DynamicNumber"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "value"
+  ]
+}

@@ -30,6 +30,7 @@ public:
     SourcePool sources;
     contract::Node rootFacade;
     NodeView *rootView = nullptr;
+    QPointer<QQuickItem> style;
     Subscription rootLease, surfaceLease;
     bool active = true;
     int creationDepth = 0;

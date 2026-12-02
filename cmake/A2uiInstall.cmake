@@ -16,9 +16,11 @@ install(FILES "${PROJECT_BINARY_DIR}/A2uiConfig.cmake" "${PROJECT_BINARY_DIR}/A2
     DESTINATION "${_package_dir}" COMPONENT Development)
 
 set(_a2ui_install_components Core Contract Basic Quick Transport)
-if(A2UI_WITH_A2A)
-    list(APPEND _a2ui_install_components A2a)
-endif()
+foreach(optional IN ITEMS A2a Data DataGraphs)
+    if(TARGET A2ui${optional})
+        list(APPEND _a2ui_install_components ${optional})
+    endif()
+endforeach()
 foreach(component IN LISTS _a2ui_install_components)
     set(target A2ui${component})
     get_property(qml_targets GLOBAL PROPERTY ${target}_qml_targets)
@@ -27,7 +29,7 @@ foreach(component IN LISTS _a2ui_install_components)
         LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Runtime NAMELINK_COMPONENT Development
         ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Development
         OBJECTS DESTINATION ${CMAKE_INSTALL_LIBDIR}/a2ui-qt/objects COMPONENT Development)
-    if(component MATCHES "^(Quick|Contract|Basic)$")
+    if(component MATCHES "^(Quick|Contract|Basic|Data|DataGraphs)$")
         qt_query_qml_module(${target} TARGET_PATH module_path QMLDIR module_qmldir
             TYPEINFO module_types QML_FILES module_files QML_FILES_DEPLOY_PATHS module_deploy
             RESOURCES module_resources RESOURCES_DEPLOY_PATHS resource_deploy)
@@ -104,6 +106,16 @@ endif()
 if(A2UI_WITH_A2A)
     list(APPEND A2UI_PUBLIC_HEADERS a2a/a2asession.h)
     install(FILES "${PROJECT_BINARY_DIR}/src/a2a/a2uia2a_export.h"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/a2ui-qt" COMPONENT Development)
+endif()
+if(TARGET A2uiData)
+    list(APPEND A2UI_PUBLIC_HEADERS quick/registry/a2uidatacatalog.h)
+    install(FILES "${PROJECT_BINARY_DIR}/src/quick/catalog/data/a2uidata_export.h"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/a2ui-qt" COMPONENT Development)
+endif()
+if(TARGET A2uiDataGraphs)
+    list(APPEND A2UI_PUBLIC_HEADERS quick/registry/a2uidatagraphs.h)
+    install(FILES "${PROJECT_BINARY_DIR}/src/quick/catalog/data/graphs/a2uidatagraphs_export.h"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/a2ui-qt" COMPONENT Development)
 endif()
 foreach(header IN LISTS A2UI_PUBLIC_HEADERS)

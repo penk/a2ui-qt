@@ -80,7 +80,7 @@ int main(int argc, char **argv) {
 }
 ''')
         run('cmake', '-S', work, '-B', work / 'a2a-consumer', *common)
-        run('cmake', '--build', work / 'a2a-consumer', '-j4')
+        run('cmake', '--build', work / 'a2a-consumer', '-j3')
         run(work / 'a2a-consumer' / 'consumer')
     (work / 'CMakeLists.txt').write_text('''cmake_minimum_required(VERSION 3.24)
 project(A2aRequired LANGUAGES CXX)

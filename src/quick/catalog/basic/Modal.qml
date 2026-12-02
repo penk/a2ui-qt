@@ -27,6 +27,8 @@ Controls.Control {
     }
     Controls.Popup {
         id: dialog
+        font: Typography.resolved(root.font)
+        palette: root.palette
         parent: root.ViewContext.popupArea ?? root
         anchors.centerIn: parent
         width: Math.min(560, Math.max(0, (parent?.width ?? 600) - 32))

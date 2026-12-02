@@ -1,0 +1,34 @@
+{
+  "type": "object",
+  "properties": {
+    "series": {
+      "$ref": "common_types.json#/$defs/DynamicValue"
+    },
+    "axis": {
+      "enum": [
+        "number",
+        "date",
+        "category"
+      ]
+    },
+    "title": {
+      "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "legend": {
+      "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "horizontal": {
+      "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "stacked": {
+      "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "weight": {
+      "$ref": "common_types.json#/$defs/DynamicNumber"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "series"
+  ]
+}

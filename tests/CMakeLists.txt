@@ -142,3 +142,7 @@ if(A2UI_INSTALL)
         --build "${PROJECT_BINARY_DIR}" --enabled "${A2UI_WITH_A2A}" --qt-dir "${Qt6_DIR}")
     set_tests_properties(a2a-package PROPERTIES LABELS package TIMEOUT 120 RUN_SERIAL TRUE)
 endif()
+
+if(A2UI_WITH_DATA)
+    add_subdirectory(data)
+endif()

@@ -6,6 +6,9 @@
 #include <quick/nodes/nodeview.h>
 #include <QQmlEngine>
 #include <QPointerEvent>
+#include <QGuiApplication>
+#include <QMetaProperty>
+#include <QQuickWindow>
 
 namespace a2ui::quick {
 SurfaceContext::SurfaceContext(A2uiSurface *view, SurfaceModel *model, QQmlEngine *qmlEngine)
@@ -14,7 +17,13 @@ SurfaceContext::SurfaceContext(A2uiSurface *view, SurfaceModel *model, QQmlEngin
 {
     connect(popups, &PopupContainment::areaChanged, this, &contract::ViewFactory::popupAreaChanged);
     if (!host) return;
-    rootView = new NodeView(&rootFacade, this, host, {}, true);
+    QQmlComponent styleComponent(qmlEngine, QUrl(QStringLiteral("qrc:/qt/qml/A2UI/nodes/SurfaceStyle.qml")));
+    style = qobject_cast<QQuickItem *>(styleComponent.createWithInitialProperties({
+        {QStringLiteral("host"), QVariant::fromValue(view)}}));
+    if (!style) throw A2uiCatalogError(styleComponent.errorString());
+    style->setParent(view);
+    style->setParentItem(view);
+    rootView = new NodeView(&rootFacade, this, style, {}, true);
     rootView->setParent(this);
     rootLease = resolver.trackConnection(connect(&resolver, &NodeResolver::rootNodeChanged, this, [this] {
         QPointer<SurfaceContext> alive(this);
@@ -34,6 +43,7 @@ SurfaceContext::SurfaceContext(A2uiSurface *view, SurfaceModel *model, QQmlEngin
 SurfaceContext::~SurfaceContext()
 {
     delete rootView;
+    delete style;
     rootFacade.setSource(nullptr);
     resolver.dispose();
 }
@@ -69,8 +79,59 @@ void SurfaceContext::drain()
 }
 A2uiSurface::A2uiSurface(QQuickItem *parent) : QQuickItem(parent)
 {
+    connect(this, &QQuickItem::parentChanged, this, &A2uiSurface::observeFontAncestors);
+    connect(this, &QQuickItem::windowChanged, this, &A2uiSurface::observeFontWindow);
+    observeFontWindow(window());
+    observeFontAncestors();
     setClip(true);
     setFiltersChildMouseEvents(true);
+}
+bool A2uiSurface::eventFilter(QObject *object, QEvent *event)
+{
+    QPointer<A2uiSurface> alive(this);
+    if (object == m_fontWindow && event->type() == QEvent::ApplicationFontChange) resolveFont();
+    return alive ? QQuickItem::eventFilter(object, event) : false;
+}
+void A2uiSurface::observeFontWindow(QQuickWindow *window)
+{
+    if (m_fontWindow) m_fontWindow->removeEventFilter(this);
+    m_fontWindow = window;
+    if (window) window->installEventFilter(this);
+    resolveFont();
+}
+void A2uiSurface::setFont(const QFont &font)
+{
+    if (m_requestedFont == font && m_requestedFont.resolveMask() == font.resolveMask()) return;
+    m_requestedFont = font;
+    resolveFont();
+}
+void A2uiSurface::observeFontAncestors()
+{
+    for (const auto &connection : std::as_const(m_fontAncestors)) disconnect(connection);
+    m_fontAncestors.clear();
+    const auto slot = metaObject()->method(metaObject()->indexOfSlot("resolveFont()"));
+    for (auto *item = parentItem(); item; item = item->parentItem()) {
+        m_fontAncestors << connect(item, &QQuickItem::parentChanged, this, &A2uiSurface::observeFontAncestors);
+        const int index = item->metaObject()->indexOfProperty("font");
+        if (index >= 0) {
+            const auto property = item->metaObject()->property(index);
+            if (property.hasNotifySignal()) m_fontAncestors << connect(item, property.notifySignal(), this, slot);
+        }
+    }
+    resolveFont();
+}
+void A2uiSurface::resolveFont()
+{
+    QFont inherited = QGuiApplication::font();
+    for (auto *item = parentItem(); item; item = item->parentItem()) {
+        const auto font = item->property("font");
+        if (font.canConvert<QFont>()) { inherited = font.value<QFont>(); break; }
+    }
+    auto resolved = m_requestedFont.resolve(inherited);
+    resolved.setResolveMask(m_requestedFont.resolveMask());
+    if (resolved == m_resolvedFont && resolved.resolveMask() == m_resolvedFont.resolveMask()) return;
+    m_resolvedFont = resolved;
+    emit fontChanged();
 }
 bool A2uiSurface::childMouseEventFilter(QQuickItem *item, QEvent *event)
 {
@@ -101,6 +162,8 @@ void A2uiSurface::setWindowPopups(bool value) noexcept
 A2uiSurface::~A2uiSurface()
 {
     m_destroying = true;
+    disconnect(this, &QQuickItem::windowChanged, this, &A2uiSurface::observeFontWindow);
+    if (m_fontWindow) m_fontWindow->removeEventFilter(this);
     try { unmount(); }
     catch (...) {}
 }
@@ -284,11 +347,15 @@ void A2uiSurface::sync()
     if (!alive) return;
     setImplicitHeight(root ? root->implicitHeight() : 0);
     if (!alive) return;
+    if (m_context && m_context->style) m_context->style->setSize(size());
     if (root) root->setSize(size());
 }
 void A2uiSurface::geometryChange(const QRectF &geometry, const QRectF &old)
 {
     QQuickItem::geometryChange(geometry, old);
-    if (m_context) m_context->rootView->setSize(geometry.size());
+    if (m_context) {
+        m_context->style->setSize(geometry.size());
+        m_context->rootView->setSize(geometry.size());
+    }
 }
 }

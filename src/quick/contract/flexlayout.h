@@ -12,6 +12,9 @@ class A2UICONTRACT_EXPORT FlexLayout : public QQuickItem
     QML_ELEMENT
     Q_PROPERTY(Qt::Orientation orientation MEMBER m_orientation NOTIFY layoutChanged)
     Q_PROPERTY(QString justify MEMBER m_justify NOTIFY layoutChanged)
+    Q_PROPERTY(QVariantList orderedItems MEMBER m_order NOTIFY layoutChanged)
+    Q_PROPERTY(qreal gap MEMBER m_gap NOTIFY layoutChanged)
+    Q_PROPERTY(bool wrap MEMBER m_wrap NOTIFY layoutChanged)
     Q_PROPERTY(QString align MEMBER m_align NOTIFY layoutChanged)
 public:
     explicit FlexLayout(QQuickItem *parent = nullptr);
@@ -22,6 +25,9 @@ protected:
 signals:
     void layoutChanged();
 private:
+    QVariantList m_order;
+    qreal m_gap = 0;
+    bool m_wrap = false;
     Qt::Orientation m_orientation = Qt::Horizontal;
     QString m_justify = QStringLiteral("start");
     QString m_align = QStringLiteral("stretch");

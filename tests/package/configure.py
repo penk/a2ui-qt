@@ -10,11 +10,16 @@ import tempfile
 p = argparse.ArgumentParser()
 p.add_argument('--source', required=True)
 p.add_argument('--qt-dir', required=True)
+for component in ('data', 'graphs', 'a2a'):
+    p.add_argument('--' + component, required=True, choices=('0', '1'))
 a = p.parse_args()
 source = Path(a.source)
+built = {'A2a': a.a2a == '1', 'Data': a.data == '1', 'DataGraphs': a.graphs == '1'}
+exports = 'Core Contract Basic Quick Transport ' + ' '.join(name for name, enabled in built.items() if enabled)
+print('Optional exports:', built, flush=True)
 
 
-def run(case, text, success=True):
+def run(case, text, success=True, diagnostic=None):
     with tempfile.TemporaryDirectory(prefix='a2ui-config-') as tmp:
         work = Path(tmp)
         (work / 'CMakeLists.txt').write_text(
@@ -24,7 +29,17 @@ def run(case, text, success=True):
                                  '-G', 'Ninja', f'-DQt6_DIR={a.qt_dir}'],
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         print(f'{case}: exit {result.returncode}\n{result.stdout}', flush=True)
-        return (result.returncode == 0) == success
+        return ((result.returncode == 0) == success
+                and (diagnostic is None or diagnostic in result.stdout))
+
+
+def expect(component, available):
+    condition = 'NOT ' if available else ''
+    return f'''
+if({condition}A2ui_{component}_FOUND)
+    message(FATAL_ERROR "Incorrect {component} availability")
+endif()
+'''
 
 
 # Generate just the package metadata. Empty exports isolate discovery from linking.
@@ -38,7 +53,7 @@ math(EXPR _newer_minor "${{Qt6Core_VERSION_MINOR}} + 1")
 set(Qt6Core_VERSION_MINOR "${{_newer_minor}}")
 configure_package_config_file("{source}/cmake/A2uiConfig.cmake.in"
     "${{CMAKE_BINARY_DIR}}/sdk/A2uiConfig.cmake" INSTALL_DESTINATION lib/cmake/A2ui)
-foreach(component Core Contract Basic Quick Transport)
+foreach(component {exports})
     file(WRITE "${{CMAKE_BINARY_DIR}}/sdk/A2ui${{component}}Targets.cmake" "")
 endforeach()
 set(A2ui_DIR "${{CMAKE_BINARY_DIR}}/sdk")
@@ -89,6 +104,65 @@ if(A2ui_Basic_FOUND OR A2ui_Quick_FOUND)
     message(FATAL_ERROR "Playback package accepted missing Multimedia")
 endif()
 '''))
+results.append(run('data-without-Graphs-and-repeat', package + '''
+set(CMAKE_DISABLE_FIND_PACKAGE_Qt6Graphs ON)
+find_package(A2ui REQUIRED CONFIG COMPONENTS Core OPTIONAL_COMPONENTS Data A2a DataGraphs)
+if(A2ui_DataGraphs_FOUND OR TARGET Qt6::Graphs)
+    message(FATAL_ERROR "Data incorrectly requires Graphs")
+endif()
+''' + expect('Data', built['Data']) + expect('A2a', built['A2a']) + '''
+unset(CMAKE_DISABLE_FIND_PACKAGE_Qt6Graphs)
+find_package(A2ui REQUIRED CONFIG COMPONENTS Core OPTIONAL_COMPONENTS DataGraphs)
+''' + expect('DataGraphs', built['DataGraphs'])))
+results.append(run('data-without-Multimedia', package + '''
+set(CMAKE_DISABLE_FIND_PACKAGE_Qt6Multimedia ON)
+find_package(A2ui REQUIRED CONFIG COMPONENTS Core OPTIONAL_COMPONENTS Data DataGraphs A2a)
+''' + ''.join(expect(component, enabled) for component, enabled in built.items())))
+results.append(run('data-with-missing-built-Multimedia', media_package + '''
+set(CMAKE_DISABLE_FIND_PACKAGE_Qt6Multimedia ON)
+find_package(A2ui REQUIRED CONFIG COMPONENTS Core Contract Transport
+    OPTIONAL_COMPONENTS A2a Basic Quick Data DataGraphs)
+if(A2ui_Basic_FOUND OR A2ui_Quick_FOUND OR A2ui_Data_FOUND OR A2ui_DataGraphs_FOUND)
+    message(FATAL_ERROR "Data accepted an unavailable Basic dependency")
+endif()
+''' + expect('A2a', built['A2a'])))
+results.append(run('A2a-headless-with-other-exports', package + '''
+set(CMAKE_DISABLE_FIND_PACKAGE_Qt6Network ON)
+set(CMAKE_DISABLE_FIND_PACKAGE_Qt6Gui ON)
+set(CMAKE_DISABLE_FIND_PACKAGE_Qt6Quick ON)
+set(CMAKE_DISABLE_FIND_PACKAGE_Qt6Multimedia ON)
+set(CMAKE_DISABLE_FIND_PACKAGE_Qt6Graphs ON)
+find_package(A2ui REQUIRED CONFIG COMPONENTS Core OPTIONAL_COMPONENTS A2a)
+if(NOT A2ui_Core_FOUND OR TARGET Qt6::Gui OR TARGET Qt6::Network)
+    message(FATAL_ERROR "A2a discovery is not headless")
+endif()
+''' + expect('A2a', built['A2a'])))
+absent = package + '''
+foreach(component A2a Data DataGraphs)
+    file(REMOVE "${CMAKE_BINARY_DIR}/sdk/A2ui${component}Targets.cmake")
+endforeach()
+'''
+results.append(run('optional-modules-not-built', absent + '''
+find_package(A2ui REQUIRED CONFIG COMPONENTS Core OPTIONAL_COMPONENTS A2a Data DataGraphs)
+if(A2ui_A2a_FOUND OR A2ui_Data_FOUND OR A2ui_DataGraphs_FOUND)
+    message(FATAL_ERROR "An absent optional module was reported as available")
+endif()
+'''))
+results.append(run('optional-Graphs-missing-Data-export', package + '''
+file(REMOVE "${CMAKE_BINARY_DIR}/sdk/A2uiDataTargets.cmake")
+find_package(A2ui REQUIRED CONFIG COMPONENTS Core OPTIONAL_COMPONENTS A2a DataGraphs)
+if(A2ui_Data_FOUND OR A2ui_DataGraphs_FOUND)
+    message(FATAL_ERROR "DataGraphs accepted a missing Data export")
+endif()
+'''))
+for component in ('A2a', 'Data', 'DataGraphs'):
+    results.append(run('required-module-not-built-' + component,
+                       absent + f'find_package(A2ui REQUIRED CONFIG COMPONENTS {component})\n',
+                       success=False, diagnostic=f'A2ui component was not built: {component}'))
+    if not built[component]:
+        results.append(run('required-unbuilt-export-' + component,
+                           package + f'find_package(A2ui REQUIRED CONFIG COMPONENTS {component})\n',
+                           success=False, diagnostic=f'A2ui component was not built: {component}'))
 subdirectory = f'''
 set(A2UI_BUILD_TESTS OFF CACHE BOOL "")
 set(A2UI_BUILD_TOOLS OFF CACHE BOOL "")
@@ -109,4 +183,9 @@ endif()
 results.append(run('parent-library-default', subdirectory))
 results.append(run('install-disabled-absolute-libdir',
                    'set(CMAKE_INSTALL_LIBDIR "/opt/host/lib")\n' + subdirectory))
+results.append(run('data-disabled', 'set(A2UI_WITH_DATA OFF CACHE BOOL "")\n' + subdirectory + '''
+if(TARGET A2uiData OR TARGET A2ui::Data OR TARGET A2uiDataGraphs)
+    message(FATAL_ERROR "Disabled Data targets exist")
+endif()
+'''))
 raise SystemExit(0 if all(results) else 1)

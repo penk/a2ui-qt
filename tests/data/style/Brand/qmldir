@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
+# SPDX-License-Identifier: Apache-2.0
+
+module Brand
+Button 1.0 Button.qml
+Frame 1.0 Frame.qml

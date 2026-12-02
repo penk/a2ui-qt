@@ -2,6 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "viewersession.h"
+#include <quick/surface/a2uisurface.h>
+#ifdef A2UI_VIEWER_DATA
+#include <quick/registry/a2uidatacatalog.h>
+#endif
+#ifdef A2UI_VIEWER_GRAPHS
+#include <quick/registry/a2uidatagraphs.h>
+#endif
 #include "jsonlines.h"
 #include "viewerintegration.h"
 #include <transport/jsonltransport.h>
@@ -11,6 +18,11 @@
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFileInfo>
+#include <QFile>
+#include <QFontInfo>
+#include <QMetaEnum>
+#include <QPalette>
+#include <QQmlProperty>
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QQmlApplicationEngine>
@@ -29,6 +41,25 @@ static QString discoverExamples()
         QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("examples"))};
     for (const auto &candidate : candidates) if (QDir(candidate).exists()) return QDir(candidate).absolutePath();
     return {};
+}
+static int graphsViews(QQuickItem *item)
+{
+    int count = item->inherits("QGraphsView") && item->isVisible() ? 1 : 0;
+    for (auto *child : item->childItems()) count += graphsViews(child);
+    return count;
+}
+static bool applySurfacePalette(QQuickItem *item, const QMap<QString, QColor> &roles, QQmlEngine &engine, int &surfaces)
+{
+    if (qobject_cast<a2ui::quick::A2uiSurface *>(item)) {
+        ++surfaces;
+        auto *palette = item->property("palette").value<QObject *>();
+        if (!palette) return false;
+        for (auto it = roles.cbegin(); it != roles.cend(); ++it)
+            if (!QQmlProperty(palette, it.key(), &engine).write(it.value())) return false;
+    }
+    for (auto *child : item->childItems())
+        if (!applySurfacePalette(child, roles, engine, surfaces)) return false;
+    return true;
 }
 int main(int argc, char *argv[])
 {
@@ -56,7 +87,13 @@ int main(int argc, char *argv[])
         {{QStringLiteral("prompt")}, QStringLiteral("Initial A2A message"), QStringLiteral("TEXT"), QStringLiteral("Hello")},
         {{QStringLiteral("size")}, QStringLiteral("Window size (default 1280x800)"), QStringLiteral("WxH")}
     });
+#ifdef A2UI_VIEWER_GRAPHS
+    parser.addOption({QStringLiteral("graphs"), QStringLiteral("Draw Data charts with Qt Graphs")});
+#endif
+    parser.addOption({QStringLiteral("viewport"), QStringLiteral("Preview width: Full, Phone, Tablet or HMI"), QStringLiteral("NAME"), QStringLiteral("Full")});
+    parser.addOption({QStringLiteral("palette"), QStringLiteral("Surface palette as a JSON object of Qt color roles"), QStringLiteral("FILE")});
     parser.process(app);
+    QFontInfo(QFont(QStringLiteral("Sans Serif"))).family();
     const auto fail = [](const QString &message) { QTextStream(stderr) << message << '\n'; return 2; };
     const bool live = parser.isSet(QStringLiteral("stdio")) || parser.isSet(QStringLiteral("ws")) || parser.isSet(QStringLiteral("a2a"));
     if (live && (parser.isSet(QStringLiteral("replay")) || parser.isSet(QStringLiteral("step"))
@@ -69,6 +106,33 @@ int main(int argc, char *argv[])
         catch (const std::exception &error) { return fail(QString::fromUtf8(error.what())); }
     }
     if (parser.isSet(QStringLiteral("dark")) && parser.isSet(QStringLiteral("light"))) return fail(QStringLiteral("Choose --dark or --light"));
+    const QMap<QString, int> viewports{{QStringLiteral("Full"), 0}, {QStringLiteral("Phone"), 390},
+        {QStringLiteral("Tablet"), 768}, {QStringLiteral("HMI"), 1024}};
+    const auto viewport = parser.value(QStringLiteral("viewport"));
+    if (!viewports.contains(viewport)) return fail(QStringLiteral("--viewport requires Full, Phone, Tablet or HMI"));
+    QMap<QString, QColor> paletteRoles;
+    if (parser.isSet(QStringLiteral("palette"))) {
+        QFile file(parser.value(QStringLiteral("palette")));
+        if (!file.open(QIODevice::ReadOnly) || file.size() > 16384) return fail(QStringLiteral("Cannot read palette file"));
+        QJsonParseError error;
+        const auto document = QJsonDocument::fromJson(file.readAll(), &error);
+        if (error.error != QJsonParseError::NoError || !document.isObject()) return fail(QStringLiteral("Palette must be a JSON object"));
+        QPalette colors = QGuiApplication::palette();
+        const auto roles = QMetaEnum::fromType<QPalette::ColorRole>();
+        const auto object = document.object();
+        for (auto it = object.begin(); it != object.end(); ++it) {
+            auto name = it.key();
+            if (name.isEmpty()) return fail(QStringLiteral("Empty palette role"));
+            name[0] = name[0].toUpper();
+            const int role = roles.keyToValue(name.toLatin1().constData());
+            const QColor color(it.value().toString());
+            if (role < 0 || role >= QPalette::NColorRoles || role == QPalette::NoRole || !color.isValid())
+                return fail(QStringLiteral("Unknown palette role or invalid color: ") + it.key());
+            colors.setColor(QPalette::ColorRole(role), color);
+            paletteRoles.insert(it.key(), color);
+        }
+        QGuiApplication::setPalette(colors);
+    }
     int steps = -1;
     if (parser.isSet(QStringLiteral("step"))) {
         bool valid = false; steps = parser.value(QStringLiteral("step")).toInt(&valid);
@@ -83,8 +147,16 @@ int main(int argc, char *argv[])
     }
     a2ui::transport::StdioDevice stdio;
     std::unique_ptr<a2ui::transport::Transport> transport;
+    auto engineOwner = std::make_unique<QQmlApplicationEngine>();
+    auto &engine = *engineOwner;
     ViewerSession session; // Destroy the session before its transport and endpoints.
     session.addCatalog(a2ui::Catalog(a2ui::CatalogApi::fromJson(catalogsample::document())));
+#ifdef A2UI_VIEWER_DATA
+    session.addCatalog(a2ui::quick::A2uiDataCatalog::createCatalog(&engine));
+#endif
+#ifdef A2UI_VIEWER_GRAPHS
+    if (parser.isSet(QStringLiteral("graphs"))) a2ui::quick::registerDataGraphs(&engine);
+#endif
     const auto examples = parser.isSet(QStringLiteral("examples")) ? parser.value(QStringLiteral("examples")) : discoverExamples();
     if (!QDir(examples).exists() || examples.isEmpty()) return fail(QStringLiteral("Examples directory not found; use --examples DIR"));
     session.discoverExamples(examples);
@@ -97,7 +169,8 @@ int main(int argc, char *argv[])
         return 0;
     }
     const QString replay = parser.isSet(QStringLiteral("replay")) ? parser.value(QStringLiteral("replay"))
-        : QDir(examples).filePath(QStringLiteral("scaffold-simple-login-form.json"));
+        : session.samples()->data(session.samples()->index(0, 0), ViewerRecords::Source).toString();
+    if (!live && replay.isEmpty()) return fail(QStringLiteral("No examples found in: ") + examples);
     if (!live && !session.loadFile(replay)) return fail(QStringLiteral("Could not load replay: ") + replay);
     if (parser.isSet(QStringLiteral("stdio"))) {
         if (!stdio.start()) return fail(QStringLiteral("Could not open asynchronous stdio"));
@@ -135,11 +208,11 @@ int main(int argc, char *argv[])
     qmlRegisterUncreatableType<a2ui::SurfaceModel>("A2uiViewer.Models", 1, 0, "SurfaceModel", QStringLiteral("Owned by ViewerSession"));
     int qmlWarnings = 0;
     bool screenshotSaved = false;
-    auto engineOwner = std::make_unique<QQmlApplicationEngine>();
-    auto &engine = *engineOwner;
+    int renderedGraphs = 0;
     engine.addImportPath(QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("../../qml")));
     prepareViewerIntegration(engine);
     engine.rootContext()->setContextProperty(QStringLiteral("viewerSession"), &session);
+    engine.rootContext()->setContextProperty(QStringLiteral("initialViewportWidth"), viewports.value(viewport));
     engine.rootContext()->setContextProperty(QStringLiteral("initialWidth"), width);
     engine.rootContext()->setContextProperty(QStringLiteral("initialHeight"), height);
     engine.rootContext()->setContextProperty(QStringLiteral("initialAppearance"), parser.isSet(QStringLiteral("dark")) ? 2 : parser.isSet(QStringLiteral("light")) ? 1 : 0);
@@ -149,8 +222,21 @@ int main(int argc, char *argv[])
         for (const auto &warning : warnings) session.reportViewerError(QStringLiteral("QML"), warning.toString());
     });
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
+    QObject::connect(&engine, &QQmlApplicationEngine::objectCreated, &session, [&session](QObject *object) {
+        if (!object) return;
+        for (auto *surface : object->findChildren<a2ui::quick::A2uiSurface *>())
+            QObject::connect(surface, &a2ui::quick::A2uiSurface::mountFailed, &session, [&session](const QString &message) {
+                session.reportViewerError(QStringLiteral("Surface"), message);
+            });
+    });
     engine.loadFromModule(QStringLiteral("A2uiViewer"), QStringLiteral("Main"));
     if (engine.rootObjects().isEmpty()) return 1;
+    if (!paletteRoles.isEmpty()) {
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        int surfaces = 0;
+        if (!window || !applySurfacePalette(window->contentItem(), paletteRoles, engine, surfaces) || !surfaces)
+            return fail(QStringLiteral("Could not apply the surface palette"));
+    }
     if (steps >= 0) session.advance(steps);
     else if (parser.isSet(QStringLiteral("screenshot"))) session.advance(session.total());
     else session.play();
@@ -160,6 +246,7 @@ int main(int argc, char *argv[])
         // Allow Controls layout, font loading and the software renderer to settle.
         QTimer::singleShot(450, &app, [&, window] {
             const QImage image = window->grabWindow();
+            renderedGraphs = graphsViews(window->contentItem());
             screenshotSaved = !image.isNull() && image.save(parser.value(QStringLiteral("screenshot")), "PNG");
             app.exit(screenshotSaved ? 0 : 1);
         });
@@ -169,6 +256,7 @@ int main(int argc, char *argv[])
     if (parser.isSet(QStringLiteral("screenshot"))) {
         QTextStream(stdout) << "screenshot=" << (screenshotSaved ? "saved" : "failed") << " processed=" << session.processed()
             << '/' << session.total() << " errors=" << session.errorCount() << " qmlWarnings=" << qmlWarnings
+            << " graphsViews=" << renderedGraphs << " viewport=" << viewports.value(viewport)
             << " integration=" << (viewerHasRealSurface ? "real" : "stand-in") << '\n';
         // Preserve full diagnostics in batch screenshot evidence, including the
         // offending component/path. A count alone cannot distinguish causes.

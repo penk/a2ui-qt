@@ -5,6 +5,7 @@
 #include <a2uiquick_export.h>
 #include <core/resolution/node.h>
 #include <QQuickItem>
+#include <QFont>
 #include <QQmlComponent>
 #include <QtQml/qqmlregistration.h>
 
@@ -22,6 +23,7 @@ class A2UIQUICK_EXPORT A2uiSurface : public QQuickItem {
     Q_PROPERTY(a2ui::SurfaceModel *surface READ surface WRITE setSurface RESET resetSurface NOTIFY surfaceChanged)
     Q_PROPERTY(QQmlComponent *pendingFallback READ pendingFallback WRITE setPendingFallback NOTIFY fallbacksChanged)
     Q_PROPERTY(QQmlComponent *errorFallback READ errorFallback WRITE setErrorFallback NOTIFY fallbacksChanged)
+    Q_PROPERTY(QFont font READ font WRITE setFont RESET resetFont NOTIFY fontChanged)
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
     Q_PROPERTY(bool windowPopups READ windowPopups WRITE setWindowPopups NOTIFY windowPopupsChanged)
 public:
@@ -41,6 +43,10 @@ public:
     void setPendingFallback(QQmlComponent *value) noexcept;
     /// Borrows a Component with required var info and an Item root. Never throws; may reenter.
     void setErrorFallback(QQmlComponent *value) noexcept;
+    /// Resolved host font; only explicitly set attributes override inherited values.
+    QFont font() const { return m_resolvedFont; }
+    void setFont(const QFont &font);
+    void resetFont() { setFont(QFont{}); }
     /// True when the root has visual contents, including a fallback. GUI-thread read.
     bool ready() const;
     /// Returns the GUI-thread host popup choice.
@@ -50,6 +56,7 @@ public:
     /// Borrows the GUI-thread engine before mounting. Never throws; may reenter.
     void setEngine(QQmlEngine *engine) noexcept;
 signals:
+    void fontChanged();
     /// GUI-thread notifications. Direct callbacks may select or withdraw a model.
     void surfaceChanged();
     /// GUI-thread notification after a fallback changes.
@@ -62,9 +69,14 @@ signals:
     void mountFailed(QString message);
 protected:
     void componentComplete() noexcept override;
+    bool eventFilter(QObject *, QEvent *) override;
     bool childMouseEventFilter(QQuickItem *, QEvent *) override;
     void geometryChange(const QRectF &, const QRectF &) override;
+private slots:
+    void resolveFont();
 private:
+    void observeFontAncestors();
+    void observeFontWindow(QQuickWindow *window);
     void resetSurface() { setSurface(nullptr); }
     void mount();
     void unmount();
@@ -84,5 +96,8 @@ private:
     QMetaObject::Connection m_pendingDestroyed, m_errorDestroyed;
     QMetaObject::Connection m_dispose, m_engineDestroyed;
     bool m_windowPopups = false;
+    QFont m_requestedFont, m_resolvedFont;
+    QList<QMetaObject::Connection> m_fontAncestors;
+    QPointer<QQuickWindow> m_fontWindow;
 };
 }

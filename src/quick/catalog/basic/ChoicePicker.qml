@@ -16,6 +16,10 @@ Controls.Control {
     readonly property var options: node.props.options ?? []
     readonly property var selected: node.props.value ?? []
     readonly property var filtered: options.filter(option => String(option.label).toLocaleLowerCase().includes(filter.text.toLocaleLowerCase()))
+    SystemPalette { id: applicationColors }
+    readonly property bool usesApplicationBevel: Qt.colorEqual(palette.dark, applicationColors.dark)
+    readonly property color activeText: Typography.contrastingText(palette.highlight,
+        [palette.highlightedText, palette.windowText, palette.base, palette.shadow])
     implicitWidth: 280
     implicitHeight: content.implicitHeight
     activeFocusOnTab: true
@@ -122,11 +126,17 @@ Controls.Control {
                         id: chip
                         Controls.Button {
                             id: optionChip
+                            palette.dark: root.usesApplicationBevel ? root.palette.highlight : root.palette.dark
+                            palette.brightText: root.usesApplicationBevel ? root.activeText : root.palette.brightText
                             contentItem: PlainControlText {
                                 control: optionChip
                                 reserveIndicator: false
                                 centered: true
-                                color: optionChip.checked || optionChip.highlighted ? optionChip.palette.brightText : optionChip.palette.buttonText
+                                readonly property color preferredColor: optionChip.checked || optionChip.highlighted
+                                    ? optionChip.palette.brightText : optionChip.palette.buttonText
+                                color: optionChip.enabled ? Typography.contrastingText(optionChip.background?.color ?? optionChip.palette.button,
+                                    [preferredColor, optionChip.palette.highlightedText, optionChip.palette.buttonText,
+                                        optionChip.palette.windowText, optionChip.palette.text, optionChip.palette.base, optionChip.palette.shadow]) : preferredColor
                             }
                             readonly property string optionValue: optionLoader.modelData.value
                             text: String(optionLoader.modelData.label)

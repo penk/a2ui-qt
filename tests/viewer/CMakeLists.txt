@@ -75,3 +75,43 @@ if(TARGET a2ui-viewer-session)
     add_test(NAME viewer-live COMMAND tst-viewer-live)
     set_tests_properties(viewer-live PROPERTIES LABELS "viewer;transport;acceptance" TIMEOUT 90)
 endif()
+
+if(TARGET a2ui-viewer AND TARGET A2uiData)
+    foreach(example IN ITEMS energy fleet cash-flow capacity inventory operations)
+        foreach(appearance IN ITEMS light dark)
+            add_test(NAME "viewer-data-${example}-${appearance}" COMMAND a2ui-viewer
+                --replay "${PROJECT_SOURCE_DIR}/examples/data/${example}.json"
+                "--${appearance}" --screenshot "${CMAKE_CURRENT_BINARY_DIR}/data-${example}-${appearance}.png")
+            set_tests_properties("viewer-data-${example}-${appearance}" PROPERTIES
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Basic"
+                TIMEOUT 20 LABELS viewer)
+        endforeach()
+    endforeach()
+endif()
+
+if(TARGET a2ui-viewer AND TARGET A2uiData)
+    qt_add_executable(tst-viewer-data-cli tst_data_cli.cpp tst_data_cli.h)
+    target_link_libraries(tst-viewer-data-cli PRIVATE Qt6::Test A2uiData)
+    target_compile_definitions(tst-viewer-data-cli PRIVATE
+        A2UI_VIEWER_EXE="$<TARGET_FILE:a2ui-viewer>" A2UI_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
+        A2UI_VIEWER_GRAPHS_AVAILABLE=$<BOOL:$<TARGET_EXISTS:A2uiDataGraphs>>)
+    a2ui_target_defaults(tst-viewer-data-cli)
+    add_dependencies(tst-viewer-data-cli a2ui-viewer)
+    if(UNIX AND NOT APPLE)
+        find_program(VIEWER_XVFB_RUN xvfb-run)
+        find_program(VIEWER_DBUS_RUN dbus-run-session)
+    endif()
+    if(VIEWER_XVFB_RUN)
+        if(VIEWER_DBUS_RUN)
+            add_test(NAME viewer-data-cli COMMAND "${VIEWER_XVFB_RUN}" -a "${VIEWER_DBUS_RUN}" -- $<TARGET_FILE:tst-viewer-data-cli>)
+        else()
+            add_test(NAME viewer-data-cli COMMAND "${VIEWER_XVFB_RUN}" -a $<TARGET_FILE:tst-viewer-data-cli>)
+        endif()
+        set_tests_properties(viewer-data-cli PROPERTIES LABELS viewer TIMEOUT 120 ENVIRONMENT
+            "QT_QPA_PLATFORM=xcb;QT_XCB_GL_INTEGRATION=xcb_egl;QSG_RHI_BACKEND=opengl;LIBGL_ALWAYS_SOFTWARE=1;QT_QUICK_CONTROLS_STYLE=Basic")
+    else()
+        add_test(NAME viewer-data-cli COMMAND tst-viewer-data-cli)
+        set_tests_properties(viewer-data-cli PROPERTIES LABELS viewer TIMEOUT 120 ENVIRONMENT
+            "QT_QUICK_CONTROLS_STYLE=Basic")
+    endif()
+endif()

@@ -65,7 +65,14 @@ with tempfile.TemporaryDirectory(prefix='a2ui package ') as tmp:
         linked = run('otool', '-L', binary(core, 'core'))
         if any(name in linked for name in ('QtGui', 'QtQml', 'QtQuick')):
             raise RuntimeError('Core dynamically links GUI/QML')
-    for component in ('Contract', 'Basic', 'Transport'):
+    has_data = (moved / a.libdir / 'cmake/A2ui/A2uiDataTargets.cmake').exists()
+    has_graphs = (moved / a.libdir / 'cmake/A2ui/A2uiDataGraphsTargets.cmake').exists()
+    if not has_graphs:
+        _, unavailable = configure('unbuilt-DataGraphs', f'-DCMAKE_PREFIX_PATH={moved}',
+                                   '-DREQUEST_COMPONENTS=DataGraphs', '-DNEGATIVE=ON', expected=1)
+        if 'A2ui component was not built: DataGraphs' not in unavailable:
+            raise RuntimeError('Unbuilt DataGraphs did not have a useful diagnostic')
+    for component in ('Contract', 'Basic', 'Transport') + (('Data',) if has_data else ()) + (('DataGraphs',) if has_graphs else ()):
         # Also prove individual component dependency closure can be loaded.
         configure('component-' + component, f'-DCMAKE_PREFIX_PATH={moved}',
                   f'-DREQUEST_COMPONENTS={component}', '-DNEGATIVE=ON')
@@ -86,14 +93,15 @@ with tempfile.TemporaryDirectory(prefix='a2ui package ') as tmp:
     qt_libraries = Path(a.qt_dir).resolve().parent.parent
     app_rpath = f'{app_origin}/../{a.libdir};{qt_libraries}'
     full, _ = configure('full-build', f'-DCMAKE_PREFIX_PATH={moved}',
-                        '-DREQUEST_COMPONENTS=Core;Quick;Transport', '-DWITH_QUICK=ON',
+                        '-DREQUEST_COMPONENTS=Core;Quick;Transport' + (';Data' if has_data else '') + (';DataGraphs' if has_graphs else ''), '-DWITH_QUICK=ON',
+                        f'-DWITH_DATA={"ON" if has_data else "OFF"}', f'-DWITH_GRAPHS={"ON" if has_graphs else "OFF"}',
                         f'-DHEADER_ROOT={moved / a.includedir / "a2ui-qt"}',
                         '-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON',
                         f'-DCMAKE_INSTALL_RPATH={app_rpath}')
     run('cmake', '--build', full, '--config', a.config, '-j', '3')
     run('cmake', '--build', full, '--target', 'quick-qml_qmllint', 'package-lint', '--config', a.config, '-j', '3')
     (moved / 'bin').mkdir(exist_ok=True)
-    programs = ('core', 'quick-qml', 'quick-cpp', 'transport')
+    programs = ('core', 'quick-qml', 'quick-cpp', 'transport') + (('data-package',) if has_data else ()) + (('graphs-package',) if has_graphs else ())
     for name in programs:
         shutil.copy2(binary(full, name), moved / 'bin' / name)
         run(moved / 'bin' / name)
@@ -129,7 +137,7 @@ target_link_libraries(hello-missing-root PRIVATE A2ui::Quick)
     run(*install, '--prefix', '/usr', extra_env=destenv)
     if not (work / 'destdir/usr' / a.libdir / 'cmake/A2ui/A2uiConfig.cmake').exists():
         raise RuntimeError('DESTDIR install missing package config')
-    sub, _ = configure('subdirectory-build', f'-DA2UI_SOURCE={source}', '-DWITH_QUICK=ON', f'-DA2UI_SANITIZE={a.sanitize}')
+    sub, _ = configure('subdirectory-build', f'-DA2UI_SOURCE={source}', '-DWITH_QUICK=ON', f'-DWITH_DATA={"ON" if has_data else "OFF"}', f'-DWITH_GRAPHS={"ON" if has_graphs else "OFF"}', f'-DA2UI_WITH_DATA={"ON" if has_data else "OFF"}', f'-DA2UI_WITH_GRAPHS={"ON" if has_graphs else "OFF"}', f'-DA2UI_SANITIZE={a.sanitize}')
     run('cmake', '--build', sub, '--config', a.config, '-j', '3')
     run('cmake', '--build', sub, '--target', 'quick-qml_qmllint', 'package-lint', '--config', a.config, '-j', '3')
     for name in programs:

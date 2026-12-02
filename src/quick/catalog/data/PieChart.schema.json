@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "values": {
+      "$ref": "common_types.json#/$defs/DynamicValue"
+    },
+    "donut": {
+      "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "title": {
+      "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "legend": {
+      "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "weight": {
+      "$ref": "common_types.json#/$defs/DynamicNumber"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "values"
+  ]
+}

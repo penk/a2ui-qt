@@ -1,0 +1,75 @@
+{
+  "name": "Monthly cash flow",
+  "description": "Positive receipts and negative costs stacked by month.",
+  "messages": [
+    {
+      "version": "1.0",
+      "createSurface": {
+        "surfaceId": "cash-flow",
+        "catalogId": "urn:a2ui-qt:data:1",
+        "components": [
+          {
+            "id": "root",
+            "component": "BarChart",
+            "title": "Monthly cash flow, EUR",
+            "stacked": true,
+            "series": [
+              {
+                "name": "Receipts",
+                "points": [
+                  {
+                    "x": "Sep",
+                    "y": 12000
+                  },
+                  {
+                    "x": "Oct",
+                    "y": 14000
+                  },
+                  {
+                    "x": "Nov",
+                    "y": 13000
+                  }
+                ]
+              },
+              {
+                "name": "Services",
+                "points": [
+                  {
+                    "x": "Sep",
+                    "y": 3000
+                  },
+                  {
+                    "x": "Oct",
+                    "y": 5000
+                  },
+                  {
+                    "x": "Nov",
+                    "y": 2000
+                  }
+                ]
+              },
+              {
+                "name": "Costs",
+                "points": [
+                  {
+                    "x": "Sep",
+                    "y": -9000
+                  },
+                  {
+                    "x": "Oct",
+                    "y": -11000
+                  },
+                  {
+                    "x": "Nov",
+                    "y": -8000
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "dataModel": {}
+      }
+    }
+  ]
+}

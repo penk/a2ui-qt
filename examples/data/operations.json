@@ -1,0 +1,109 @@
+{
+  "name": "Production overview",
+  "description": "Responsive cards, progress indicators and a compact trend.",
+  "messages": [
+    {
+      "version": "1.0",
+      "createSurface": {
+        "surfaceId": "operations",
+        "catalogId": "urn:a2ui-qt:data:1",
+        "components": [
+          {
+            "id": "root",
+            "component": "Grid",
+            "minimumWidth": 230,
+            "maximumColumns": 2,
+            "gap": 16,
+            "children": [
+              "output",
+              "quality",
+              "batch",
+              "trend"
+            ]
+          },
+          {
+            "id": "output",
+            "component": "Stat",
+            "label": "Units today",
+            "value": 1248,
+            "trend": 8.2
+          },
+          {
+            "id": "quality",
+            "component": "Stat",
+            "label": "Yield, percent",
+            "value": 99.4,
+            "trend": 0.3
+          },
+          {
+            "id": "batch",
+            "component": "Stack",
+            "direction": "column",
+            "gap": 12,
+            "children": [
+              "progress",
+              "inspection"
+            ]
+          },
+          {
+            "id": "progress",
+            "component": "Progress",
+            "value": 72,
+            "label": "Batch complete, 72 percent"
+          },
+          {
+            "id": "inspection",
+            "component": "Progress",
+            "circular": true,
+            "indeterminate": true,
+            "label": "Inspecting"
+          },
+          {
+            "id": "trend",
+            "component": "Sparkline",
+            "series": [
+              {
+                "name": "Output",
+                "points": [
+                  {
+                    "x": 0,
+                    "y": 20
+                  },
+                  {
+                    "x": 1,
+                    "y": 22
+                  },
+                  {
+                    "x": 2,
+                    "y": 18
+                  },
+                  {
+                    "x": 3,
+                    "y": 24
+                  },
+                  {
+                    "x": 4,
+                    "y": 28
+                  },
+                  {
+                    "x": 5,
+                    "y": 30
+                  },
+                  {
+                    "x": 6,
+                    "y": 27
+                  },
+                  {
+                    "x": 7,
+                    "y": 32
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "dataModel": {}
+      }
+    }
+  ]
+}

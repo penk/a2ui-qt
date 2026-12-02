@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "properties": {
+    "children": {
+      "$ref": "common_types.json#/$defs/ChildList"
+    },
+    "direction": {
+      "enum": [
+        "row",
+        "column"
+      ]
+    },
+    "gap": {
+      "$ref": "common_types.json#/$defs/DynamicNumber"
+    },
+    "align": {
+      "enum": [
+        "start",
+        "center",
+        "end",
+        "stretch"
+      ]
+    },
+    "justify": {
+      "enum": [
+        "start",
+        "center",
+        "end",
+        "spaceBetween",
+        "spaceAround",
+        "spaceEvenly",
+        "stretch"
+      ]
+    },
+    "wrap": {
+      "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "weight": {
+      "$ref": "common_types.json#/$defs/DynamicNumber"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "children"
+  ]
+}

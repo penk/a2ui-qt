@@ -1,0 +1,86 @@
+{
+  "name": "Daily building energy",
+  "description": "Two meters, a missing reading and a live correction.",
+  "messages": [
+    {
+      "version": "1.0",
+      "createSurface": {
+        "surfaceId": "energy",
+        "catalogId": "urn:a2ui-qt:data:1",
+        "components": [
+          {
+            "id": "root",
+            "component": "LineChart",
+            "title": "Building energy, kWh",
+            "axis": "date",
+            "series": {
+              "@path": "/meters"
+            }
+          }
+        ],
+        "dataModel": {
+          "meters": [
+            {
+              "name": "North",
+              "points": [
+                {
+                  "x": "2026-11-25T12:00:00Z",
+                  "y": 420
+                },
+                {
+                  "x": "2026-11-26T12:00:00Z",
+                  "y": 390
+                },
+                {
+                  "x": "2026-11-27T12:00:00Z",
+                  "y": null
+                },
+                {
+                  "x": "2026-11-28T12:00:00Z",
+                  "y": 470
+                },
+                {
+                  "x": "2026-11-29T12:00:00Z",
+                  "y": 410
+                }
+              ]
+            },
+            {
+              "name": "South",
+              "points": [
+                {
+                  "x": "2026-11-25T12:00:00Z",
+                  "y": 310
+                },
+                {
+                  "x": "2026-11-26T12:00:00Z",
+                  "y": 330
+                },
+                {
+                  "x": "2026-11-27T12:00:00Z",
+                  "y": 290
+                },
+                {
+                  "x": "2026-11-28T12:00:00Z",
+                  "y": 350
+                },
+                {
+                  "x": "2026-11-29T12:00:00Z",
+                  "y": 305
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "version": "1.0",
+      "updateDataModel": {
+        "surfaceId": "energy",
+        "path": "/meters/0/points/2/y",
+        "value": 405
+      }
+    }
+  ]
+}

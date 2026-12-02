@@ -1,0 +1,70 @@
+{
+  "type": "object",
+  "properties": {
+    "columns": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "text",
+              "number",
+              "date",
+              "boolean"
+            ]
+          },
+          "alignment": {
+            "enum": [
+              "start",
+              "center",
+              "end"
+            ]
+          },
+          "width": {
+            "type": "number",
+            "minimum": 40,
+            "maximum": 2000
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "rows": {
+      "$ref": "common_types.json#/$defs/DynamicValue"
+    },
+    "rowKey": {
+      "type": "string"
+    },
+    "filter": {
+      "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "selectable": {
+      "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "selected": {
+      "$ref": "common_types.json#/$defs/DynamicValue"
+    },
+    "rowAction": {
+      "$ref": "common_types.json#/$defs/Action"
+    },
+    "weight": {
+      "$ref": "common_types.json#/$defs/DynamicNumber"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "columns",
+    "rows"
+  ]
+}

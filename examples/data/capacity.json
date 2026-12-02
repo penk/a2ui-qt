@@ -1,0 +1,40 @@
+{
+  "name": "Storage capacity",
+  "description": "Donut chart with an ordered legend and keyboard inspection.",
+  "messages": [
+    {
+      "version": "1.0",
+      "createSurface": {
+        "surfaceId": "capacity",
+        "catalogId": "urn:a2ui-qt:data:1",
+        "components": [
+          {
+            "id": "root",
+            "component": "PieChart",
+            "title": "Storage use, TB",
+            "donut": true,
+            "values": [
+              {
+                "label": "Documents",
+                "value": 12
+              },
+              {
+                "label": "Media",
+                "value": 28
+              },
+              {
+                "label": "Backups",
+                "value": 36
+              },
+              {
+                "label": "Free",
+                "value": 24
+              }
+            ]
+          }
+        ],
+        "dataModel": {}
+      }
+    }
+  ]
+}

@@ -11,6 +11,8 @@
 #include <QTimer>
 #include <QFile>
 #include <QFontInfo>
+#include <QFontMetricsF>
+#include <QWheelEvent>
 
 using namespace quicktest;
 
@@ -30,6 +32,73 @@ private slots:
         qmlRegisterType<JsonLines>("A2uiViewer.Models", 1, 0, "JsonLines");
     }
     void init() { QTest::failOnWarning(QRegularExpression(QStringLiteral(".*"))); }
+    void narrowLayout()
+    {
+        ViewerSession session;
+        QVERIFY(session.loadFile(QStringLiteral(A2UI_SOURCE_DIR "/third_party/a2ui/catalogs/basic/v1/examples/scaffold-simple-login-form.json")));
+        QQmlApplicationEngine engine;
+        engine.addImportPath(QStringLiteral(A2UI_QML_DIR));
+        prepareViewerIntegration(engine);
+        auto *context = engine.rootContext();
+        context->setContextProperty(QStringLiteral("viewerSession"), &session);
+        context->setContextProperty(QStringLiteral("initialWidth"), 760);
+        context->setContextProperty(QStringLiteral("initialHeight"), 800);
+        context->setContextProperty(QStringLiteral("initialAppearance"), 1);
+        context->setContextProperty(QStringLiteral("integratedSurface"), true);
+        engine.load(QUrl::fromLocalFile(QStringLiteral(A2UI_SOURCE_DIR "/tools/a2ui-viewer/Main.qml")));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        auto *surface = window->findChild<A2uiSurface *>(QStringLiteral("surfacePreview"));
+        QVERIFY(surface);
+        ulong wheelTimestamp = 1000;
+        for (int width : {760, 1280, 640, 760}) {
+            window->setWidth(width);
+            QTest::qWait(100);
+            QCOMPARE(window->findChild<A2uiSurface *>(QStringLiteral("surfacePreview")), surface);
+            bool foundHeading = false;
+            for (auto *label : window->findChildren<QQuickItem *>()) {
+                if (label->property("text").toString() != QLatin1String("MESSAGE STREAM")) continue;
+                foundHeading = true;
+                const auto font = label->property("font").value<QFont>();
+                QVERIFY(QFontMetricsF(font).horizontalAdvance(label->property("text").toString()) <= label->width() + .1);
+            }
+            QVERIFY(foundHeading);
+            QList<QRectF> panels;
+            for (const auto *name : {"examplesPanel", "previewPanel", "streamPanel", "dataPanel", "eventsPanel"}) {
+                auto *item = window->findChild<QQuickItem *>(QString::fromLatin1(name));
+                QVERIFY(item);
+                const auto box = item->mapRectToScene(item->boundingRect());
+                QVERIFY(box.width() > 0);
+                QVERIFY(box.height() >= 140);
+                QVERIFY(box.left() >= 0 && box.right() <= width);
+                for (const auto &other : panels) QVERIFY(!box.intersects(other));
+                panels << box;
+            }
+            auto *heading = window->findChild<QQuickItem *>(QStringLiteral("streamHeading"));
+            auto *buttons = window->findChild<QQuickItem *>(QStringLiteral("streamButtons"));
+            QVERIFY(heading && buttons);
+            QVERIFY(!heading->mapRectToScene(heading->boundingRect()).intersects(
+                buttons->mapRectToScene(buttons->boundingRect())));
+            for (const auto *name : {"resetButton", "stepButton", "playButton"}) {
+                auto *button = window->findChild<QQuickItem *>(QString::fromLatin1(name));
+                QVERIFY(button);
+                QVERIFY(buttons->boundingRect().contains(button->mapRectToItem(buttons, button->boundingRect())));
+            }
+            auto *workspace = window->findChild<QQuickItem *>(QStringLiteral("workspaceScroll"));
+            QVERIFY(workspace);
+            if (width < 1100) {
+                QVERIFY(workspace->property("contentHeight").toReal() > workspace->height());
+                workspace->setProperty("contentY", 0);
+                const auto position = workspace->mapToScene(QPointF(2, 2));
+                QWheelEvent wheel(position, window->mapToGlobal(position.toPoint()), {}, QPoint(0, -120),
+                                  Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+                wheel.setTimestamp(wheelTimestamp += 1000);
+                QCoreApplication::sendEvent(window, &wheel);
+                QTRY_VERIFY(workspace->property("contentY").toReal() > 0);
+            }
+        }
+    }
     void replay_data()
     {
         QTest::addColumn<QString>("fileName");
