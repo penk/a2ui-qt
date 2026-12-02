@@ -62,21 +62,26 @@ private slots:
         // views (a horizontal List) legitimately hold wider content.
         for (const qreal width : {720., 480., 360.}) {
             surface.setSize({width, 800});
-            QTest::qWait(30);
-            QList<QQuickItem *> todo{&surface};
             int componentRoots = 0;
-            while (!todo.isEmpty()) {
-                auto *item = todo.takeFirst();
-                if (!item->isVisible() || (item != &surface && item->clip())) continue;
-                if (item->objectName().startsWith(QLatin1String("a2ui."))) {
-                    ++componentRoots;
-                    const auto rect = item->mapRectToItem(&surface, QRectF(0, 0, item->width(), item->height()));
-                    QVERIFY2(rect.left() >= -1 && rect.right() <= width + 1,
-                             qPrintable(QStringLiteral("%1 spans %2..%3 in a surface of width %4")
-                                 .arg(item->objectName()).arg(rect.left()).arg(rect.right()).arg(width)));
+            // Layout follows the resize on a later frame; wait for it, however slow the machine.
+            const auto overflow = [&] {
+                QList<QQuickItem *> todo{&surface};
+                componentRoots = 0;
+                while (!todo.isEmpty()) {
+                    auto *item = todo.takeFirst();
+                    if (!item->isVisible() || (item != &surface && item->clip())) continue;
+                    if (item->objectName().startsWith(QLatin1String("a2ui."))) {
+                        ++componentRoots;
+                        const auto rect = item->mapRectToItem(&surface, QRectF(0, 0, item->width(), item->height()));
+                        if (rect.left() < -1 || rect.right() > width + 1)
+                            return QStringLiteral("%1 spans %2..%3 in a surface of width %4")
+                                .arg(item->objectName()).arg(rect.left()).arg(rect.right()).arg(width);
+                    }
+                    todo += item->childItems();
                 }
-                todo += item->childItems();
-            }
+                return QString();
+            };
+            QTRY_VERIFY2(overflow().isEmpty(), qPrintable(overflow()));
             QVERIFY2(componentRoots > 0, qPrintable(file + QStringLiteral(": overflow walk visited no component roots")));
         }
         auto *model = session.surface();

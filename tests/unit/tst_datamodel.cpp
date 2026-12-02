@@ -554,7 +554,19 @@ private slots:
         }
         qInfo() << "parser 100 repetitions, 1k/2k/4k/8k ns:" << timings;
         QVERIFY(timings.last() < 12 * timings.first() + 100000000);
-        QVERIFY(timings.last() < 2000000000);
+        // The absolute guard only catches a hang. Sanitizer builds run several times slower.
+#if defined(__SANITIZE_ADDRESS__) || defined(__has_feature)
+#  if defined(__SANITIZE_ADDRESS__)
+        constexpr qint64 limit = 10000000000;
+#  elif __has_feature(address_sanitizer)
+        constexpr qint64 limit = 10000000000;
+#  else
+        constexpr qint64 limit = 2000000000;
+#  endif
+#else
+        constexpr qint64 limit = 2000000000;
+#endif
+        QVERIFY(timings.last() < limit);
     }
 };
 QTEST_GUILESS_MAIN(DataModelTest)

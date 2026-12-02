@@ -360,7 +360,7 @@ private slots:
         gesture(p); QTRY_VERIFY(validFrames>=2); QTRY_VERIFY(lastFrameTime>firstFrameTime);
         QTRY_VERIFY(backend(p)->property("position").toLongLong()>100);
         QVERIFY(sink->videoFrame().isValid()); QCOMPARE(server.paths.size(),1);
-        QVERIFY(!poster->isVisible());
+        QTRY_VERIFY(!poster->isVisible());
         const auto content=output->property("contentRect").toRectF();
         QVERIFY(content.height()>0); QVERIFY(qAbs(content.width()/content.height()-4.0/3.0)<0.01);
         p.surface->setSurface(nullptr); QCOMPARE(retained(p),0);
