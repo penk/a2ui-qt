@@ -418,7 +418,8 @@ void TransportTest::websocket()
     QTRY_VERIFY(client.isConnected()); QVERIFY(client.send({{QStringLiteral("seq"), 1}}));
     QTRY_COMPARE(got.size(), 1); client.close(); QTRY_VERIFY(!server.isConnected());
     QVERIFY(client.open(url)); QTRY_COMPARE(connected.size(), 2);
-    QVERIFY(client.send({{QStringLiteral("seq"), 2}})); QTRY_COMPARE(got.size(), 2);
+    // The server can accept before the client has seen the handshake reply.
+    QTRY_VERIFY(client.isConnected()); QVERIFY(client.send({{QStringLiteral("seq"), 2}})); QTRY_COMPARE(got.size(), 2);
     QCOMPARE(got.last().first().toJsonObject().value(QStringLiteral("seq")).toInt(), 2);
     client.close(); QTRY_VERIFY(!server.isConnected());
     // Browser Origin denied by default.
