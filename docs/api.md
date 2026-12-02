@@ -874,9 +874,15 @@ with an optional QObject parent and call `configure()` before instantiating QML.
 | `setBaseUrl(QUrl)` | Supplies the base for relative resources. |
 | `configure(QQmlEngine *engine)` | Configures the network-manager factory and image resolver. |
 | `hostFunctions() const` | Returns host settings for `ProcessorOptions::host`. |
-| `mediaEnabled()`, `allowsMedia(const QUrl &)` | Return `false`; bundled media components remain placeholders. |
+| `setMediaEnabled(bool)` | Enables Basic Catalog playback; initially `false`. |
+| `mediaEnabled() const` | Reads host enablement, independently of build availability. |
+| `allowsMedia(const QUrl &) const` | Checks enablement and the HTTP(S) allowlist for an absolute URL. |
+| `setMediaByteLimit(qint64)` | Per-player encoded payload limit; 32 MiB by default, clamped to 1 byte through 256 MiB. |
+| `setMediaTotalByteLimit(qint64)` | Shared encoded payload budget for all engines configured by this host; 64 MiB by default, at least 1 byte. |
+| `setMediaTimeout(int milliseconds)` | Total download deadline, including redirects; 10000 ms by default, clamped to 1 through 300000 ms. |
+| `mediaPolicyChanged()` | Signals a media, allowlist or base URL configuration change; active players stop. |
 
-There are no class-specific signals. Configure Quick on the GUI thread.
+Configure Quick and change media policy on the GUI thread.
 The allowlist can run on a QML resource-loader thread as well as the GUI
 thread. Calls and replacements are serialized by a recursive mutex; callbacks
 must be thread-safe and must not wait for the GUI thread. URL handlers run on
@@ -931,7 +937,10 @@ Header: `quick/registry/a2uibasiccatalog.h` (typical application).
 18 basic implementations and return the Core catalog. An empty ID uses the
 bundled catalog ID. Existing entries with the Basic schema are kept, so host
 overrides survive and several processors can share an engine. An entry with a
-different schema throws `A2uiCatalogError` without any changes. Media implementations show guarded placeholders.
+different schema throws `A2uiCatalogError` without any changes. `Video` and
+`AudioPlayer` use Qt Multimedia when built with it and enabled by the host;
+otherwise they show the existing placeholder. See [host control](host-control.md)
+for URL rules and playback limits.
 
 The basic component names are `Text`, `Row`, `Column`, `Button`, `TextField`,
 `Card`, `Icon`, `Tabs`, `Modal`, `Video`, `AudioPlayer`, `Divider`, `Image`,
@@ -1082,8 +1091,8 @@ on labels, placeholders, tooltips and popup delegates.
 | `ActivationObserver.targetChanged()`, `activated()` | Target notification and synchronous native activation. |
 
 SafeImage accepts bounded raster sources; file/qrc URLs and unapproved remote
-sources are refused. Configure image policy with `A2uiHost`. Media playback
-remains disabled. Markdown goes through `SafeMarkdown.prepare()` before
+sources are refused. Configure image and media policy with `A2uiHost`.
+Media playback is off until the app enables it. Markdown goes through `SafeMarkdown.prepare()` before
 MarkdownText. SVG input consists of path data. Public helpers avoid executing
 agent-supplied strings.
 

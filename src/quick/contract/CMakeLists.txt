@@ -10,7 +10,7 @@ qt_add_qml_module(A2uiContract
     SOURCES activationobserver.h activationobserver.cpp mediaguard.h mediaguard.cpp nodesource.h node.h node.cpp childrenmodel.h childrenmodel.cpp
         viewfactory.h childview.h childview.cpp flexlayout.h flexlayout.cpp
         safemarkdown.h safemarkdown.cpp typography.h editobserver.h editobserver.cpp
-        safeimage.h safeimage.cpp safesvg.h safesvg.cpp temporalvalue.h temporalvalue.cpp
+        mediaresources.h mediaresources.cpp mediafetch.h mediafetch.cpp mediaformat.h mediaformat.cpp safeimage.h safeimage.cpp safesvg.h safesvg.cpp temporalvalue.h temporalvalue.cpp
     QML_FILES ChildRepeater.qml PlainControlText.qml
 )
 target_link_libraries(A2uiContract PUBLIC Qt6::Quick Qt6::Network)

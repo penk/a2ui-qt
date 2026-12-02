@@ -8,8 +8,7 @@
 #include <QQmlNetworkAccessManagerFactory>
 
 namespace a2ui::quick {
-// Install before instantiating any QML. Media remains disabled until a guarded
-// backend is available; QML's manager does not govern multimedia/local decoding.
+// Install before instantiating any QML. Resource loading is denied by default.
 class A2UIQUICK_EXPORT A2uiHost : public QObject {
     Q_OBJECT
 public:
@@ -26,8 +25,14 @@ public:
     void setBaseUrl(QUrl);
     void configure(QQmlEngine *engine);
     HostFunctions hostFunctions() const;
-    bool mediaEnabled() const { return false; }
-    bool allowsMedia(const QUrl &) const { return false; }
+    bool mediaEnabled() const;
+    bool allowsMedia(const QUrl &) const;
+    void setMediaEnabled(bool);
+    void setMediaByteLimit(qint64);
+    void setMediaTotalByteLimit(qint64);
+    void setMediaTimeout(int milliseconds);
+signals:
+    void mediaPolicyChanged();
 private:
     struct State;
     std::shared_ptr<State> m_state;

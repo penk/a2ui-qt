@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Video and AudioPlayer playback through optional Qt Multimedia, enabled by
+  the host and started by a user gesture.
+- Bounded in-memory media loading through the engine network manager, URL
+  checks on redirects, self-contained container validation and cancellation
+  when the view is withdrawn.
+- Play/pause, seeking, playback time, buffering and local error controls.
+
 ## 0.1.0
 
 First release, as source.

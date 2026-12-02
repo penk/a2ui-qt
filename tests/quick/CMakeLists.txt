@@ -119,8 +119,7 @@ add_test(NAME quick-withdrawal COMMAND tst-quick-withdrawal)
 set_tests_properties(quick-withdrawal PROPERTIES TIMEOUT 90 ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic;QT_QUICK_BACKEND=software")
 
-find_package(Qt6 6.8 QUIET COMPONENTS Multimedia)
-if(TARGET Qt6::Multimedia)
+if(A2UI_HAS_MULTIMEDIA)
     target_link_libraries(tst-quick-withdrawal PRIVATE Qt6::Multimedia)
     target_compile_definitions(tst-quick-withdrawal PRIVATE A2UI_TEST_MULTIMEDIA=1)
 endif()
@@ -133,3 +132,24 @@ add_dependencies(tst-quick-release-api A2uiQuickplugin A2uiContractplugin A2uiBa
 add_test(NAME quick-release-api COMMAND tst-quick-release-api)
 set_tests_properties(quick-release-api PROPERTIES TIMEOUT 120 ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic;QT_QUICK_BACKEND=software")
+
+qt_add_executable(tst-mediaformat tst_mediaformat.cpp)
+target_link_libraries(tst-mediaformat PRIVATE A2uiContract Qt6::Test)
+a2ui_target_defaults(tst-mediaformat)
+add_test(NAME mediaformat COMMAND tst-mediaformat)
+
+if(A2UI_HAS_MULTIMEDIA)
+    qt_add_executable(tst-media tst_media.cpp)
+    target_link_libraries(tst-media PRIVATE A2uiQuick Qt6::Test Qt6::Multimedia)
+    target_compile_definitions(tst-media PRIVATE A2UI_QML_DIR="${PROJECT_BINARY_DIR}/qml")
+    a2ui_target_defaults(tst-media)
+    add_dependencies(tst-media A2uiQuickplugin A2uiContractplugin A2uiBasicplugin)
+    add_test(NAME media COMMAND tst-media)
+    set(media_environment "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic;QT_QUICK_BACKEND=software")
+    # Qt's FFmpeg plugin leaks its custom I/O context for every QIODevice source
+    # before 6.12.1 (QTBUG-151185). Only allocations inside that plugin are ignored.
+    if(A2UI_SANITIZE AND Qt6Multimedia_VERSION VERSION_LESS 6.12.1)
+        list(APPEND media_environment "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/qt-ffmpeg-leak.supp")
+    endif()
+    set_tests_properties(media PROPERTIES TIMEOUT 120 ENVIRONMENT "${media_environment}")
+endif()

@@ -35,6 +35,26 @@ tested with the official JSON Schema test suite.
 removes raw HTML and remote images. All other agent text is drawn as plain text.
 Images go through a decoder with size limits and the host's URL allowlist.
 
+## Media
+
+Basic Catalog playback is an optional Qt Multimedia dependency. Core, Contract
+and Transport do not link it. Without Multimedia or host enablement, the same
+placeholder is shown.
+
+The contract supplies engine-scoped host resource policy and a bounded fetcher
+on the engine network manager's thread. A player retains its payload reservation
+until the decoder and memory device are destroyed. The Basic implementation
+passes only a validated memory device and a fixed format name to QMediaPlayer.
+A pure container parser rejects external data references, linked segments,
+attachments, playlists, unknown content and malformed lengths before a backend
+is constructed. Parsing has explicit size, depth and work bounds.
+
+The Play control is the only download entry point. Source and policy changes,
+visibility changes, unmount and engine destruction cancel the fetch and destroy
+the player synchronously. Queued completions carry a generation number and no
+payload, so cancelled downloads cannot restart playback or retain queued media
+bytes. Playback errors stay in the component and use plain text.
+
 ## Accessibility
 
 `@accessibility` is applied once, in the node view, to the item each component

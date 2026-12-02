@@ -18,7 +18,7 @@ target_link_libraries(app PRIVATE A2ui::Quick A2ui::Transport)
 |---|---|
 | `Core` | Qt Core |
 | `Contract` | Qt Quick, Qt Network |
-| `Basic` | `Contract`, Qt Quick Controls |
+| `Basic` | `Contract`, Qt Quick Controls, Qt Multimedia if it was built with it |
 | `Quick` | `Core`, `Contract`, `Basic` |
 | `Transport` | `Core`, Qt WebSockets if it was built with it |
 
@@ -34,6 +34,7 @@ The same target names work with `add_subdirectory()` and FetchContent.
 |---|---|---|
 | `BUILD_SHARED_LIBS` | `ON` | `OFF` builds static libraries |
 | `A2UI_BUILD_TESTS`, `A2UI_BUILD_SAMPLES`, `A2UI_BUILD_TOOLS`, `A2UI_INSTALL` | `ON` at top level | |
+| `A2UI_WITH_MULTIMEDIA` | `ON` | playback is built when Qt Multimedia is found; the app must also enable it |
 | `A2UI_WITH_WEBSOCKETS` | `ON` | used when Qt WebSockets is found |
 | `A2UI_INSTALL_QMLDIR` | `lib/a2ui-qt/qml` | where the QML modules go |
 
@@ -72,3 +73,11 @@ tried.
 
 If you link LGPL Qt statically, the [license](https://doc.qt.io/qt-6/lgpl.html) has
 requirements about relinking.
+
+## Optional media
+
+`A2UI_WITH_MULTIMEDIA=OFF` excludes the playback backend and all QML files that
+import QtMultimedia. The Basic Catalog keeps its media placeholders. Only
+`A2ui::Basic` links Qt Multimedia. The installed package requires Multimedia
+when resolving Basic or Quick only if the library was built with playback.
+Core, Contract and Transport can be consumed without Qt Multimedia.

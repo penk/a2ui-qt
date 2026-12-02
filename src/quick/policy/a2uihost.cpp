@@ -8,6 +8,7 @@
 #include <QMutexLocker>
 #include <QRecursiveMutex>
 #include <quick/contract/safeimage.h>
+#include <quick/contract/mediaresources.h>
 
 namespace a2ui::quick {
 struct A2uiHost::State {
@@ -15,6 +16,7 @@ struct A2uiHost::State {
     UrlAllowlist allow;
     std::function<void(const QUrl &)> open;
     QUrl base;
+    contract::MediaLimits media{false, 32 * 1024 * 1024, 64 * 1024 * 1024, 10000, std::make_shared<contract::MediaBudget>()};
 };
 namespace {
 class DeniedReply : public QNetworkReply {
@@ -60,6 +62,8 @@ void A2uiHost::setNetworkAllowlist(UrlAllowlist allow)
 {
     QMutexLocker lock(&m_state->mutex);
     m_state->allow = std::move(allow);
+    lock.unlock();
+    emit mediaPolicyChanged();
 }
 void A2uiHost::setOpenUrlHandler(std::function<void(const QUrl &)> handler)
 {
@@ -70,6 +74,41 @@ void A2uiHost::setBaseUrl(QUrl base)
 {
     QMutexLocker lock(&m_state->mutex);
     m_state->base = std::move(base);
+    lock.unlock();
+    emit mediaPolicyChanged();
+}
+bool A2uiHost::mediaEnabled() const
+{
+    QMutexLocker lock(&m_state->mutex);
+    return m_state->media.enabled;
+}
+bool A2uiHost::allowsMedia(const QUrl &url) const
+{
+    QMutexLocker lock(&m_state->mutex);
+    const auto allow = m_state->allow;
+    if (!m_state->media.enabled || !url.isValid() || !url.userInfo().isEmpty()
+        || url.host().isEmpty() || (url.scheme() != QLatin1String("http") && url.scheme() != QLatin1String("https"))) return false;
+    try { return allow && allow(url); } catch (...) { return false; }
+}
+void A2uiHost::setMediaEnabled(bool enabled)
+{
+    { QMutexLocker lock(&m_state->mutex); m_state->media.enabled = enabled; }
+    emit mediaPolicyChanged();
+}
+void A2uiHost::setMediaByteLimit(qint64 bytes)
+{
+    { QMutexLocker lock(&m_state->mutex); m_state->media.playerBytes = qBound(qint64(1), bytes, qint64(256 * 1024 * 1024)); }
+    emit mediaPolicyChanged();
+}
+void A2uiHost::setMediaTotalByteLimit(qint64 bytes)
+{
+    { QMutexLocker lock(&m_state->mutex); m_state->media.totalBytes = qMax<qint64>(1, bytes); }
+    emit mediaPolicyChanged();
+}
+void A2uiHost::setMediaTimeout(int milliseconds)
+{
+    { QMutexLocker lock(&m_state->mutex); m_state->media.timeoutMs = qBound(1, milliseconds, 300000); }
+    emit mediaPolicyChanged();
 }
 void A2uiHost::configure(QQmlEngine *engine)
 {
@@ -88,6 +127,12 @@ void A2uiHost::configure(QQmlEngine *engine)
         return state->base;
     }, allow);
     engine->setNetworkAccessManagerFactory(new Factory(allow, engine));
+    contract::MediaResources::configure(engine, [state] {
+        QMutexLocker lock(&state->mutex);
+        return state->media;
+    });
+    auto *media = contract::MediaResources::get(engine);
+    connect(this, &A2uiHost::mediaPolicyChanged, media, &contract::MediaResources::invalidate, Qt::UniqueConnection);
 }
 HostFunctions A2uiHost::hostFunctions() const
 {

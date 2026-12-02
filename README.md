@@ -180,7 +180,7 @@ Work in progress, the API can still change. Only A2UI v1.0 is supported.
 |:---:|---|
 | ✅ | Messages, validation, data binding, templates and functions |
 | ✅ | Function calls in both directions |
-| ✅ | 16 of the 18 Basic Catalog components |
+| ✅ | All 18 Basic Catalog components (`Video` and `AudioPlayer` play when built with Qt Multimedia and enabled by the app) |
 | ✅ | Your own QML components |
 | ✅ | Accessibility |
 | ✅ | JSON Lines and WebSocket |
@@ -188,7 +188,6 @@ Work in progress, the API can still change. Only A2UI v1.0 is supported.
 | ✅ | API reference |
 | ✅ | macOS (Qt 6.11) and Linux on arm64 and x86-64 (Qt 6.8) |
 | 🚧 | [A2A](https://a2a-protocol.org) |
-| ⬜ | Playback in `Video` and `AudioPlayer`, which show a placeholder |
 | ⬜ | Event context values evaluated in the order written |
 | ⬜ | Catalog export |
 | ⬜ | Windows, Wayland, embedded boards |

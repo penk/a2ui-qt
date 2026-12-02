@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
+# SPDX-License-Identifier: Apache-2.0
+
+# Qt Multimedia before 6.12.1 does not free the AVIOContext it allocates for a
+# QIODevice source (QTBUG-151185), about 33 KB per opened media.
+leak:libffmpegmediaplugin

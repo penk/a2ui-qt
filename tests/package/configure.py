@@ -32,6 +32,7 @@ package = f'''
 include(CMakePackageConfigHelpers)
 set(A2UI_INSTALL_QMLDIR lib/qml)
 set(A2UI_HAS_WEBSOCKETS FALSE)
+set(A2UI_HAS_MULTIMEDIA FALSE)
 find_package(Qt6 REQUIRED COMPONENTS Core)
 math(EXPR _newer_minor "${{Qt6Core_VERSION_MINOR}} + 1")
 set(Qt6Core_VERSION_MINOR "${{_newer_minor}}")
@@ -74,6 +75,18 @@ if(NOT cached STREQUAL "host/cache" OR NOT QML_IMPORT_PATH STREQUAL "host/local"
 endif()
 if(NOT A2UI_QML_DIR)
     message(FATAL_ERROR "Package did not export A2UI_QML_DIR")
+endif()
+'''))
+results.append(run('media-disabled-package', package + '''
+set(CMAKE_DISABLE_FIND_PACKAGE_Qt6Multimedia ON)
+find_package(A2ui REQUIRED CONFIG COMPONENTS Core Contract Basic Quick Transport)
+'''))
+media_package = package.replace('set(A2UI_HAS_MULTIMEDIA FALSE)', 'set(A2UI_HAS_MULTIMEDIA TRUE)')
+results.append(run('media-enabled-package', media_package + '''
+set(CMAKE_DISABLE_FIND_PACKAGE_Qt6Multimedia ON)
+find_package(A2ui REQUIRED CONFIG COMPONENTS Core Contract Transport OPTIONAL_COMPONENTS Basic Quick)
+if(A2ui_Basic_FOUND OR A2ui_Quick_FOUND)
+    message(FATAL_ERROR "Playback package accepted missing Multimedia")
 endif()
 '''))
 subdirectory = f'''

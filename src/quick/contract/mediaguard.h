@@ -6,9 +6,9 @@
 #include <QIODevice>
 
 namespace a2ui::quick::contract {
-// Host-only extension point. The stock catalog never calls open() and never
-// constructs a player, even when a service is installed. A future implementation
-// must consume the returned device, never hand a URL to a multimedia backend.
+// Host-only extension point for custom components. The Basic Catalog uses its
+// bounded memory fetcher instead. Implementations must consume the returned
+// device without handing the source URL to a multimedia backend.
 class A2UICONTRACT_EXPORT MediaService : public QObject {
 public:
     using QObject::QObject;
