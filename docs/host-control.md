@@ -48,8 +48,9 @@ that, so register components you trust.
 
 ## Media playback
 
-Playback is off by default. When built with Qt Multimedia, enable it explicitly
-and allow the origins your app trusts before mounting a surface:
+`Video` and `AudioPlayer` only play if a2ui-qt was built with Qt Multimedia and
+your app turns playback on. Do that, and allow the origins you trust, before
+mounting a surface:
 
 ```cpp
 host.setNetworkAllowlist([](const QUrl &url) {
@@ -63,30 +64,41 @@ host.setMediaTimeout(10000);
 host.configure(&engine);
 ```
 
-A click or keyboard activation of Play starts the download. Poster images use
-the image loader. Relative HTTP(S) URLs use the host base URL and the image URL
-policy; each redirect is checked again, with at most five redirects. Agent
-file, qrc and other schemes are refused. As with images, data URLs must use
-bounded, strict base64 and an explicit supported MIME type. Media accepts
-`audio/wav`, `audio/mpeg`, `audio/mp4`, `video/mp4`, `audio/ogg`, `video/ogg`,
-`audio/flac`, `audio/webm` and `video/webm`; the decoded content is checked too.
+### Downloading
 
-The engine's network manager fetches the whole encoded file into memory before
-playback. The byte limits cover retained encoded payloads across downloads and
-players. Decoder allocations and network buffers are additional. Downloads
-have a total deadline. The decoder receives a memory device and a fixed format
-hint, without the source URL. Recognized self-contained MP4/M4A, WebM/Matroska,
-Ogg, WAV, MP3 and FLAC files are accepted. Linked containers, attachments,
-playlists, manifests, unsupported codecs and ambiguous structures are refused.
-This deliberately accepts a narrower set than the platform decoder. Some optional
-metadata is refused, including ID3 artwork and private frames.
+Nothing downloads until the user clicks Play or activates it from the keyboard.
+Poster images load like any other image.
 
-Changing the URL or host resource policy, hiding or removing the view,
-withdrawing or deleting its surface, or destroying its engine stops playback,
-cancels downloads and releases retained bytes. Showing the view again requires
-another Play gesture. Playback never loops automatically. Errors are local
-plain text and are not sent to the agent. Custom component implementations
-remain responsible for any resources they create themselves.
+URLs follow the image rules. Relative HTTP(S) URLs resolve against the host's
+base URL and go through the allowlist. Every redirect is checked again, up to
+five. `file`, `qrc` and other schemes are refused. Data URLs need strict base64
+within the size limit and one of these MIME types: `audio/wav`, `audio/mpeg`,
+`audio/mp4`, `video/mp4`, `audio/ogg`, `video/ogg`, `audio/flac`, `audio/webm`
+and `video/webm`. The content has to match the type.
+
+The whole file downloads into memory before playback starts.
+`setMediaByteLimit()` caps one player and `setMediaTotalByteLimit()` caps all
+players together. Memory the decoder and the network stack use comes on top of
+that. `setMediaTimeout()` covers the whole download, redirects included.
+
+### What plays
+
+Self-contained MP4/M4A, WebM/Matroska, Ogg, WAV, MP3 and FLAC files. Files that
+link to other files, carry attachments or are playlists or manifests are
+refused, as are unsupported codecs and files the parser can't read with
+certainty. Some optional metadata, such as ID3 artwork and private frames, is
+refused too. That is a smaller set than Qt Multimedia itself would play. The
+decoder gets the bytes and a format name, never the URL.
+
+### Stopping
+
+Playback stops, the download is cancelled and the memory is freed when the URL
+or the host's media settings change, when the view is hidden or removed, when
+its surface is withdrawn or deleted, or when the engine is destroyed. After
+that the user has to press Play again. Playback doesn't loop.
+
+Errors show as plain text in the player and aren't sent to the agent. Custom
+components have to free whatever they allocate themselves.
 
 Before Qt 6.12.1, Qt's FFmpeg backend leaks about 33 KB for every clip it opens
 from memory; see [dependencies](dependencies.md).

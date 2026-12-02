@@ -2,32 +2,32 @@
 
 a2ui-qt 0.1 implements the A2UI v1.0 protocol. The installed CMake targets are
 `A2ui::Core`, `A2ui::Quick`, `A2ui::Contract`, `A2ui::Basic` and
-`A2ui::Transport`, with optional `A2ui::Data` and `A2ui::DataGraphs`; request their corresponding components with
+`A2ui::Transport`, with optional `A2ui::Data` and `A2ui::DataGraphs`. Request their corresponding components with
 `find_package(A2ui REQUIRED COMPONENTS Quick Transport)`. Includes use paths
 such as `<core/processing/messageprocessor.h>`, `<quick/surface/a2uisurface.h>`
 and `<transport/transportsession.h>`. Core uses namespace `a2ui`, Quick uses
 `a2ui::quick`, the component contract uses `a2ui::quick::contract`, and transport
-uses `a2ui::transport`. QML imports are `A2UI` and `A2UI.Contract`; `A2UI.Basic`
+uses `a2ui::transport`. QML imports are `A2UI` and `A2UI.Contract`. `A2UI.Basic`
 contains the bundled implementations. C++20 and Qt 6.8 or later are required.
 
 Processors, models, resolvers and their subscriptions belong to one owner
 thread. Quick objects belong to the GUI thread. Transport objects, devices and
 their processor share one Qt event-loop thread. Calls and direct callbacks can
-reenter host code and destroy their owners. Use `QPointer` for QObject borrows
-that cross callbacks or event turns. A processor owns its surface group; the
-group owns its surfaces. An engine owns its implementation registry. A mounted
-surface owns its resolver and views, and borrows its model and engine.
+reenter host code and destroy their owners. Use `QPointer` when keeping a
+QObject pointer across callbacks or event turns. A processor owns its surface
+group, which owns its surfaces. An engine owns its implementation registry.
+A mounted surface owns its resolver and views but not its model or engine.
 
 Core setup, processing, data writes and binding operations can throw
-`A2uiError` subclasses; allocation failures can also escape throwing APIs.
+`A2uiError` subclasses. Allocation failures can also escape these APIs.
 `processBytes()` reports parse failures as `A2uiParseError` and other input
 failures as the corresponding Core error. `processMessages()` and
-`processBytes()` report input errors through the outbound listener and throw;
-earlier messages remain applied. `tryProcessBytes()` is `noexcept` and returns
+`processBytes()` report input errors through the outbound listener and throw.
+Earlier messages remain applied. `tryProcessBytes()` is `noexcept` and returns
 an optional error. The contract's `Node::write()` and `Node::invokeAction()`
 are `noexcept` and return `false` on refusal. The nonthrowing catalog builder
 operations return `bool` and use `lastError` and `registrationFailed`.
-`A2uiSurface` setters are `noexcept`; local mount failures use `mountFailed`.
+`A2uiSurface` setters are `noexcept`. Local mount failures use `mountFailed`.
 Transport methods document nonthrowing behavior through return values and
 `diagnostic`, although most lack a C++ `noexcept` specifier. Slots connected
 to transport signals must never throw.
@@ -36,8 +36,8 @@ to transport signals must never throw.
 
 ### Basic catalog and a QML surface
 
-This follows `examples/hello`. Link the application to `A2ui::Quick`; it brings
-the Core, Contract and Basic dependencies. Package `Main.qml` in the
+This follows `examples/hello`. Link the application to `A2ui::Quick`, which
+brings the Core, Contract and Basic dependencies. Package `Main.qml` in the
 application's `HelloModule` QML module.
 
 ```cmake
@@ -55,7 +55,7 @@ target_link_libraries(hello PRIVATE A2ui::Quick)
 ```
 
 `main.cpp` creates the engine before registering the basic catalog. The
-returned catalog supplies the processor's schemas and functions; registration
+returned catalog supplies the processor's schemas and functions. Registration
 also supplies that engine's QML implementations.
 
 ```cpp
@@ -103,7 +103,7 @@ int main(int argc, char *argv[])
 }
 ```
 
-`Main.qml` borrows the model supplied by the host. A native button gesture
+`Main.qml` uses the host's model without owning it. A native button gesture
 dispatches the action through the processor's outbound listener.
 
 ```qml
@@ -153,7 +153,8 @@ Controls.Button {
 
 Call this setup function after constructing the engine and processor, before
 feeding messages or mounting a view. The builder owns copies of schemas and
-callbacks. The combined `install()` preflights both registration destinations.
+callbacks. The combined `install()` checks both registration destinations
+before changing either.
 
 ```cpp
 #include <core/processing/messageprocessor.h>
@@ -210,7 +211,7 @@ The agent can then send this bare envelope to the same processor:
 
 On a mixed surface, use `@catalogId` to select the custom component's catalog.
 Function calls use their own `catalogId` or the surface default. A function's
-invocation context is borrowed until callback return. Copy owned values for
+invocation context is valid until the callback returns. Copy values for
 deferred work. Return a shared `StateSource<QJsonValue>` for a live result.
 
 ### Transport session
@@ -218,7 +219,7 @@ deferred work. Return a shared `StateSource<QJsonValue>` for a live result.
 Link to `A2ui::Transport`. This separate headless example uses the Core basic
 catalog and the demo JSONL binding over Unix standard input/output. A Quick
 host can use the same session with its registered catalogs. Give a session a
-processor with no outbound listener; observe the session's signals for logging.
+processor with no outbound listener. Observe the session's signals for logging.
 
 ```cpp
 #include <core/processing/messageprocessor.h>
@@ -247,14 +248,14 @@ int main(int argc, char *argv[])
 }
 ```
 
-The peer first sends a `a2ui-qt/1` hello, then binding frames containing A2UI
+The peer first sends an `a2ui-qt/1` hello, then binding frames containing A2UI
 envelopes. `TransportSession` handles negotiation, wrapping and data-model
 metadata. See [transport framing](transport.md) for wire details. Destroy the
 session before its processor and transport. Send logs to standard error.
 
 ## Core
 
-Core links only QtCore. Application hosts normally include
+Core links only QtCore. For application hosts, include
 `core/processing/messageprocessor.h`, `core/processing/surface.h` and
 `core/catalog/catalog.h`. Data, schema and resolution headers support headless
 consumers, custom adapters and tests.
@@ -284,8 +285,8 @@ handler. It is neither copyable nor movable.
 | `diagnostics()` | Returns a `MessageProcessorDiagnostics` snapshot containing `inspectionPathBytes`. |
 
 There are no QObject signals on the processor. Observe the group and surface
-objects, or install the outbound listener. Calls run on the owner thread;
-outbound callbacks and RPC completions may run inline, reenter processing or
+objects, or install the outbound listener. Calls run on the owner thread.
+Outbound callbacks and RPC completions may run inline, reenter processing or
 destroy the processor. A batch can apply earlier messages before a later
 failure. Catalog additions leave existing surfaces' catalog sets unchanged.
 
@@ -320,7 +321,7 @@ flags are enabled. `ValidationConfig` is declared in `surface.h`.
 | `allowUnknownElements` | Relaxes unknown component/function checks; `false`. |
 | `allowedMessages` | Optional `QStringList` limiting allowed message kinds; empty optional. |
 
-The same header exposes advanced parsing helpers. `parseAll(QJsonValue)`
+The same header exposes parsing helpers. `parseAll(QJsonValue)`
 returns `QList<AgentToRendererMessage>`. This variant contains
 `CreateSurfaceMessage`, `UpdateComponentsMessage`, `UpdateDataModelMessage`,
 `DeleteSurfaceMessage`, `CallRendererFunctionMessage` and
@@ -340,16 +341,15 @@ and `QJsonObject json() const`. Use the processor to apply wire input.
 
 ### SurfaceModel and SurfaceGroupModel
 
-Header: `core/processing/surface.h` (typical application for observing surfaces;
-direct store mutation is advanced use). `SurfaceModel` holds a surface's
-catalog set, data and component definitions. `SurfaceGroupModel` owns surfaces
-as `std::unique_ptr<SurfaceModel>`.
+Header: `core/processing/surface.h` (for observing surfaces or changing stores
+directly). `SurfaceModel` holds a surface's catalog set, data and component
+definitions. `SurfaceGroupModel` owns surfaces as `std::unique_ptr<SurfaceModel>`.
 
 | SurfaceModel member | Description |
 | --- | --- |
 | `id()`, `sendDataModel()`, `isDisposed()` | Read identity, synchronization choice and disposal state. |
 | `dataModel()`, `componentsModel()` | Borrow owned stores through mutable or const references. |
-| `resolveCatalog(std::optional<QString> = {}) const` | Resolves an explicit catalog or the surface default; failure throws `A2uiCatalogError`. |
+| `resolveCatalog(std::optional<QString> = {}) const` | Resolves an explicit catalog or the surface default. Throws `A2uiCatalogError` if there is none, or `A2uiStateError` after disposal. |
 | `availableCatalogs()`, `defaultCatalogId()` | Return the catalog map and optional default ID. |
 | `metadata()`, `metadataSource()` | Read metadata or borrow its read/subscribe state source. |
 | `setMetadata(QVariant)`, `setExtension(QString, QJsonValue)`, `removeExtension(QStringView)` | Update validated metadata. |
@@ -365,16 +365,16 @@ as `std::unique_ptr<SurfaceModel>`.
 
 Direct construction accepts an ID, a map of shared const catalogs, an optional
 default catalog (`{}`), `sendDataModel` (`false`), `HostFunctions` (`{}`), and
-data/text limits (`limits::SurfaceDataBytes`, `limits::SurfaceTextBytes`).
-Normal applications obtain models from the processor. Metadata setters can
+data and text limits (`limits::SurfaceDataBytes`, `limits::SurfaceTextBytes`).
+Obtain application models from the processor. Metadata setters can
 throw `A2uiValidationError`. `dispatchAction()` returns `false` after disposal
 and for invalid actions, metadata or scope, which are reported as surface
 errors. Host callbacks can reenter and destroy the surface.
 
-Disposal releases storage synchronously. A borrowed pointer can inspect
-identity, disposal state and empty stores until deferred deletion. A later
-event turn requires a lifetime check. Views can mount the same live model
-independently.
+Disposal releases storage synchronously. Until deferred deletion runs, you can
+use the pointer to read the surface's ID, disposal state and empty stores.
+Check that the surface still exists before using it in a later event turn.
+Views can mount the same live model independently.
 
 | SurfaceGroupModel member | Description |
 | --- | --- |
@@ -387,14 +387,14 @@ independently.
 | `surfaceAboutToBeRemoved(QString)` | Announces impending removal by ID. |
 | `surfaceRemoved(QString)` | Announces completed removal by ID. |
 
-The group and surfaces use the owner thread. Removal invalidates a borrow;
-signal handlers may reenter or destroy owners.
+The group and surfaces use the owner thread. After removal, a surface pointer
+no longer refers to a live surface. Signal handlers may reenter or destroy owners.
 
 `ComponentModel` is a value snapshot with `id`, `type`, shared const `catalog`,
 `properties`, `metadata`, equality and `json()`. `ComponentChange` carries
 `kind` (`Created`, `Updated`, `Removed`, `Metadata`) and `id`.
 `ComponentReference` carries `id`, `path` and `collection = false`.
-`SurfaceComponentsModel` is the advanced flat definition store.
+`SurfaceComponentsModel` stores component definitions in a flat map.
 
 | SurfaceComponentsModel member | Description |
 | --- | --- |
@@ -410,7 +410,7 @@ signal handlers may reenter or destroy owners.
 
 `addComponent()` rejects a live duplicate with `A2uiStateError`. Validation
 can throw `A2uiValidationError`, `A2uiIntegrityError` or
-`A2uiRecursionError`. These value-layer stores use callback subscriptions.
+`A2uiRecursionError`. These stores use callback subscriptions.
 
 `HostFunctions` contains `locale = QStringLiteral("en-US")`, `baseUrl`,
 `openUrl` (`std::function<void(const QUrl &)>`) and `timestamp`
@@ -418,13 +418,13 @@ can throw `A2uiValidationError`, `A2uiIntegrityError` or
 `ActionDispatchOptions` owns `metadata` and a
 `std::function<void(QJsonValue)> completion`. Its explicit constructor takes
 `QVariant m` and optional `done = {}`. Completion runs on the owner thread and
-can reenter. `ActivationIntent` is `Passive` or `UserGesture`; only the latter
-asserts trusted gesture intent.
+can reenter. `ActivationIntent` is `Passive` or `UserGesture`. Only the latter
+tells Core that the action comes from a trusted user gesture.
 
 ### Catalog and functions
 
-Header: `core/catalog/catalog.h` (typical for catalog setup; schema plans and
-coercion helpers are advanced). `CatalogApi` stores immutable schema data.
+Header: `core/catalog/catalog.h` (for catalog setup, schema plans and coercion
+helpers). `CatalogApi` stores immutable schema data.
 `Catalog` adds executable function callbacks and default validation messages.
 They are value types with owned copies and shared immutable schema data.
 Their declared copy operations also handle rvalues, leaving the source usable.
@@ -438,8 +438,8 @@ Their declared copy operations also handle rvalues, leaving the source usable.
 | `registry()` | Borrows the schema registry. |
 | `matches(Schema, QJsonValue) const` | Tests a value against a schema with format assertions enabled. |
 
-`fromJson()` throws `A2uiCatalogError` for invalid catalog/schema input;
-invalid component metadata can also throw `A2uiValidationError`.
+`fromJson()` throws `A2uiCatalogError` for invalid catalog or schema input.
+Invalid component metadata can also throw `A2uiValidationError`.
 Concurrent const access to published `CatalogApi` values, including
 `matches()`, is supported. Catalog function implementations must supply their
 own synchronization when a `Catalog` is shared across threads. Processors
@@ -462,7 +462,7 @@ remain owner-thread objects.
 
 `PropertyPlan` describes recursive binding traversal through `kind`, `schema`,
 `properties`, `items`, `additionalProperties`, `alternatives` and
-`canonicalTypeRef`. `kind` defaults to `PropertyKind::Literal`; other kinds
+`canonicalTypeRef`. `kind` defaults to `PropertyKind::Literal`. Other kinds
 are `DynamicString`, `DynamicNumber`, `DynamicBoolean`, `DynamicStringList`,
 `DynamicValue`, `Action`, `ComponentId`, `ChildList` and `CheckRules`.
 
@@ -471,8 +471,8 @@ are `DynamicString`, `DynamicNumber`, `DynamicBoolean`, `DynamicStringList`,
 `FunctionResult` is
 `std::variant<QJsonValue, std::shared_ptr<StateSource<QJsonValue>>>`.
 Callbacks execute synchronously on the invoking owner thread. Evaluation
-contains host exceptions and reports execution errors. The context is a
-synchronous borrow; retaining its address or a method bound to it is invalid.
+catches host exceptions and reports execution errors. The context is valid
+only during the callback. Do not retain its address or a method bound to it.
 
 `FunctionInvocationContext` is declared in `core/datamodel/datacontext.h`.
 It cannot be copied or moved.
@@ -491,7 +491,7 @@ Reads and interpolation can throw `A2uiError` and reenter host code.
 `openUrl()` throws `A2uiExpressionError` for an invalid URL, missing activation
 or disabled handler. Host handler exceptions propagate to the evaluator.
 
-`PayloadValidator` owns a catalog copy; validation never invokes its callbacks.
+`PayloadValidator` owns a catalog copy. Validation never invokes its callbacks.
 
 | Member | Description |
 | --- | --- |
@@ -501,7 +501,7 @@ or disabled handler. Host handler exceptions propagate to the evaluator.
 | `validateFunction(QStringView, QJsonObject, bool allowUnknown = false) const` | Returns validated/coerced arguments with defaults. |
 | `coerce(const PropertyPlan &, QJsonValue) const` | Applies a schema plan's coercion. |
 
-Invalid payloads throw `A2uiValidationError`. Advanced free functions
+Invalid payloads throw `A2uiValidationError`. The free functions
 `validateMetadata(QJsonValue)` and `validateCommonType(QStringView definition,
 QJsonValue)` validate shared shapes. `dynamicString(QJsonValue)`,
 `dynamicBoolean(QJsonValue)` and `dynamicNumber(QJsonValue)` perform common
@@ -511,11 +511,11 @@ throws a validation error carrying diagnostics.
 
 ### Schema validation
 
-Header: `core/validation/schema.h` (advanced, for catalog tooling, adapters
-and tests). `Schema` is `QJsonValue`. `CompiledSchema` holds a shared const
-program. Schema compilation implements a closed draft 2020-12 profile;
-unsupported keywords and unresolved references refuse compilation. Resolution
-uses registered documents without fetching external resources.
+Header: `core/validation/schema.h` (for catalog tooling, adapters and tests).
+`Schema` is `QJsonValue`. `CompiledSchema` holds a shared const program.
+The compiler accepts a fixed set of keywords in its draft 2020-12 profile.
+Unsupported keywords and unresolved references cause compilation to fail.
+The resolver uses registered documents without fetching external resources.
 
 | Class/member | Description |
 | --- | --- |
@@ -539,10 +539,10 @@ turn the checks on; `validate()` and `isValid()` leave them off by default.
 `SchemaValidator` has a virtual destructor and virtual `compile()` and
 `validate()`. Invalid limits or an empty compiled program throw
 `A2uiValidationError`. Resource-limit violations can throw Core errors rather
-than yielding an ordinary mismatch. Registry mutation belongs to setup;
-publish completed values for validation. Invalid or conflicting registry
-documents and unresolved references throw `A2uiCatalogError`; unknown bundled
-schema names also throw `A2uiCatalogError`.
+than returning a mismatch. Change the registry during setup, then publish the
+completed values for validation. Invalid or conflicting registry documents
+and unresolved references throw `A2uiCatalogError`. Unknown bundled schema
+names also throw `A2uiCatalogError`.
 
 | SchemaLimits member | Default |
 | --- | --- |
@@ -556,11 +556,11 @@ schema names also throw `A2uiCatalogError`.
 ### Data model and expressions
 
 Headers: `core/datamodel/jsonpointer.h`, `core/datamodel/datamodel.h` and
-`core/datamodel/datacontext.h` (advanced; useful to headless applications).
-These are value-layer interfaces without QObject signals.
+`core/datamodel/datacontext.h` (for headless applications).
+These interfaces have no QObject signals.
 
 `JsonPointer` stores decoded path segments. A2UI normalization collapses
-repeated and trailing slashes; empty object keys are inaccessible. Escapes in
+repeated and trailing slashes. Empty object keys are inaccessible. Escapes in
 nonempty segments use RFC 6901.
 
 | Member | Description |
@@ -594,8 +594,8 @@ Floating-point constructor and `set()` overloads use `jsonNumber()` to reject
 nonfinite values. Invalid traversal, depth, padding or storage limits throw
 `A2uiDataError`. Expired access, released-storage writes and new subscriptions
 after disposal throw `A2uiStateError`. Callbacks may reenter or destroy owners.
-Disposal with `clearStorage = false` leaves direct get/set usable; destruction
-makes surviving subscription snapshots Undefined.
+Disposal with `clearStorage = false` leaves direct get/set usable. After
+destruction, surviving subscription snapshots return Undefined.
 
 | Supporting type/member | Description and default |
 | --- | --- |
@@ -604,8 +604,8 @@ makes surviving subscription snapshots Undefined.
 | `DataModelLimits::maxBytes` | `limits::SurfaceDataBytes`, 16 MiB. |
 | `DataModelDiagnostics` | `accountedBytes`, `lastAccountingVisits`, `sparseBookkeepingBytes`, `sparseHoleCount`, `retainedExternalBytes`, all initially zero. |
 
-`DataContext` is a copyable scoped weak handle. Its constructors take
-`DataModel &`, optional `JsonPointer scope = {}` and optional template index
+`DataContext` is a copyable handle for scoped model access. Its constructors
+take `DataModel &`, optional `JsonPointer scope = {}` and optional template index
 (`{}`), or `DataModel &`, `JsonPointer scope`, `SurfaceModel &` and optional
 template index (`{}`). A retained context keeps neither model nor surface alive.
 Its `set() const` changes the referenced model while preserving the context's scope.
@@ -623,14 +623,14 @@ Its `set() const` changes the referenced model while preserving the context's sc
 | `resolveFunctionCatalog(std::optional<QString>) const` | Resolves the execution catalog. |
 | `canRoute(QJsonValue) const` | Tests whether evaluation may require agent routing. |
 
-Subscription setup can throw `A2uiError`; callbacks may run during setup.
+Subscription setup can throw `A2uiError`. Callbacks may run during setup.
 Dynamic evaluation represents pending and failed results in `Evaluation` as
 well as reporting through surface errors. Data/context lifetime failures can
-throw `A2uiStateError`; catalog resolution can throw `A2uiCatalogError`.
+throw `A2uiStateError`. Catalog resolution can throw `A2uiCatalogError`.
 Use the evaluation result's state when consuming asynchronous values.
 
 Headers `core/expressions/evaluation.h` and `core/expressions/expression.h`
-are advanced expression and adapter interfaces.
+provide expression and adapter interfaces.
 
 | Type/member | Description |
 | --- | --- |
@@ -650,8 +650,8 @@ are advanced expression and adapter interfaces.
 ### Reactive primitives, errors and activation
 
 Headers: `core/common/reactive.h`, `core/common/errors.h`,
-`core/common/limits.h`, `core/common/activation.h` (advanced primitives;
-`errors.h` is useful to any C++ caller).
+`core/common/limits.h`, `core/common/activation.h`.
+`errors.h` is useful to any C++ caller.
 
 | Class/member | Description |
 | --- | --- |
@@ -678,16 +678,16 @@ Headers: `core/common/reactive.h`, `core/common/errors.h`,
 
 Sources and tokens use the source's owner thread. Keep returned tokens alive
 to keep listening. Subscription after source disposal throws
-`A2uiStateError`. Delivery may reenter and destroy owners; the scheduler
-contains callback exceptions. Scheduler jobs must capture weak owner state.
-Read `StateSubscription<T>::value()` only on a returned subscription with a
-snapshot callable; an empty default-constructed subscription throws
+`A2uiStateError`. Delivery may reenter and destroy owners. The scheduler
+catches callback exceptions. Scheduler jobs must capture weak references to
+their owners' state. Read `StateSubscription<T>::value()` only on a returned
+subscription with a snapshot callable. An empty default-constructed subscription throws
 `std::bad_function_call` when read.
 
 `A2uiError` derives from `std::exception`. `what() const noexcept` returns its
-diagnostic text and `info() const noexcept` borrows `A2uiErrorInfo`.
-`A2uiErrorInfo` contains `category`, `code`, `message`, optional `surfaceId`,
-`functionCallId`, `path`, and a list of `SchemaIssue`. Each `SchemaIssue`
+diagnostic text and `info() const noexcept` returns a reference to its
+`A2uiErrorInfo`. `A2uiErrorInfo` contains `category`, `code`, `message`, optional
+`surfaceId`, `functionCallId`, `path`, and a list of `SchemaIssue`. Each `SchemaIssue`
 contains `instancePath`, `schemaPath`, `keyword` and `message`.
 
 | Exception | Default category / code |
@@ -708,26 +708,27 @@ contains `instancePath`, `schemaPath`, `keyword` and `message`.
 `A2uiError`. `jsonNumber(double value)` throws `A2uiDataError` for NaN or
 infinity before Qt can convert it to JSON null.
 
-`UserActivationScope(bool activated)` temporarily sets trusted synchronous
-gesture intent; `active()` reads it and destruction restores the previous
-state. It is noncopyable. It must remain on the invoking stack and thread.
-Use `ActivationIntent::UserGesture` at trusted Core action entry points.
+`UserActivationScope(bool activated)` records whether the host marks the
+current synchronous call as a trusted gesture. `active()` reads this state,
+and destruction restores the previous state. It is noncopyable and must remain
+on the invoking stack and thread. Use `ActivationIntent::UserGesture` at
+trusted Core action entry points.
 
 `a2ui::limits` supplies resource constants used by the option defaults and
 runtime guards, including `MountedNodes = 20000`, `Listeners = 100000`,
 `DrainWaves = 100`, `GraphDepth = 50`, `ExpressionDepth = 100` and
-`EvaluationVisits = 200000`. Byte-accounting constants and RPC cache limits
-are advanced implementation budgets declared in the same header.
+`EvaluationVisits = 200000`. The same header declares byte-accounting
+constants and RPC cache limits for implementation resource budgets.
 
 ### Node API
 
-Header: `core/resolution/node.h` (advanced, for adapters and headless tests).
+Header: `core/resolution/node.h` (for adapters and headless tests).
 The installed convenience headers `componentnode.h`, `childlistmodel.h`,
 `noderesolver.h`, `nodeaction.h`, `resolvedbinding.h`, `writablebinding.h` and
 `genericbinder.h` in `core/resolution/` include this declaration header.
 
-`NodeResolver` maintains a live tree for one borrowed surface. It owns node
-lifetimes and responds to data and definition changes. All methods, signals
+`NodeResolver` maintains a live tree for one surface without owning it. It owns
+the nodes and responds to data and definition changes. All methods, signals
 and cleanup callbacks use the owner thread.
 
 | NodeResolver member | Description |
@@ -741,8 +742,8 @@ and cleanup callbacks use the owner thread.
 
 `NodeResolverDiagnostics` contains `mountedNodeCount`,
 `lastResolvedNodeCount` and `propsEmissionCount`, initially zero. Nodes can
-be replaced while their slot's `instanceId` stays stable. Borrow nodes only
-while their resolver/mount keeps them alive.
+be replaced while their slot's `instanceId` stays stable. Use node pointers
+only while their resolver or mount keeps them alive.
 
 | ComponentNode member | Description |
 | --- | --- |
@@ -762,20 +763,21 @@ while their resolver/mount keeps them alive.
 | `disposedChanged()`, `disposedOnce()` | Notify teardown. |
 
 Properties include dynamic `ResolvedBinding`/`WritableBinding` values and
-`NodeAction` capabilities. `ResolvedBinding::value` starts Undefined.
+`NodeAction` objects. `ResolvedBinding::value` starts Undefined.
 `WritableBinding::set(QJsonValue) const` writes the bound data path.
 `NodeAction::invoke(ActionDispatchOptions = {}, ActivationIntent =
 ActivationIntent::Passive) const` returns `true` once the action is accepted and
-`false` when it is refused: failed checks, a replaced definition, an expired
-capability, or a full queue of waiting actions. An accepted action can still fail
-later. Writing through an expired or nonwritable property throws `A2uiStateError`.
-Data writes can also throw data errors. Dispatch may reenter or destroy owners.
-`NodeConnectionKind` has `Props`, `Metadata` and `QuickBridge`.
+`false` when checks fail, the definition was replaced, the action is no longer
+valid, or the queue of waiting actions is full. An accepted action can still
+fail later. Writing through an expired or nonwritable property throws
+`A2uiStateError`. Data writes can also throw data errors. Dispatch may reenter
+or destroy owners. `NodeConnectionKind` has `Props`, `Metadata` and `QuickBridge`.
 
 `ChildListModel` is a `QAbstractListModel` with `NodeRole = Qt::UserRole + 1`
 and `InstanceIdRole`, exposed as `node` and `instanceId`. Its `at(int)` returns
-a borrowed `ComponentNode *`. It implements `rowCount()`, `data()` and
-`roleNames()`. Insert/remove/move notifications preserve list identity.
+a `ComponentNode *` without transferring ownership. It implements
+`rowCount()`, `data()` and `roleNames()`. Insert/remove/move notifications
+preserve list identity.
 `GenericBinder::bind(ComponentNode &)` returns a `QVariantMap` using the
 schema's binding plan. Adapters consume resolved snapshots through this API.
 
@@ -784,19 +786,18 @@ schema's binding plan. Adapters consume resolved snapshots through this API.
 `core/version.h` declares `a2ui::version()`, returning the library version as
 a `QString`. `quick/version.h` and `transport/version.h` provide the same
 function in their respective namespaces. These are typical application
-diagnostic includes; the returned version is independent of the protocol.
+diagnostic includes. The returned version is independent of the protocol.
 
 The generated installed headers `a2uicore_export.h`, `a2uiquick_export.h`,
 `a2uicontract_export.h`, `a2uibasic_export.h` and `a2uitransport_export.h`
 provide visibility macros for their libraries. Public declaration headers
-include the needed export header. Applications normally include the class
-header directly.
+include the needed export header. Include the class header in applications.
 
 ### RPC handles
 
-Header: `core/processing/rpchandler.h` (typical for host RPC; scheduler
-injection through `ProcessorOptions` is advanced). The processor owns its
-handler. Use `rpc()` or `callAgentFunction()` for a connected processor.
+Header: `core/processing/rpchandler.h` (for host RPC and scheduler injection
+through `ProcessorOptions`). The processor owns its handler. Use `rpc()` or
+`callAgentFunction()` for a connected processor.
 
 | Type/member | Description |
 | --- | --- |
@@ -816,7 +817,7 @@ handler. Use `rpc()` or `callAgentFunction()` for a connected processor.
 
 Retain the handle until completion. Completion may run before the call returns
 and can reenter or destroy the owner. Allocation failures can throw.
-Explicit IDs must be fresh for the peer's lifetime: only pending duplicates
+Use fresh explicit IDs throughout the peer's lifetime. Only pending duplicates
 are detected, and reused IDs can match late replies. Injected schedulers and
 their cancellation callbacks must run on the owner thread. The default
 scheduler needs a running Qt event loop for timeouts.
@@ -826,13 +827,13 @@ scheduler needs a running Qt event loop for timeouts.
 `rpcErrorCode(RpcErrorCode)` returns the corresponding string.
 `rpcJsonBytes(QJsonValue, qsizetype maximumBytes, int maximumDepth = 50)`
 checks faithful JSON representation and bounds. `RpcLimitError` derives from
-`A2uiExpressionError`. Root Undefined is accepted by the size checker only for
-a renderer void result, whose caller normalizes it.
+`A2uiExpressionError`. It rejects Undefined. For a renderer function without a
+result, the caller turns Undefined into null before the check.
 
 Inbound RPC enters through processor envelopes. Agent routing is available
 for unresolved local functions in reactive bindings, checks and actions when
-an outbound listener exists. One-shot evaluation can reuse a settled answer;
-it cannot wait for a new remote result. Action calls execute per invocation.
+an outbound listener exists. One-shot evaluation can reuse a received answer
+but cannot wait for a new remote result. Action calls execute per invocation.
 Reactive calls can share pending work and cached answers within a surface.
 Peer cancellation revokes these answers and pending work.
 
@@ -841,7 +842,7 @@ Peer cancellation revokes these answers and pending work.
 ### A2uiSurface
 
 Header: `quick/surface/a2uisurface.h` (typical C++ host). QML import: `A2UI`.
-`A2uiSurface` is the root `QQuickItem` for one model selection. QML also knows
+`A2uiSurface` is the root `QQuickItem` for the selected model. QML also knows
 the uncreatable `SurfaceModel` type supplied by Core.
 
 | Property/member | Description and default |
@@ -858,23 +859,24 @@ the uncreatable `SurfaceModel` type supplied by Core.
 
 Create the item on the GUI thread with optional `QQuickItem *parent = nullptr`.
 Keep its engine alive for all mounts. A fallback must create an Item with
-`required property var info`. `info.componentId` identifies the slot;
+`required property var info`. `info.componentId` identifies the slot.
 `parentComponentType` is supplied for children. Errors include `info.error`
-with open string `type` and a known `componentType` when available. Current
-types include `unknown-type`, `cyclic`, `unresolved-reference` and
-`creation-failed`.
+with a `type` string whose possible values are not fixed and a known
+`componentType` when available. Current types include `unknown-type`, `cyclic`,
+`unresolved-reference` and `creation-failed`.
 
-Setup/resolver failures withdraw the mount. Creation failures use the error
-fallback where possible; an absent or failed fallback withdraws the view.
-Readiness concerns the visual root. Descendants can still be unresolved.
-Direct notification handlers can select another surface or destroy the item;
-the latest reentrant selection wins.
+Setup or resolver failures withdraw the mount. Creation failures use the error
+fallback where possible. If the fallback is absent or fails, the view is
+withdrawn. Readiness describes the visual root. Descendants can still be
+unresolved. Direct notification handlers can select another surface or
+destroy the item. The latest reentrant selection wins.
 
 ### A2uiHost
 
 Header: `quick/policy/a2uihost.h` (typical when enabling host resources).
-`A2uiHost` configures engine resource loading and host URL effects. Create it
-with an optional QObject parent and call `configure()` before instantiating QML.
+`A2uiHost` configures engine resource loading and the host's URL handler.
+Create it with an optional QObject parent and call `configure()` before
+instantiating QML.
 
 | Member | Description |
 | --- | --- |
@@ -893,10 +895,10 @@ with an optional QObject parent and call `configure()` before instantiating QML.
 
 Configure Quick and change media policy on the GUI thread.
 The allowlist can run on a QML resource-loader thread as well as the GUI
-thread. Calls and replacements are serialized by a recursive mutex; callbacks
-must be thread-safe and must not wait for the GUI thread. URL handlers run on
+thread. A recursive mutex serializes calls and replacements. Callbacks must be
+thread-safe and must not wait for the GUI thread. URL handlers run on
 the invoking thread. Later configuration changes affect subsequent resource
-checks; decoded images are not automatically reloaded. The engine's resource
+checks. Decoded images are not automatically reloaded. The engine's resource
 configuration and copied HostFunctions share callback state that can outlive
 the A2uiHost QObject. Guard the lifetimes of objects captured by those callbacks.
 
@@ -921,11 +923,11 @@ local QML URLs and C++ callbacks.
 | `registrationFailed(QString message)` | Reports a refused operation locally. |
 
 Register before processing messages and mounting views. The combined install
-owns installed copies and changes both destinations together after preflight.
-Notification callbacks may reenter after commit. Engine-only operations require
-separate processor setup. `generatedDocument()` and `build()` can throw
-`A2uiCatalogError`; engine-only `install()` can throw for invalid or duplicate
-registrations and QML compilation failures. Bool operations contain failures.
+copies the registrations into both destinations together after checking them.
+Notification callbacks may reenter after the changes. Engine-only operations
+require separate processor setup. `generatedDocument()` and `build()` can throw
+`A2uiCatalogError`. Engine-only `install()` can throw for invalid or duplicate
+registrations and QML compilation failures. Bool operations catch failures.
 
 Component schemas describe props. The builder generates envelope traits and
 discriminators. Use relocatable schemas without `$id`, local `$defs`
@@ -934,9 +936,9 @@ properties. Function schemas describe the call object, including `args`,
 `returnType`, caller permissions and activation requirements. The builder
 supplies `@call`. QML URLs must be host-owned absolute file/qrc URLs.
 
-An empty accessibility target selects the root. A named target first selects
-an Item-valued root property, then a descendant `objectName`, with root
-fallback. Property notifications retarget the mapping.
+An empty accessibility target selects the root. For a named target, the adapter
+looks first for a root property holding an Item, then for a descendant with that
+`objectName`, and falls back to the root. Property notifications update the target.
 
 ### Basic catalog and ImplementationRegistry
 
@@ -947,8 +949,8 @@ Header: `quick/registry/a2uibasiccatalog.h` (typical application).
 bundled catalog ID. Existing entries with the Basic schema are kept, so host
 overrides survive and several processors can share an engine. An entry with a
 different schema throws `A2uiCatalogError` without any changes. `Video` and
-`AudioPlayer` use Qt Multimedia when built with it and enabled by the host;
-otherwise they show the existing placeholder. See [host control](host-control.md)
+`AudioPlayer` use Qt Multimedia when built with it and enabled by the host.
+Otherwise they show the existing placeholder. See [host control](host-control.md)
 for URL rules and playback limits.
 
 The basic component names are `Text`, `Row`, `Column`, `Button`, `TextField`,
@@ -957,7 +959,7 @@ The basic component names are `Text`, `Row`, `Column`, `Button`, `TextField`,
 Use catalog registration to replace implementations. Their QML files and
 resource URLs are implementation resources.
 
-Header: `quick/registry/implementationregistry.h` (advanced registration and
+Header: `quick/registry/implementationregistry.h` (for registration and
 adapter use). `ImplementationRegistry` is engine-owned and GUI-thread-only.
 The engine must outlive its mounts.
 
@@ -970,8 +972,8 @@ The engine must outlive its mounts.
 | `engine()` | Borrows the engine, returning null after its destruction. |
 
 `ComponentImplementation` contains `api`, `registeredUrl` and
-`accessibilityTarget`. Deliberate replacement uses `replace = true` before
-mounting and retains the component's schema contract. Registry lookup and
+`accessibilityTarget`. To replace an implementation, use `replace = true` before
+mounting and keep the component's schema contract. Registry lookup and
 compilation caches are internal. There are no class-specific signals.
 
 ### Data catalog
@@ -998,8 +1000,8 @@ All component calls and notifications use the GUI thread.
 
 Header: `quick/contract/node.h` (typical for C++ contract integration).
 QML components declare `required property Node node` on an Item root. The
-adapter owns both root and facade. Borrow them for the current mount; avoid
-destroying, reparenting or retaining them beyond that lifetime.
+adapter owns both the root and its Node. Use them only during the current mount.
+Do not destroy or reparent them, or keep them after the mount ends.
 
 | Node property/member | Description |
 | --- | --- |
@@ -1013,17 +1015,18 @@ destroying, reparenting or retaining them beyond that lifetime.
 | `source()`, `setSource(NodeSource *source)` | C++ bridge wiring; the source is borrowed. |
 
 The C++ constructor is `explicit Node(NodeSource *source = nullptr, QObject
-*parent = nullptr)`. QML receives Nodes from its host bridge. User edits call
-`write()` from native edit signals. Model-driven value changes must preserve
+*parent = nullptr)`. QML receives Nodes from its host bridge. Call `write()`
+from native edit signals. When updating values from the model, preserve the
 editor cursor, selection and input-method composition without writing back.
 Paths accept a simple name or slash-separated nested path such as
 `/entry/value`.
 
 Invoke actions synchronously inside a native gesture handler, without timers
-or queued connections. `false` means refused; `true` reports accepted dispatch.
-RPC or device-effect completion happens separately. Dispatch can destroy the
-mount, so check lifetime before further access after a call. Components read
-their own props and contract values; protocol routing stays in Core.
+or queued connections. `false` means refused, and `true` means the action was
+accepted for dispatch. RPC calls and device effects complete separately.
+Dispatch can destroy the mount, so check that it still exists before using it
+after a call. Components read their own props and contract values. Core handles
+protocol routing.
 
 Publish natural size with `implicitWidth` and `implicitHeight`. The dispatcher
 sets actual size. Optional real `contractMargin` defaults to zero logical
@@ -1031,18 +1034,18 @@ pixels. Optional real `contractMinimumWidth` defaults to zero and lets rows
 wrap before shrinking a child below its constraint when space permits. Publish
 notify signals for dynamic values of these properties.
 
-The adapter applies explicit/inferred accessibility to the registered target.
+The adapter applies explicit or inferred accessibility to the registered target.
 After component completion it sets root `objectName` to
 `a2ui.<surfaceId>.<componentId>` and sets `a2uiComponentId`, `a2uiType`,
 `a2uiDataPath`, `a2uiInstanceId` and `a2uiNodeId`. These values are available
-after completion; template rows can share `objectName`, so inspect individual
-instances through their instance/node IDs.
+after completion. Template rows can share `objectName`, so inspect individual
+instances through their instance and node IDs.
 
 ### ChildView, ChildRepeater and FlexLayout
 
-Header: `quick/contract/childview.h` (typical for C++ author tooling; QML
-authors use the module). `ChildView` renders a supplied Node through the host
-factory and owns its created view.
+Header: `quick/contract/childview.h` (for C++ author tooling). QML authors use
+the module. `ChildView` renders a supplied Node through the host factory and
+owns its created view.
 
 | ChildView property/signal | Description |
 | --- | --- |
@@ -1090,7 +1093,7 @@ natural height for the host's scrolling policy.
 
 ### Text, images and native input helpers
 
-These are public QML types; their implementation headers are outside the
+These are public QML types. Their implementation headers are outside the
 installed C++ header set. Treat agent strings as text and use `Text.PlainText`
 on labels, placeholders, tooltips and popup delegates.
 
@@ -1113,21 +1116,21 @@ on labels, placeholders, tooltips and popup delegates.
 | `ActivationObserver.refresh()` | Refreshes native clicked-signal observation. |
 | `ActivationObserver.targetChanged()`, `activated()` | Target notification and synchronous native activation. |
 
-SafeImage accepts bounded raster sources; file/qrc URLs and unapproved remote
-sources are refused. Configure image and media policy with `A2uiHost`.
-Media playback is off until the app enables it. Markdown goes through `SafeMarkdown.prepare()` before
-MarkdownText. SVG input consists of path data. Public helpers avoid executing
-agent-supplied strings.
+SafeImage accepts raster sources within its limits. It refuses file/qrc URLs
+and unapproved remote sources. Configure image and media policy with `A2uiHost`.
+Media playback is off until the app enables it. Pass Markdown through
+`SafeMarkdown.prepare()` before using MarkdownText. SVG input consists of path
+data. Public helpers avoid executing agent-supplied strings.
 
 EditObserver includes input-method commits. On Qt 6.8, host menu calls to
 `paste()` or `undo()` appear programmatic and are not reported as user edits.
-ActivationObserver observes native clicked signals; custom triggers can use a
+ActivationObserver observes native clicked signals. Custom triggers can use a
 native `TapHandler`.
 
 ### Adapter extension interfaces
 
 Headers: `quick/contract/nodesource.h`, `quick/contract/childrenmodel.h` and
-`quick/contract/viewfactory.h` (advanced, for another bridge or adapter and
+`quick/contract/viewfactory.h` (for another bridge or adapter and
 tests). These C++ interfaces belong to the GUI thread.
 
 | Class/member | Description |
@@ -1155,15 +1158,15 @@ NodeSource snapshots recursively contain primitives, `NodeSource *`
 references and `QAbstractItemModel *` child lists. Actions appear as availability
 booleans. Child models expose `node` and stable unique `instanceId` roles and
 emit insert/remove/move/dataChanged notifications without resets or layout
-changes. A ChildrenModel retargets a facade when the source behind a stable
-slot changes. Sources and factories are borrowed; the host controls their
-lifetime. Node operations contain endpoint exceptions.
+changes. A ChildrenModel updates the existing slot's Node to use the replacement
+source. These interfaces do not own sources or factories. The host controls
+their lifetime. Node writes and action calls catch exceptions from their source.
 
 ## Transport
 
 Headers: `transport/transport.h`, `transport/jsonltransport.h`,
-`transport/stdiodevice.h` and `transport/transportsession.h` (typical for a
-live host); `transport/websockettransport.h` is installed when WebSockets
+`transport/stdiodevice.h` and `transport/transportsession.h` (for a
+live host). `transport/websockettransport.h` is installed when WebSockets
 support is enabled. `transport/version.h` supplies the version function.
 These implement the project's demo `a2ui-qt/1` binding. See
 [transport](transport.md) for framing and deployment details.
@@ -1186,22 +1189,23 @@ remain implementor-owned or host-owned according to the concrete transport.
 | `diagnostic(QString)` | Local error text. |
 | `drained()` | Output queue became empty. |
 
-`Limits::maxFrameBytes` defaults to `4 * 1024 * 1024`;
+`Limits::maxFrameBytes` defaults to `4 * 1024 * 1024`.
 `Limits::maxPendingBytes` defaults to `8 * 1024 * 1024`.
 Successful send and drained notifications describe local queue state.
 Applications requiring peer confirmation must supply that separately.
 
-Implementors commit state before signals, preserve frame order and emit
-`disconnected()` once after preserved peer input. Signals may reenter, replace
-or destroy the transport; check lifetime and connection generation after
-callbacks. Event callbacks must contain exceptions. `decode(const QByteArray
+Implementors update state before emitting signals, preserve frame order and
+emit `disconnected()` once after delivering preserved peer input. Signals may
+reenter, replace or destroy the transport. After callbacks, check that the
+transport still exists and the connection generation still matches. Event
+callbacks must catch exceptions. `decode(const QByteArray
 &)` is the protected JSON frame decoder.
 
 ### JsonlTransport
 
 `JsonlTransport(QIODevice *input, QIODevice *output, Limits = {}, QObject
-*parent = nullptr)` borrows its devices on their owner thread. One duplex
-device can serve both roles.
+*parent = nullptr)` uses its devices on their owner thread without owning them.
+One duplex device can serve both roles.
 
 | Member | Description |
 | --- | --- |
@@ -1211,17 +1215,18 @@ device can serve both roles.
 | `close()` | Detaches without closing the borrowed devices. |
 | `isConnected()`, `pendingBytes()`, `frameLimits()` | Return endpoint and queue snapshots. |
 
-Operations document nonthrowing behavior and may synchronously notify or
-destroy owners. Start/refusal failures use `false` and diagnostics. Partial
-reads and writes are buffered. Invalid JSON, UTF-8 or nonobject lines are
-diagnosed; an oversized frame closes the endpoint. EOF diagnoses an incomplete
-final line and preserves preceding complete frames. Destruction detaches the
-devices. Notifications are inherited from Transport.
+Operations don't throw, and they may notify or destroy owners synchronously.
+A refused start or send returns `false`. A frame over the limits also emits
+`diagnostic`; sending on a closed transport doesn't.
+The transport buffers partial reads and writes. It reports invalid JSON, UTF-8
+or nonobject lines and closes the endpoint for an oversized frame. At EOF it
+reports an incomplete final line and preserves preceding complete frames.
+Destruction detaches the devices. Notifications are inherited from Transport.
 
 ### StdioDevice
 
 `StdioDevice` is a Unix asynchronous `QIODevice`. The default constructor
-takes `QObject *parent = nullptr`; the other takes `int inputFd, int outputFd,
+takes `QObject *parent = nullptr`. The other takes `int inputFd, int outputFd,
 QObject *parent = nullptr`. Default descriptors are standard input/output.
 
 | Member | Description |
@@ -1238,10 +1243,11 @@ JSONL. Keep all access on the owner event-loop thread. Destruction calls
 ### TransportSession
 
 `TransportSession(MessageProcessor &, Transport &, QObject *parent = nullptr)`
-borrows both dependencies; destroy the session first. It claims the processor's
-outbound listener and owns surfaces created during attachment, including
-surfaces created through direct processor calls. Pre-existing surfaces stay
-host-owned: their data, actions, calls and errors are not sent to the agent.
+uses both dependencies without owning them. Destroy the session first. It
+takes over the processor's outbound listener and owns surfaces created during
+attachment, including surfaces created through direct processor calls.
+Pre-existing surfaces stay host-owned. Their data, actions, calls and errors are
+not sent to the agent.
 An agent still receives the errors that its own messages cause.
 
 | Member | Description |
@@ -1257,17 +1263,17 @@ An agent still receives the errors that its own messages cause.
 
 Construction throws `A2uiStateError` before mutation if another live session
 owns the processor or the transport, or if an outbound listener is already
-installed. Leave the
-listener under session control while attached. Observe `inbound` without
-feeding it back to Core. Use readiness for state and status text for display.
+installed. Leave the listener under session control while attached. Observe
+`inbound` without feeding it back to Core. Use readiness for state and status
+text for display.
 
 Callbacks may reenter or destroy the session and must never throw. Stop and
-destruction cancel peer work immediately; surface cleanup can be deferred
+destruction cancel peer work immediately. Surface cleanup can be deferred
 until a Core callback unwinds. Old cleanup tracks surface identities so it
 cannot remove replacement surfaces. Peer loss clears session-owned surfaces
 and caches. Reconnection requires fresh negotiation and has no automatic
-retry or action replay. A true readiness value records local handshake reply
-admission; it does not establish peer receipt.
+retry or action replay. A true readiness value means the local queue accepted
+the handshake reply. It does not confirm that the peer received it.
 
 ### WebSocketTransport
 
@@ -1284,13 +1290,13 @@ The constructor is `explicit WebSocketTransport(Limits = {}, QObject *parent
 | `close()` | Drops endpoints. |
 | `isConnected()`, `pendingBytes()`, `frameLimits()` | Read endpoint, output and limit snapshots. |
 
-Methods document nonthrowing behavior; callbacks can replace endpoints or
+Methods don't throw. Callbacks can replace endpoints or
 destroy owners. Invalid replacements and bind failures preserve a healthy
 endpoint. `open()` accepts `ws` or `wss` URLs with a host and refuses
 credentials, query strings and fragments. Browser Origins require the
-supplied allowlist; an absent Origin is
-accepted. The listener serves one peer. Binary messages close the connection.
-Signals are inherited from Transport. No automatic reconnect is performed.
+supplied allowlist. An absent Origin is accepted. The listener serves one peer.
+Binary messages close the connection. Signals are inherited from Transport.
+No automatic reconnect is performed.
 
 ## A2A
 
@@ -1347,7 +1353,7 @@ has side effects.
 
 Within 0.1.x, the documented C++ API provides source compatibility. Rebuild
 C++ consumers for each release. The QML component contract is the most stable
-part of the API; its module version is independent of the A2UI protocol version.
+part of the API. Its module version is independent of the A2UI protocol version.
 Anything outside an installed header or the public QML types listed here is
 internal. Private namespaces and implementation details exposed incidentally
 through installed headers are internal as well.

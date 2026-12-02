@@ -1,67 +1,115 @@
-# Component author contract
+# Writing a component
 
-Import `QtQuick`, the Qt controls you use (prefer a qualified import), and
-`A2UI.Contract` versionless or `1.0`. Contract 1.x is the component-facing API;
-protocol negotiation has its own version. Register a replacement through the
-host catalog builder. `A2UI.Basic` and its resource URLs are implementation
-resources, not an author-facing module to import or subclass.
+A component is a QML file that draws one A2UI component type. It talks to the
+rest of a2ui-qt only through `A2UI.Contract`. See
+[custom catalogs](../../../docs/custom-catalogs.md) for how to register one and
+[host control](../../../docs/host-control.md) for removing agent UI and checking
+actions.
 
-Every registered component creates an Item root with `required property Node
-node`. The adapter owns the root and its facade; never destroy, reparent or
-retain them beyond the mount. All access and callbacks run on the GUI thread.
-Read `node.props` as resolved plain values, child Nodes/models, and action
-availability booleans. Read `node.metadata` independently. `node.componentId`
-and `node.type` identify the definition and declared type. No message parsing,
-binding evaluation, routing or access decisions belong in a component.
+## Imports
 
-Call `node.write("value", value)` only from user edits; never from model-driven
-value changes. Call `node.invokeAction("confirm")` synchronously in the native
-gesture handler, without a timer or queued connection. Both contain exceptions
-and return false for stale/absent endpoints. Property paths use a simple name
-or a slash-separated nested path, for example `/entry/value`; Core resolves the
-path. Dispatch may reenter host code and destroy the entire mount. Do not access
-items after a dispatch without checking their lifetime. An accepted operation
-is distinct from eventual RPC or device-effect completion.
+Import `QtQuick`, the controls you use (a qualified import is safer) and
+`A2UI.Contract`, without a version or as `1.0`. The contract has its own version
+number, separate from the A2UI protocol version.
 
-`node.children` and child-list props are read-only models with `node` and
-`instanceId` roles. Use `ChildRepeater { model: node.children; delegate:
-ChildView { } }`; its node role fills ChildView's required input. IDs identify
-stable slots, including distinct template instances; componentId alone may
-repeat. Insert/remove/move preserve view identity. Pending/error nodes render
-nothing unless the host supplies a fallback. `ChildView.renders` distinguishes
-an empty slot; `FlexLayout` excludes empty slots from size, gap and weight.
-Use ChildView for nested references too, with `node: root.node.props.child`.
+Don't import or subclass `A2UI.Basic`. To replace a Basic component, register
+your own file for the same type.
 
-Publish natural size with `implicitWidth`/`implicitHeight`; the dispatcher sets
-actual size. Text and fields must adapt to that size. Optional real
-`contractMargin` defaults to zero logical pixels; a notify signal updates
-container layout. Optional `contractMinimumWidth` defaults to zero; rows wrap
-before shrinking a child below this width when space permits. Publish its
-notify signal for dynamic text. Do not assume a Basic leaf's 8-pixel margin. Keep model-driven
-editor synchronization separate from native edit signals to preserve selection,
-cursor and input-method composition. `EditObserver` and `ActivationObserver`
-help forward actual input without synthesizing gestures.
+## The root item
 
-The catalog's optional accessibility target names an Item-valued root property,
-then a descendant objectName, with the root as fallback. The adapter observes
-that property's notify signal and applies explicit/inferred accessibility once
-on the selected native control. Components do not consume reserved accessibility
-fields. After component completion the adapter overwrites the root objectName
-with `a2ui.<surfaceId>.<componentId>` and sets `a2uiComponentId`, `a2uiType`,
-`a2uiDataPath`, `a2uiInstanceId` and `a2uiNodeId`. Those introspection values are
-not available in Component.onCompleted; objectName can repeat for template
-rows, so use instance/node IDs when inspecting individual instances.
+The root is an `Item` with `required property Node node`. The adapter creates
+it, sizes it and destroys it. Don't destroy or reparent it, and don't keep
+references to it after the surface goes away. Everything runs on the GUI
+thread.
 
-Treat agent strings as text: set `Text.PlainText` on labels, placeholders,
-tooltips and popup delegates. `PlainControlText` supplies a plain control label.
-For Markdown, use only `SafeMarkdown.prepare()` with `Text.MarkdownText`.
-`SafeImage` accepts bounded raster sources under engine host policy; it refuses
-local file/qrc and unapproved remote sources. `SafeSvg.prepare()` accepts only
-bounded SVG path data, never an XML document. The public author helpers are
-ChildView, ChildRepeater, FlexLayout, PlainControlText, SafeImage, SafeMarkdown,
-SafeSvg, EditObserver, ActivationObserver and Node. `ViewContext.popupArea` and
-`contextItem` support popup placement and visual ancestry; factory wiring is
-C++ adapter glue. Other helpers are internal. See
-[custom catalogs](../../../docs/custom-catalogs.md) for registration, functions,
-fallback info, host ownership and local errors, and
-[host control](../../../docs/host-control.md) for withdrawal and authorization.
+`node.props` holds the component's properties with bindings already resolved:
+plain values, child nodes and models, and a boolean per action that tells you
+whether it can run. `node.metadata` changes separately from the props.
+`node.componentId` and `node.type` name the definition and its type.
+
+Parsing messages, evaluating bindings and deciding access happen elsewhere.
+A component only draws and reports user input.
+
+## Writing back and actions
+
+Call `node.write("value", value)` when the user edits something. Don't call it
+when the value changed because the agent changed it. A property path is a name
+or a nested path such as `/entry/value`.
+
+Call `node.invokeAction("confirm")` inside the handler of the user's click or
+key press, without a timer or `Qt.callLater()`. Otherwise it doesn't count as a
+user gesture.
+
+Both return false if the node is gone, and neither throws. An action can run
+host code that removes the whole surface, so check that your items still exist
+before you touch them afterwards. `true` means the action was accepted. A
+function call or device effect it starts may still fail later.
+
+## Children
+
+`node.children`, and props that hold a child list, are read-only models with
+`node` and `instanceId` roles:
+
+```qml
+ChildRepeater {
+    model: root.node.children
+    delegate: ChildView { }
+}
+```
+
+For a single child reference, use `ChildView { node: root.node.props.child }`.
+
+`instanceId` stays the same for a slot while the list changes, and every row
+of a template gets its own. Several rows can share a `componentId`. Inserting,
+removing and moving rows keeps the existing views.
+
+A child that is still loading or failed shows nothing, unless the host set a
+fallback. `ChildView.renders` is false for such an empty slot, and `FlexLayout`
+leaves empty slots out of size, gaps and weights.
+
+## Size
+
+Set `implicitWidth` and `implicitHeight` to the size the component wants. The
+parent sets the real size, and text and fields have to fit it.
+
+Two optional properties help containers lay you out. `contractMargin` is a
+`real`, 0 by default, with a notify signal. `contractMinimumWidth` is also 0 by
+default; rows wrap before they shrink a child below it. Give it a notify signal
+if it depends on text. Don't count on the 8-pixel margin that Basic components
+use.
+
+Keep updates from the model apart from the control's edit signals. Mixing them
+loses the selection, the cursor position and input method text.
+`EditObserver` and `ActivationObserver` forward real user input; neither can
+fake a gesture.
+
+## Accessibility
+
+The adapter applies `@accessibility` and the inferred name once, to one control.
+By default that is the root. A catalog entry can name a root property that holds
+the control, or the `objectName` of a child. The adapter follows the property's
+notify signal. Don't read the accessibility fields yourself.
+
+When the component has finished loading, the adapter sets the root's
+`objectName` to `a2ui.<surfaceId>.<componentId>` and adds `a2uiComponentId`,
+`a2uiType`, `a2uiDataPath`, `a2uiInstanceId` and `a2uiNodeId`. They aren't set
+yet in `Component.onCompleted`. Template rows share an `objectName`, so use
+`a2uiInstanceId` or `a2uiNodeId` to tell rows apart.
+
+## Text, images and SVG
+
+Text from the agent can contain anything. Use `Text.PlainText` for labels,
+placeholders, tooltips and popup delegates. `PlainControlText` replaces a
+control's own label with a plain one. For Markdown, pass the text through
+`SafeMarkdown.prepare()` and use `Text.MarkdownText`.
+
+`SafeImage` loads raster images within size limits and the host's URL policy.
+It refuses `file` and `qrc` URLs and remote URLs the host hasn't allowed.
+`SafeSvg.prepare()` takes SVG path data only, not an SVG document.
+
+## Public helpers
+
+`Node`, `ChildView`, `ChildRepeater`, `FlexLayout`, `PlainControlText`,
+`SafeImage`, `SafeMarkdown`, `SafeSvg`, `EditObserver` and `ActivationObserver`.
+`ViewContext.popupArea` and `ViewContext.contextItem` help place popups. The
+rest is internal.

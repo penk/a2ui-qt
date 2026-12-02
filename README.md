@@ -1,4 +1,4 @@
-# Unofficial Qt port of [A2UI](https://a2ui.org)
+# Unofficial Qt port of the [A2UI](https://a2ui.org) SDKs
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![A2UI v1.0](https://img.shields.io/badge/A2UI-v1.0-6f42c1.svg)](https://a2ui.org/specification/v1.0-a2ui/)
@@ -172,22 +172,22 @@ agent sees. See [custom catalogs](docs/custom-catalogs.md) and
 
 ## Security
 
-Agents can only use registered components and functions, and their messages are
-validated before anything is drawn. Remote images, audio, video and opening
-links are disabled by default. What an action does when the user presses a
-button is decided in your code, so check it there. See [host control](docs/host-control.md).
+Agents can only use registered components and functions, and a2ui-qt validates
+their messages before drawing anything. Remote images, audio, video and opening
+links are off by default. Your code decides what a button does, so check it
+there. See [host control](docs/host-control.md).
 
 ## Conformance
 
 The upstream [conformance suites](https://github.com/a2ui-project/a2ui/tree/main/conformance)
 run unmodified. Of the A2UI v1.0 cases we run, the core passes 603 of 612 and the
-renderer all 40. The nine failures are explained in
-[known_failures.json](tests/conformance/known_failures.json). Catalog export and
-the scaling suites are not run.
+renderer all 40. [known_failures.json](tests/conformance/known_failures.json)
+explains the nine failures. Catalog export and the scaling suites are not run.
 
 ## Status
 
-Work in progress, the API can still change. Only A2UI v1.0 is supported.
+This is a work in progress and the API can still change. Only A2UI v1.0 is
+supported.
 
 | | |
 |:---:|---|
@@ -203,7 +203,7 @@ Work in progress, the API can still change. Only A2UI v1.0 is supported.
 | ✅ | macOS (Qt 6.11) and Linux on arm64 and x86-64 (Qt 6.8) |
 | ✅ | Charts and tables with Qt Quick Shapes |
 | 🚧 | Optional Qt Graphs backend ([Qt 6.8.2 leaks under sanitizers](docs/dependencies.md#qt-graphs)) |
-| ⬜ | Event context values evaluated in the order written |
+| ⬜ | Action context entries evaluated in the order the agent wrote them |
 | ⬜ | Catalog export |
 | ⬜ | Windows, Wayland, embedded boards |
 | ⬜ | AG-UI, MCP, Qt Widgets |

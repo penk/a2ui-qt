@@ -59,8 +59,8 @@ has an outbound listener. Use `setOutboundListener({})` to release one.
 and `outbound` let you observe traffic, for example for logging; don't feed
 `inbound` back into the processor.
 
-When a connection ends, pending RPC calls are cancelled and messages queued for the
-old agent are dropped. There is no automatic reconnect and no replay. A new
+Closing a connection cancels pending function calls and drops messages queued
+for that agent. The session doesn't reconnect or replay anything; a new
 connection starts with a new handshake.
 
 All signals arrive on the thread that owns the session. A slot may delete the

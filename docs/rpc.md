@@ -64,9 +64,9 @@ can still fail later.
 
 ## Connections
 
-When the agent changes, pending calls are cancelled, queued messages for the old
-agent are dropped and cached answers are cleared. `TransportSession` does this on
-disconnect. If you use your own transport with the same listener, call
+Before a new agent takes over, the old agent's pending calls, queued messages
+and cached answers have to go. `TransportSession` clears them on disconnect. If
+you use your own transport with the same listener, call
 `MessageProcessor::cancelAgentCalls()` before accepting a new agent.
 
 ## Limits

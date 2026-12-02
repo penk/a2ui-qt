@@ -47,23 +47,20 @@ Images go through a decoder with size limits and the host's URL allowlist.
 
 ## Media
 
-Basic Catalog playback is an optional Qt Multimedia dependency. Core, Contract
-and Transport do not link it. Without Multimedia or host enablement, the same
-placeholder is shown.
+Playback is optional and lives in the Basic Catalog. Only `A2ui::Basic` links
+Qt Multimedia; Core, Contract and Transport don't. Without Qt Multimedia, or
+until the app turns playback on, `Video` and `AudioPlayer` show a placeholder.
 
-The contract supplies engine-scoped host resource policy and a bounded fetcher
-on the engine network manager's thread. A player retains its payload reservation
-until the decoder and memory device are destroyed. The Basic implementation
-passes only a validated memory device and a fixed format name to QMediaPlayer.
-A pure container parser rejects external data references, linked segments,
-attachments, playlists, unknown content and malformed lengths before a backend
-is constructed. Parsing has explicit size, depth and work bounds.
+The Play button starts a download through the engine's network manager, with
+the host's allowlist and size limits. A parser in the contract reads the
+container first and refuses anything that refers to other files or that it
+can't fully read. Only then does the player hand the bytes from memory to
+`QMediaPlayer`, with a fixed format name and no URL.
 
-The Play control is the only download entry point. Source and policy changes,
-visibility changes, unmount and engine destruction cancel the fetch and destroy
-the player synchronously. Queued completions carry a generation number and no
-payload, so cancelled downloads cannot restart playback or retain queued media
-bytes. Playback errors stay in the component and use plain text.
+Changing the source or the host settings, hiding the view, unmounting it or
+destroying the engine stops the player and the download at once. A download
+that finishes after that is thrown away. Playback errors stay in the
+component as plain text.
 
 ## Accessibility
 

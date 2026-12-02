@@ -82,11 +82,12 @@ requirements about relinking.
 
 ## Optional media
 
-`A2UI_WITH_MULTIMEDIA=OFF` excludes the playback backend and all QML files that
-import QtMultimedia. The Basic Catalog keeps its media placeholders. Only
-`A2ui::Basic` links Qt Multimedia. The installed package requires Multimedia
-when resolving Basic or Quick only if the library was built with playback.
-Core, Contract and Transport can be consumed without Qt Multimedia.
+`A2UI_WITH_MULTIMEDIA=OFF` leaves out playback and every QML file that imports
+QtMultimedia. `Video` and `AudioPlayer` then always show their placeholder.
+
+Only `A2ui::Basic` links Qt Multimedia. If the library was built with playback,
+`find_package(A2ui)` needs Qt Multimedia for the `Basic` and `Quick`
+components. `Core`, `Contract` and `Transport` never need it.
 
 ## Qt Graphs
 
