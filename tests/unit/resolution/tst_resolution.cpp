@@ -789,3 +789,139 @@ void ResolutionTest::actionReplacementInsideBatch() {
     QVERIFY(resolver.rootNode()->invokeAction(u"action"));
     QCOMPARE(events, 2);
 }
+
+
+void ResolutionTest::onDemandRows()
+{
+    auto s = surface();
+    QJsonArray rows;
+    for (int i = 0; i < 10000; ++i)
+        rows.append(QJsonObject{{QStringLiteral("name"), QString::number(i)}});
+    s->dataModel().set(JsonPointer::parse(u"/rows"), rows);
+    templateTree(*s, QJsonObject{{QStringLiteral("@path"), QStringLiteral("name")}});
+    NodeResolver resolver(*s, NodeResolver::ChildResolution::OnDemand);
+    auto *root = resolver.rootNode();
+    auto *list = root->children();
+    QCOMPARE(list->rowCount(), 10000);
+    QCOMPARE(resolver.diagnostics().mountedNodeCount, 1);
+    QCOMPARE(s->dataModel().subscriptionStats().dataPaths, 1);
+    const auto id = list->data(list->index(5000), ChildListModel::InstanceIdRole);
+    QVERIFY(!id.toString().isEmpty());
+    QCOMPARE(resolver.diagnostics().mountedNodeCount, 1);
+    QPointer<ComponentNode> retained = list->at(5000);
+    auto lease = retained->retain();
+    QCOMPARE(retained->instanceId(), id.toString());
+    QCOMPARE(retained->dataPath(), QStringLiteral("/rows/5000"));
+    QCOMPARE(value(retained, QStringLiteral("text")), QJsonValue(QStringLiteral("5000")));
+    QPointer<ComponentNode> evicted = list->at(10);
+    const auto evictedId = evicted->instanceId();
+    for (int i = 11; i < 100; ++i) QVERIFY(list->at(i));
+    QCoreApplication::processEvents();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QCOMPARE(resolver.diagnostics().mountedNodeCount, 34); // root, retained row, 32 cached rows
+    QCOMPARE(s->dataModel().subscriptionStats().dataPaths, 34);
+    QSignalSpy props(root, &ComponentNode::propsChanged), metadata(root, &ComponentNode::metadataChanged);
+    s->componentsModel().setExtension(QStringLiteral("root"), QStringLiteral("test"), true);
+    QCOMPARE(props.count(), 0);
+    QCOMPARE(metadata.count(), 1);
+    QVERIFY(!evicted);
+    QVERIFY(retained && !retained->disposed());
+    QCOMPARE(list->at(5000), retained.data());
+    auto *recreated = list->at(10);
+    QCOMPARE(recreated->instanceId(), evictedId);
+    QCOMPARE(value(recreated, QStringLiteral("text")), QJsonValue(QStringLiteral("10")));
+    retained->write(u"text", QStringLiteral("written"));
+    QCOMPARE(s->dataModel().get(JsonPointer::parse(u"/rows/5000/name")), QJsonValue(QStringLiteral("written")));
+    rows.removeLast();
+    s->dataModel().set(JsonPointer::parse(u"/rows"), rows);
+    QCOMPARE(list->at(5000), retained.data());
+    QCOMPARE(list->data(list->index(5000), ChildListModel::InstanceIdRole), id);
+    lease.reset();
+    resolver.dispose();
+    QCOMPARE(s->subscriptionStats().total(), 0);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QVERIFY(!retained);
+}
+
+void ResolutionTest::onDemandReplacementAndRollback()
+{
+    auto s = surface();
+    QJsonArray rows;
+    for (int i = 0; i < 10000; ++i)
+        rows.append(QJsonObject{{QStringLiteral("name"), QString::number(i)}});
+    s->dataModel().set(JsonPointer::parse(u"/rows"), rows);
+    templateTree(*s, QStringLiteral("before"));
+    NodeResolver resolver(*s, NodeResolver::ChildResolution::OnDemand);
+    auto *root = resolver.rootNode();
+    auto *list = root->children();
+    QPointer<ComponentNode> old = list->at(9999);
+    auto lease = old->retain();
+    const auto id = old->instanceId();
+    QSignalSpy changes(list, &QAbstractItemModel::dataChanged);
+    QSignalSpy rootProps(root, &ComponentNode::propsChanged);
+    update(*s, R"([{"id":"item","component":"TextField","label":"New","value":{"@path":"name"}}])");
+    QVERIFY(old->disposed());
+    auto *replacement = list->at(9999);
+    QCOMPARE(replacement->instanceId(), id);
+    QCOMPARE(replacement->type(), QStringLiteral("TextField"));
+    QCOMPARE(changes.count(), 1);
+    QCOMPARE(rootProps.count(), 1);
+    replacement->write(u"value", QStringLiteral("last"));
+    QCOMPARE(s->dataModel().get(JsonPointer::parse(u"/rows/9999/name")), QJsonValue(QStringLiteral("last")));
+    // Snapshot reads still expand lists for a headless consumer. A small list
+    // suffices to check shape and immutable membership across later updates.
+    s->dataModel().set(JsonPointer::parse(u"/rows"), rowCount(2));
+    const auto snapshot = root->props();
+    const auto children = snapshot.value(QStringLiteral("children")).toList();
+    QCOMPARE(children.size(), 2);
+    QVERIFY(children[0].value<ComponentNode *>());
+    s->dataModel().set(JsonPointer::parse(u"/rows"), rowCount(3));
+    QCOMPARE(snapshot.value(QStringLiteral("children")).toList().size(), 2);
+    QCOMPARE(root->props().value(QStringLiteral("children")).toList().size(), 3);
+    // Failure in a newly requested subtree must not dispose existing rows.
+    QJsonArray definitions;
+    for (int i = 0; i < 55; ++i)
+        definitions.append(QJsonObject{{QStringLiteral("id"), QStringLiteral("deep%1").arg(i)},
+            {QStringLiteral("component"), QStringLiteral("Card")},
+            {QStringLiteral("child"), QStringLiteral("deep%1").arg(i + 1)}});
+    definitions.append(parse(R"({"id":"root","component":"Column","children":["item","deep0"]})"));
+    int errors = 0;
+    auto error = s->errors().subscribe([&](const A2uiErrorInfo &) { ++errors; });
+    update(*s, definitions);
+    auto *good = list->at(0);
+    QVERIFY(good);
+    const auto count = resolver.diagnostics().mountedNodeCount;
+    QVERIFY(!list->at(1));
+    QCOMPARE(errors, 1);
+    QCOMPARE(resolver.diagnostics().mountedNodeCount, count);
+    QCOMPARE(list->at(0), good);
+    QVERIFY(!good->disposed());
+    update(*s, R"([{"id":"deep0","component":"Text","text":"fixed"}])");
+    auto *fixed = list->at(1);
+    QVERIFY(fixed);
+    QCOMPARE(value(fixed, QStringLiteral("text")), QJsonValue(QStringLiteral("fixed")));
+    resolver.dispose();
+    QCOMPARE(s->subscriptionStats().total(), 0);
+}
+
+
+void ResolutionTest::onDemandEvictionDeletesResolver()
+{
+    auto s = surface();
+    s->dataModel().set(JsonPointer::parse(u"/rows"), rowCount(1000));
+    templateTree(*s, QStringLiteral("row"));
+    auto resolver = std::make_unique<NodeResolver>(*s, NodeResolver::ChildResolution::OnDemand);
+    auto *list = resolver->rootNode()->children();
+    for (int i = 0; i < 100; ++i) {
+        auto *row = list->at(i);
+        if (i == 50) row->addCleanup([&] {
+            resolver.reset();
+            // Reclaim other cached rows while the eviction callback is active.
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        });
+    }
+    QCoreApplication::processEvents();
+    QVERIFY(!resolver);
+    QCOMPARE(s->subscriptionStats().total(), 0);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+}

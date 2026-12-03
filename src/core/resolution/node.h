@@ -43,9 +43,20 @@ public:
     QHash<int, QByteArray> roleNames() const override;
     ComponentNode *at(int) const;
 private:
+    struct Entry {
+        QString key, instance, component, scope;
+        std::optional<qsizetype> index;
+        QPointer<ComponentNode> node;
+        quint64 generation = 0;
+        bool operator==(const Entry &) const = default;
+    };
     struct Sequence;
     std::unique_ptr<Sequence> d;
-    void reconcile(const QList<ComponentNode *> &);
+    void reconcile(const QList<Entry> &);
+    Entry prepare(QString key, QString component, QString scope,
+                  std::optional<qsizetype> index, ComponentNode *node = nullptr) const;
+    QPointer<ComponentNode> m_owner;
+
     friend struct resolution::ResolverState;
     friend class GenericBinder;
 };
@@ -72,6 +83,10 @@ public:
     QString catalogId() const;
     bool isPlaceholder() const; bool disposed() const; QVariant impl() const;
     QVariantMap props() const; QVariant metadata() const;
+    // Same resolved values, with structural lists represented by live models.
+    QVariantMap propsWithChildModels() const;
+    // Keeps a demand-resolved row alive. Does not count as a subscription.
+    [[nodiscard]] std::shared_ptr<void> retain();
     ChildListModel *children() const;
     ChildListModel *childList(QStringView propertyPath) const;
     void write(QStringView propertyPath, QJsonValue);
@@ -96,6 +111,7 @@ private:
     std::shared_ptr<resolution::NodeData> d;
     friend struct resolution::ResolverState;
     friend class GenericBinder;
+    friend class ChildListModel;
     friend class NodeAction;
     friend class NodeResolver;
 };
@@ -108,7 +124,9 @@ class A2UICORE_EXPORT NodeResolver : public QObject {
     Q_OBJECT
     Q_PROPERTY(a2ui::ComponentNode *rootNode READ rootNode NOTIFY rootNodeChanged)
 public:
+    enum class ChildResolution { Eager, OnDemand };
     explicit NodeResolver(SurfaceModel &, QObject *parent = nullptr);
+    NodeResolver(SurfaceModel &, ChildResolution, QObject *parent = nullptr);
     ~NodeResolver() override;
     ComponentNode *rootNode() const;
     SubscriptionStats subscriptionStats() const;

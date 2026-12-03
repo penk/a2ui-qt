@@ -736,7 +736,8 @@ and cleanup callbacks use the owner thread.
 
 | NodeResolver member | Description |
 | --- | --- |
-| `explicit NodeResolver(SurfaceModel &, QObject *parent = nullptr)` | Starts resolution for a live surface. |
+| `explicit NodeResolver(SurfaceModel &, QObject *parent = nullptr)` | Starts eager resolution for a live surface. |
+| `NodeResolver(SurfaceModel &, ChildResolution, QObject *parent = nullptr)` | Selects `ChildResolution::Eager` or `ChildResolution::OnDemand` for structural child lists. |
 | `rootNode()` | Returns a borrowed current root. |
 | `rootNodeChanged()` | Signals root replacement. |
 | `subscriptionStats()`, `diagnostics()` | Return accounting and `NodeResolverDiagnostics`. |
@@ -754,7 +755,9 @@ only while their resolver or mount keeps them alive.
 | `type()`, `catalogId()`, `dataPath()` | Read resolved dispatch identity and data scope. |
 | `state()`, `isPlaceholder()`, `disposed()` | Inspect `Resolved`, `Pending`, `UnknownType`, `Cyclic` and disposal state. |
 | `impl()` | Returns the resolved catalog entry in a QVariant. |
-| `props()`, `metadata()` | Return separate snapshots of properties and envelope metadata. |
+| `props()`, `metadata()` | Return separate snapshots of properties and envelope metadata; `props()` expands child lists into node-pointer lists. |
+| `propsWithChildModels() const` | Returns resolved properties with structural child lists represented by their live `ChildListModel *`, including nested slots. |
+| `std::shared_ptr<void> retain()` | Returns an owner-thread lifetime token that prevents cache eviction of this node and its ancestors; it does not count as a subscription. |
 | `children()`, `childList(QStringView propertyPath) const` | Borrow resolved child-list models. |
 | `write(QStringView propertyPath, QJsonValue)` | Writes through a writable property capability. |
 | `invokeAction(QStringView propertyPath, ActionDispatchOptions = {}, ActivationIntent = ActivationIntent::Passive)` | Dispatches an action; returns `bool`. |
@@ -780,9 +783,24 @@ or destroy owners. `NodeConnectionKind` has `Props`, `Metadata` and `QuickBridge
 and `InstanceIdRole`, exposed as `node` and `instanceId`. Its `at(int)` returns
 a `ComponentNode *` without transferring ownership. It implements
 `rowCount()`, `data()` and `roleNames()`. Insert/remove/move notifications
-preserve list identity.
+preserve list identity; these models never reset.
+
+Quick uses `ChildResolution::OnDemand`: `at()` and `NodeRole` resolve the
+requested row; row counts and instance IDs do not create nodes. Consumers that
+read all rows receive all nodes. The original constructor remains eager.
+
+Row pointers are borrowed. Hold a `retain()` token across event turns to prevent
+cache eviction. Core caches at most 32 unleased list nodes plus their single-child
+subtrees. Retained descendants protect their ancestors. An evicted row gets a new
+node with the same instance ID when requested again. Removal, replacement and
+unmount revoke endpoints and subscriptions even while a token remains.
+
+`props()` returns immutable snapshots and expands child lists into node-pointer
+lists. `propsWithChildModels()` returns live child models without expanding them.
+Quick facades retain rows until the engine collects the facades.
+
 `GenericBinder::bind(ComponentNode &)` returns a `QVariantMap` using the
-schema's binding plan. Adapters consume resolved snapshots through this API.
+schema's binding plan inside Core. Adapters consume the Node API.
 
 ### Version and export headers
 
@@ -1016,6 +1034,7 @@ Do not destroy or reparent them, or keep them after the mount ends.
 | `bool invokeAction(QString property, QVariantMap options = {}) noexcept` | Dispatches a native gesture synchronously; options may carry action metadata. |
 | `propsChanged()`, `metadataChanged()`, `identityChanged()` | Notify property, metadata and identity changes. |
 | `source()`, `setSource(NodeSource *source)` | C++ bridge wiring; the source is borrowed. |
+| `Node(NodeSource *, QObject *, bool deferChildren)`, `completeCreation()` | Host construction hook: defer initial child rows, then publish them synchronously after constructing the implementation. |
 
 The C++ constructor is `explicit Node(NodeSource *source = nullptr, QObject
 *parent = nullptr)`. QML receives Nodes from its host bridge. Call `write()`
@@ -1147,9 +1166,11 @@ tests). These C++ interfaces belong to the GUI thread.
 | `NodeSource::props()`, `metadata()`, `componentId()`, `type()`, `children()` | Pure virtual snapshot and borrowed-model accessors. |
 | `NodeSource::write(const QString &property, const QVariant &value)` | Pure virtual edit endpoint returning `bool`. |
 | `NodeSource::invokeAction(const QString &property, const QVariantMap &options)` | Pure virtual action endpoint returning `bool`. |
+| `NodeSource::lazyChildren() const` | Optional opt-in for child models whose ID reads do not resolve nodes; defaults to `false`. |
+| `NodeSource::retain()` | Optional opaque lifetime token for a facade; the default returns an empty `std::shared_ptr<void>`. |
 | `NodeSource::observeMetadata(bool observed)` | Optional metadata lease hook; default does nothing. |
 | `NodeSource::propsChanged()`, `metadataChanged()`, `identityChanged()`, `childrenChanged()` | Bridge notifications. |
-| `ChildrenModel::setSource(QAbstractItemModel *source)` | Borrows a source model and maintains stable Node facades per instance ID. |
+| `ChildrenModel::setSource(QAbstractItemModel *source, bool lazy = false)` | Borrows a source model; `lazy = true` creates facades on `NodeRole` reads and retains facade identity while referenced. The default prepares facades eagerly. |
 | `ChildrenModel::rowCount()`, `data()`, `roleNames()` | Implements `node` and `instanceId` roles through `NodeRole` and `InstanceIdRole`. |
 | `AbstractNodeView::hasContents()` | Pure virtual visual-content state. |
 | `AbstractNodeView::contractMargin()`, `contractMinimumWidth()` | Virtual layout constraints, both defaulting to zero. |

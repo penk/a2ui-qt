@@ -174,3 +174,13 @@ foreach(test IN ITEMS accessibility readability)
     set_tests_properties(quick-${test} PROPERTIES TIMEOUT 120 ENVIRONMENT
         "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic;QT_QUICK_BACKEND=software")
 endforeach()
+
+qt_add_executable(tst-list-scaling tst_list_scaling.cpp)
+target_link_libraries(tst-list-scaling PRIVATE A2uiQuick Qt6::Test Qt6::QuickControls2)
+target_compile_definitions(tst-list-scaling PRIVATE
+    A2UI_QML_DIR="${PROJECT_BINARY_DIR}/qml" A2UI_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+a2ui_target_defaults(tst-list-scaling)
+add_dependencies(tst-list-scaling A2uiQuickplugin A2uiContractplugin A2uiBasicplugin)
+add_test(NAME list-scaling COMMAND tst-list-scaling)
+set_tests_properties(list-scaling PROPERTIES TIMEOUT 60 ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic;QT_QUICK_BACKEND=software")

@@ -80,7 +80,7 @@ QVariantMap GenericBinder::bind(ComponentNode &node) {
     const auto weakData = std::weak_ptr<NodeData>(data);
     QSet<QString> usedBindings, usedActions, usedTemplates, usedLists;
     QMap<QString, ComponentNode *> childSlots;
-    QMap<QString, QList<ComponentNode *>> lists;
+    QMap<QString, QList<ChildListModel::Entry>> lists;
     QVariantMap normalized;
     QJsonArray checkRules;
     auto binding = [&](QString path, QJsonValue payload, PropertyKind kind, EvaluationUse use,
@@ -135,13 +135,25 @@ QVariantMap GenericBinder::bind(ComponentNode &node) {
         if (kind == PropertyKind::ChildList) {
             usedLists.insert(path);
             if (!data->lists.contains(path)) data->lists.insert(path, new ChildListModel(&node));
-            QVariantList values; QList<ComponentNode *> nodes;
+            auto *model = data->lists.value(path);
+            model->m_owner = &node;
+            QVariantList values; QList<ChildListModel::Entry> nodes;
+            auto listChild = [&](const QString &key, const QString &component, const QString &scope,
+                                 std::optional<qsizetype> index) {
+                ComponentNode *mounted = nullptr;
+                if (!resolver->onDemand || data->childSlots.contains(key)) {
+                    mounted = child(key, component, scope, index).value<ComponentNode *>();
+                    if (mounted && resolver->onDemand) mounted->d->lazy = true;
+                }
+                nodes.append(model->prepare(key, component, scope, index, mounted));
+                if (!resolver->onDemand) values.append(QVariant::fromValue(mounted));
+            };
             if (payload.isArray()) {
                 QHash<QString, int> occurrences;
                 for (const auto &id : payload.toArray()) {
                     const QString name = id.toString();
                     const auto key = path + QStringLiteral("/id:%1:%2:%3").arg(name.size()).arg(name).arg(occurrences[name]++);
-                    const auto v = child(key, name, data->scope, data->index); values.append(v); nodes.append(v.value<ComponentNode *>());
+                    listChild(key, name, data->scope, data->index);
                 }
             } else {
                 const auto spec = payload.toObject(); const auto templatePath = spec.value(QStringLiteral("path")).toString();
@@ -173,12 +185,17 @@ QVariantMap GenericBinder::bind(ComponentNode &node) {
                 const auto scope = context.resolvePath(templatePath);
                 for (qsizetype i = 0; i < watch->count; ++i) {
                     const QString key = path + QStringLiteral("/index:%1").arg(i);
-                    const auto v = child(key, spec.value(QStringLiteral("componentId")).toString(), scope.child(QString::number(i)).toString(), i);
-                    values.append(v); nodes.append(v.value<ComponentNode *>());
+                    listChild(key, spec.value(QStringLiteral("componentId")).toString(), scope.child(QString::number(i)).toString(), i);
                 }
             }
             lists.insert(path, nodes);
-            return values;
+            if (!resolver->onDemand) return values;
+            ChildListValue value{model, {}, {}};
+            for (const auto &entry : nodes) {
+                value.instances.append(entry.instance);
+                value.generations.append(entry.generation);
+            }
+            return QVariant::fromValue(value);
         }
         if (kind == PropertyKind::CheckRules || (plan.items && plan.items->kind == PropertyKind::CheckRules)) {
             QJsonArray results, errors; bool valid = true;

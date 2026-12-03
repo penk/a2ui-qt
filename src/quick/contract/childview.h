@@ -4,6 +4,7 @@
 #pragma once
 
 #include "viewfactory.h"
+#include <QJSValue>
 
 namespace a2ui::quick::contract {
 class A2UICONTRACT_EXPORT ChildView : public QQuickItem
@@ -40,6 +41,7 @@ private:
     void rebuild();
     void sync();
     QPointer<Node> m_node;
+    QJSValue m_nodeReference;
     QPointer<AbstractNodeView> m_view;
     QPointer<ViewFactory> m_factory;
     QPointer<Node> m_viewNode;

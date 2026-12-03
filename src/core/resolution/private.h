@@ -9,6 +9,14 @@
 #include <QJsonArray>
 
 namespace a2ui::resolution {
+// Internal immutable membership token. Public props() expands it into a node
+// list; adapter snapshots expose its model without touching unseen rows.
+struct ChildListValue {
+    ChildListModel *model = nullptr;
+    QStringList instances;
+    QList<quint64> generations;
+    bool operator==(const ChildListValue &) const = default;
+};
 struct Endpoint {
     bool active = true;
     QPointer<ComponentNode> node;
@@ -39,6 +47,10 @@ struct NodeData {
     int depth = 0;
     std::optional<qsizetype> index;
     bool disposed = false, initial = true, retiring = false;
+    bool lazy = false;
+    qsizetype retainedSubtree = 0;
+    quint64 lastAccess = 0;
+    QString slot;
     std::optional<ComponentModel> definition;
     QVariant impl, metadata;
     QVariantMap props;
@@ -89,6 +101,8 @@ struct ResolverState : std::enable_shared_from_this<ResolverState> {
     std::shared_ptr<SurfaceLifetime::ResolverObserver> observer;
     QMetaObject::Connection teardown;
     bool disposed = false, rootDirty = false;
+    bool onDemand = false, trimQueued = false;
+    quint64 accessClock = 0;
     qsizetype liveCount = 0, lastResolved = 0, propsEmissions = 0;
     QHash<QString, QSet<ComponentNode *>> instances;
     QSet<ComponentNode *> dirty, retryDirty;
@@ -96,7 +110,7 @@ struct ResolverState : std::enable_shared_from_this<ResolverState> {
     std::vector<ComponentNode *> retired, created;
     std::vector<NodeBackup> journal;
     std::vector<std::shared_ptr<Endpoint>> deactivate;
-    struct ListUpdate { QPointer<ChildListModel> list; QList<ComponentNode *> nodes; };
+    struct ListUpdate { QPointer<ChildListModel> list; QList<ChildListModel::Entry> nodes; };
     std::vector<ListUpdate> listUpdates;
     quint64 nextInstance = 0;
     struct Publication { QPointer<ComponentNode> node; bool props, metadata; int depth; };
@@ -106,7 +120,11 @@ struct ResolverState : std::enable_shared_from_this<ResolverState> {
     void schedule(ComponentNode *);
     void flush();
     ComponentNode *mount(ComponentNode *, QString key, QString component, QString scope,
-                         std::optional<qsizetype> index, ComponentNode *old = nullptr);
+                         std::optional<qsizetype> index, ComponentNode *old = nullptr, QString instance = {});
+    ComponentNode *materialize(ComponentNode *, const ChildListModel::Entry &);
+    void queueTrim();
+    void trim();
+    void commit(bool recover = true);
     void refresh(ComponentNode *);
     void reportPlaceholder(ComponentNode *);
     void rollback(ComponentNode *);
@@ -118,3 +136,5 @@ struct ResolverState : std::enable_shared_from_this<ResolverState> {
 QString propertyPath(QStringView);
 QVariant propertyAt(const QVariantMap &, QStringView);
 }
+
+Q_DECLARE_METATYPE(a2ui::resolution::ChildListValue)

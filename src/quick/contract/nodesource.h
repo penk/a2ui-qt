@@ -4,6 +4,7 @@
 #pragma once
 
 #include <QObject>
+#include <memory>
 #include <QAbstractItemModel>
 #include <QVariantMap>
 #include "a2uicontract_export.h"
@@ -20,11 +21,15 @@ class A2UICONTRACT_EXPORT NodeSource : public QObject
     Q_OBJECT
 public:
     using QObject::QObject;
+    // An owning facade keeps a demand-resolved source alive with this token.
+    virtual std::shared_ptr<void> retain() { return {}; }
     virtual QVariantMap props() const = 0;
     virtual QVariant metadata() const = 0;
     virtual QString componentId() const = 0;
     virtual QString type() const = 0;
     virtual QAbstractItemModel *children() const = 0;
+    // Opt in only when stable IDs can be read without resolving row nodes.
+    virtual bool lazyChildren() const { return false; }
     virtual bool write(const QString &property, const QVariant &value) = 0;
     virtual bool invokeAction(const QString &property, const QVariantMap &options) = 0;
     // A bridge may acquire/release a metadata lease here. No initial emission

@@ -7,9 +7,29 @@
 #include <QJSValue>
 
 namespace a2ui::quick::contract {
-Node::Node(NodeSource *source, QObject *parent) : QObject(parent), m_children(new ChildrenModel(this))
+Node::Node(NodeSource *source, QObject *parent) : Node(source, parent, false) {}
+Node::Node(NodeSource *source, QObject *parent, bool deferChildren)
+    : QObject(parent), m_children(new ChildrenModel(this)), m_deferChildren(deferChildren)
 {
     setSource(source);
+}
+void Node::attachChildren(ChildrenModel *model, QAbstractItemModel *source, bool lazy)
+{
+    if (m_deferChildren) m_pendingChildren.insert(model, {model, source, lazy});
+    else {
+        m_pendingChildren.remove(model);
+        model->setSource(source, lazy);
+    }
+}
+void Node::completeCreation()
+{
+    if (!std::exchange(m_deferChildren, false)) return;
+    QPointer<Node> alive(this);
+    while (!m_pendingChildren.isEmpty()) {
+        const auto entry = m_pendingChildren.take(m_pendingChildren.begin().key());
+        if (entry.model) entry.model->setSource(entry.source, entry.lazy);
+        if (!alive) return;
+    }
 }
 Node::~Node()
 {
@@ -31,16 +51,17 @@ void Node::setSource(NodeSource *source)
     for (const auto &c : std::as_const(m_connections))
         disconnect(c);
     m_connections.clear();
+    m_retention = source ? source->retain() : nullptr;
     m_source = source;
     if (source) {
         m_connections << connect(source, &NodeSource::propsChanged, this, &Node::refresh);
         m_connections << connect(source, &NodeSource::identityChanged, this, &Node::identityChanged);
         m_connections << connect(source, &NodeSource::childrenChanged, this,
-            [this] { m_children->setSource(m_source->children()); });
+            [this] { attachChildren(m_children, m_source->children(), m_source->lazyChildren()); });
         m_connections << connect(source, &QObject::destroyed, this, [this] {
             QPointer<Node> alive(this);
             m_observingMetadata = false;
-            m_children->setSource(nullptr);
+            attachChildren(m_children, nullptr, false);
             if (!alive) return;
             refresh();
             if (!alive) return;
@@ -49,7 +70,7 @@ void Node::setSource(NodeSource *source)
         });
     }
     QPointer<Node> alive(this);
-    m_children->setSource(source ? source->children() : nullptr);
+    attachChildren(m_children, source ? source->children() : nullptr, source && source->lazyChildren());
     if (!alive) return;
     refresh();
     if (!alive) return;
@@ -111,7 +132,7 @@ QVariant Node::unwrap(const QVariant &value, const QString &slot, QSet<QString> 
         if (!proxy)
             proxy = new ChildrenModel(this);
         QPointer<ChildrenModel> stable = proxy;
-        stable->setSource(model);
+        attachChildren(stable, model, m_source && m_source->lazyChildren());
         return alive ? QVariant::fromValue(static_cast<QAbstractItemModel *>(stable.data())) : QVariant{};
     }
     if (value.metaType() == QMetaType::fromType<QVariantMap>()) {
@@ -153,6 +174,7 @@ void Node::refresh()
     }
     for (auto it = m_lists.begin(); it != m_lists.end();) {
         if (!live.contains(it.key())) {
+            m_pendingChildren.remove(it.value());
             it.value()->deleteLater();
             it = m_lists.erase(it);
         } else { ++it; }

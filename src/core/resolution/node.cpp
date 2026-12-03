@@ -87,7 +87,54 @@ ComponentNode::NodeState ComponentNode::state() const { return d->state; }
 bool ComponentNode::isPlaceholder() const { return d->state != Resolved; }
 bool ComponentNode::disposed() const { return d->disposed; }
 QVariant ComponentNode::impl() const { return d->impl; }
-QVariantMap ComponentNode::props() const { return d->props; }
+static QVariant snapshotChildren(const QVariant &value, bool models, const ComponentNode *owner = nullptr, const QString &path = {})
+{
+    if (models && owner && !path.isEmpty())
+        if (auto *list = owner->childList(path)) return QVariant::fromValue(list);
+    if (value.metaType() == QMetaType::fromType<ChildListValue>()) {
+        const QPointer<ChildListModel> list = value.value<ChildListValue>().model;
+        if (models) return QVariant::fromValue(list.data());
+        QVariantList result;
+        for (int i = 0; list && i < list->rowCount(); ++i) {
+            auto *node = list->at(i);
+            result.append(QVariant::fromValue(node));
+        }
+        return result;
+    }
+    if (value.metaType() == QMetaType::fromType<QVariantMap>()) {
+        auto map = value.toMap();
+        for (auto it = map.begin(); it != map.end(); ++it)
+            it.value() = snapshotChildren(it.value(), models, owner, JsonPointer::parse(path).child(it.key()).toString());
+        return map;
+    }
+    if (value.metaType() == QMetaType::fromType<QVariantList>()) {
+        auto list = value.toList();
+        for (qsizetype i = 0; i < list.size(); ++i)
+            list[i] = snapshotChildren(list[i], models, owner, path + QLatin1Char('/') + QString::number(i));
+        return list;
+    }
+    return value;
+}
+QVariantMap ComponentNode::props() const {
+    if (auto r = d->resolver.lock(); r && !r->onDemand) return d->props;
+    return snapshotChildren(d->props, false).toMap();
+}
+QVariantMap ComponentNode::propsWithChildModels() const { return snapshotChildren(d->props, true, this).toMap(); }
+std::shared_ptr<void> ComponentNode::retain()
+{
+    if (d->disposed) return {};
+    std::vector<std::weak_ptr<NodeData>> ancestors;
+    for (auto *node = this; node; node = node->d->parent) {
+        ancestors.emplace_back(node->d);
+    }
+    for (const auto &weak : ancestors) if (auto data = weak.lock()) ++data->retainedSubtree;
+    return std::shared_ptr<void>(d.get(), [ancestors = std::move(ancestors)](void *) {
+        for (const auto &weak : ancestors) if (auto data = weak.lock()) {
+            --data->retainedSubtree;
+            if (auto resolver = data->resolver.lock()) resolver->queueTrim();
+        }
+    });
+}
 QVariant ComponentNode::metadata() const { return d->metadata; }
 ChildListModel *ComponentNode::children() const { return d->lists.value(QStringLiteral("/children"), d->empty); }
 ChildListModel *ComponentNode::childList(QStringView path) const { return d->lists.value(propertyPath(path), nullptr); }
@@ -145,7 +192,11 @@ Subscription ComponentNode::trackConnection(QMetaObject::Connection connection, 
     data->connectionLeases.emplace(id, lease);
     return Subscription(lease);
 }
-NodeResolver::NodeResolver(SurfaceModel &surface, QObject *parent) : QObject(parent), d(std::make_shared<ResolverState>(surface)) {
+NodeResolver::NodeResolver(SurfaceModel &surface, QObject *parent)
+    : NodeResolver(surface, ChildResolution::Eager, parent) {}
+NodeResolver::NodeResolver(SurfaceModel &surface, ChildResolution childResolution, QObject *parent)
+    : QObject(parent), d(std::make_shared<ResolverState>(surface)) {
+    d->onDemand = childResolution == ChildResolution::OnDemand;
     qRegisterMetaType<ResolvedBinding>(); qRegisterMetaType<WritableBinding>(); qRegisterMetaType<NodeAction>(); qRegisterMetaType<ComponentApi>();
     const auto state = d;
     state->object = this;

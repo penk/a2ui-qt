@@ -248,7 +248,7 @@ void NodeView::refreshOnce()
                 // A virtualized delegate may outlive its model facade during a
                 // native notification. Give its QML bindings a facade owned by
                 // the implementation, backed by the same shared source bridge.
-                m_implementationFacade = new contract::Node(m_node ? m_node->source() : nullptr, object);
+                m_implementationFacade = new contract::Node(m_node ? m_node->source() : nullptr, object, true);
             }
             component->setInitialProperties(object, fallback ? QVariantMap{{QStringLiteral("info"), info}}
                 : QVariantMap{{QStringLiteral("node"), QVariant::fromValue(m_implementationFacade.data())}});
@@ -302,6 +302,11 @@ void NodeView::refreshOnce()
         creationFailed(component, catalogId, type, fallback, component->errorString());
         if (!active()) return;
     }
+    // QML construction must finish before a view can request its children.
+    // Otherwise an item view fills its viewport with incomplete zero-size rows.
+    // Keep the model object stable and publish rows synchronously here.
+    if (m_implementationFacade) m_implementationFacade->completeCreation();
+    if (!active()) return;
     sync();
     if (!active()) return;
     emit hasContentsChanged();
@@ -313,6 +318,13 @@ void NodeView::refreshOnce()
     emit accessibilityChanged();
     if (!active()) return;
     m_context->drain();
+    if (active()) polishContents();
+}
+void NodeView::polishContents()
+{
+    QPointer<NodeView> alive(this);
+    if (m_item) m_item->ensurePolished();
+    if (alive) sync();
 }
 void NodeView::creationFailed(QQmlComponent *component, const QString &catalog, const QString &type, bool fallback, QString reason)
 {

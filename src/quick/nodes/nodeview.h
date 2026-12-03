@@ -36,6 +36,8 @@ protected:
 private slots:
     void retargetAccessibility();
 private:
+    void polishContents();
+    friend class SurfaceContext;
     void clear();
     void refreshOnce();
     void sync();

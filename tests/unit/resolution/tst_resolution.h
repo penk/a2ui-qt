@@ -6,6 +6,9 @@
 class ResolutionTest : public QObject {
     Q_OBJECT
 private slots:
+    void onDemandRows();
+    void onDemandEvictionDeletesResolver();
+    void onDemandReplacementAndRollback();
     void multipleSchemaCheckListsAggregate();
     void orderedCheckResultsAndMalformedFields();
     void childPublishesBeforeTemplateParent();

@@ -24,15 +24,17 @@ public:
     ComponentSource(ComponentNode *node, SourcePool *pool);
     ComponentNode *coreNode() const { return m_node; }
     QVariantMap props() const override;
+    std::shared_ptr<void> retain() override;
     QVariant metadata() const override;
     QString componentId() const override;
     QString type() const override;
     QAbstractItemModel *children() const override;
+    bool lazyChildren() const override { return true; }
     bool write(const QString &, const QVariant &) override;
     bool invokeAction(const QString &, const QVariantMap &) override;
     void observeMetadata(bool) override;
 private:
-    QVariant unwrap(const QVariant &, const QString &propertyPath = {}) const;
+    QVariant unwrap(const QVariant &) const;
     QPointer<ComponentNode> m_node;
     SourcePool *m_pool;
     mutable QHash<ChildListModel *, QAbstractItemModel *> m_lists;

@@ -3,9 +3,15 @@
 
 #include "childrenmodel.h"
 #include <algorithm>
+#include <QQmlEngine>
 
 namespace a2ui::quick::contract {
 ChildrenModel::ChildrenModel(QObject *parent) : QAbstractListModel(parent) {}
+ChildrenModel::~ChildrenModel()
+{
+    // Also covers C++ consumers that read roles without creating JS wrappers.
+    for (const auto &entry : std::as_const(m_entries)) delete entry.node.data();
+}
 int ChildrenModel::rowCount(const QModelIndex &parent) const
 {
     return parent.isValid() ? 0 : m_entries.size();
@@ -14,9 +20,18 @@ QVariant ChildrenModel::data(const QModelIndex &index, int role) const
 {
     if (!index.isValid() || index.row() < 0 || index.row() >= m_entries.size())
         return {};
+    if (index.model() != this || index.column() != 0) return {};
+    if (role == NodeRole) {
+        auto *self = const_cast<ChildrenModel *>(this);
+        if (!m_entries[index.row()].node) {
+            QPointer<ChildrenModel> alive(self);
+            const auto next = self->entry(index.row(), true);
+            if (!alive || !next.node) return {};
+            self->m_entries[index.row()] = next;
+        }
+        return QVariant::fromValue(m_entries[index.row()].node.data());
+    }
     const auto &e = m_entries[index.row()];
-    if (role == NodeRole)
-        return QVariant::fromValue(e.node);
     if (role == InstanceIdRole)
         return e.id;
     return {};
@@ -25,7 +40,7 @@ QHash<int, QByteArray> ChildrenModel::roleNames() const
 {
     return {{NodeRole, "node"}, {InstanceIdRole, "instanceId"}};
 }
-ChildrenModel::Entry ChildrenModel::entry(int row)
+ChildrenModel::Entry ChildrenModel::entry(int row, bool materialize)
 {
     QPointer<ChildrenModel> alive(this);
     const auto model = m_source;
@@ -33,9 +48,21 @@ ChildrenModel::Entry ChildrenModel::entry(int row)
     if (!model || row < 0 || row >= model->rowCount()) return {};
     const auto index = model->index(row, 0);
     const auto id = model->data(index, m_idRole).toString();
+    if (!materialize) return {id, nullptr};
     auto *source = qobject_cast<NodeSource *>(model->data(index, m_nodeRole).value<QObject *>());
     if (!alive || !model || m_source != model || m_revision != revision) return {};
-    QPointer<Node> facade = new Node(source, this);
+    QPointer<Node> facade = new Node(source);
+    // The delegate's JS reference owns this facade. The model remembers only a
+    // weak pointer, so collected offscreen delegates release their source lease.
+    QQmlEngine::setObjectOwnership(facade, QQmlEngine::JavaScriptOwnership);
+    // A native ChildView property can receive the role without evaluating JS.
+    // Create its wrapper so JavaScriptOwnership also covers that delegate form.
+    for (auto *owner = static_cast<QObject *>(this); owner; owner = owner->parent()) {
+        if (auto *engine = qmlEngine(owner)) {
+            engine->newQObject(facade);
+            break;
+        }
+    }
     // Source lookup and facade construction can reenter model code. Never
     // publish a row obtained from a deleted, retargeted or mutated source.
     if (!alive || !model || m_source != model || m_revision != revision
@@ -53,18 +80,26 @@ void ChildrenModel::refresh(int first, int last)
     if (!model || first < 0 || last >= m_entries.size()) return;
     for (int row = first; row <= last; ++row) {
         const auto modelIndex = model->index(row, 0);
+        if (!m_entries[row].node) {
+            const auto id = model->data(modelIndex, m_idRole).toString();
+            if (!alive || !model || m_source != model || m_revision != revision || row >= m_entries.size()) return;
+            m_entries[row].id = id;
+            continue;
+        }
         auto *source = qobject_cast<NodeSource *>(model->data(modelIndex, m_nodeRole).value<QObject *>());
         if (!alive || !model || m_source != model || m_revision != revision || row >= m_entries.size()) return;
         QPointer<Node> facade = m_entries[row].node;
         facade->setSource(source);
         if (!alive || !model || m_source != model || m_revision != revision || !facade) return;
-        m_entries[row].id = model->data(model->index(row, 0), m_idRole).toString();
+        const auto id = model->data(model->index(row, 0), m_idRole).toString();
+        if (!alive || !model || m_source != model || m_revision != revision || row >= m_entries.size()) return;
+        m_entries[row].id = id;
     }
     emit dataChanged(index(first), index(last), {NodeRole, InstanceIdRole});
 }
-void ChildrenModel::setSource(QAbstractItemModel *source)
+void ChildrenModel::setSource(QAbstractItemModel *source, bool lazy)
 {
-    if (m_source == source)
+    if (m_source == source && m_lazy == lazy)
         return;
     QPointer<ChildrenModel> alive(this);
     QPointer<QAbstractItemModel> sourceGuard(source);
@@ -74,6 +109,7 @@ void ChildrenModel::setSource(QAbstractItemModel *source)
     m_connections.clear();
     // Reconcile a replacement model by stable key as well (no reset).
     m_source = source;
+    m_lazy = lazy;
     m_nodeRole = m_idRole = -1;
     if (source) {
         const auto roles = source->roleNames();
@@ -85,6 +121,7 @@ void ChildrenModel::setSource(QAbstractItemModel *source)
     QSet<QString> wanted;
     for (int row = 0; row < count; ++row) {
         const auto id = source->data(source->index(row, 0), m_idRole).toString();
+        if (!alive || !sourceGuard || m_revision != revision) return;
         ids.append(id);
         wanted.insert(id);
     }
@@ -148,9 +185,9 @@ void ChildrenModel::setSource(QAbstractItemModel *source)
         const int first = row;
         QList<Entry> added;
         while (row < count && !retained.contains(ids[row])) {
-            const auto next = entry(row);
-            if (!alive || !sourceGuard || m_revision != revision || !next.node) {
-                for (const auto &prepared : added) prepared.node->deleteLater();
+            const auto next = entry(row, !m_lazy);
+            if (!alive || !sourceGuard || m_revision != revision) {
+                for (const auto &prepared : added) if (prepared.node) prepared.node->deleteLater();
                 return;
             }
             added.append(next);
@@ -176,9 +213,9 @@ void ChildrenModel::setSource(QAbstractItemModel *source)
             const auto revision = m_revision;
             QList<Entry> prepared;
             for (int row = first; row <= last; ++row) {
-                const auto next = entry(row);
-                if (!alive || !model || m_source != model || m_revision != revision || !next.node) {
-                    for (const auto &entry : prepared) entry.node->deleteLater();
+                const auto next = entry(row, !m_lazy);
+                if (!alive || !model || m_source != model || m_revision != revision) {
+                    for (const auto &entry : prepared) if (entry.node) entry.node->deleteLater();
                     return;
                 }
                 prepared.append(next);

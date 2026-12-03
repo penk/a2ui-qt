@@ -13,7 +13,7 @@
 namespace a2ui::quick {
 SurfaceContext::SurfaceContext(A2uiSurface *view, SurfaceModel *model, QQmlEngine *qmlEngine)
     : ViewFactory(nullptr), host(view), surface(model), engine(qmlEngine),
-      registry(&ImplementationRegistry::forEngine(qmlEngine)), popups(new PopupContainment(view, this)), resolver(*model), sources(), rootFacade()
+      registry(&ImplementationRegistry::forEngine(qmlEngine)), popups(new PopupContainment(view, this)), resolver(*model, NodeResolver::ChildResolution::OnDemand), sources(), rootFacade()
 {
     connect(popups, &PopupContainment::areaChanged, this, &contract::ViewFactory::popupAreaChanged);
     if (!host) return;
@@ -71,9 +71,18 @@ void SurfaceContext::drain()
     QPointer<SurfaceContext> alive(this);
     m_draining = true;
     while (!m_pending.empty()) {
-        const auto view = m_pending.front(); m_pending.pop_front();
-        if (view) view->refresh();
-        if (!alive) return;
+        std::vector<QPointer<NodeView>> created;
+        while (!m_pending.empty()) {
+            const auto view = m_pending.front(); m_pending.pop_front();
+            if (view) { view->refresh(); created.push_back(view); }
+            if (!alive) return;
+        }
+        // A virtual view needs the row's extent before requesting the next row.
+        // Complete descendant layouts first, then their containing layouts.
+        for (auto it = created.rbegin(); it != created.rend(); ++it) {
+            if (*it) (*it)->polishContents();
+            if (!alive) return;
+        }
     }
     m_draining = false;
 }

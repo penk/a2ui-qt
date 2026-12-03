@@ -3,6 +3,7 @@
 
 #include "childview.h"
 #include <QtQml/qqml.h>
+#include <QQmlEngine>
 #include <cmath>
 
 namespace a2ui::quick::contract {
@@ -53,6 +54,11 @@ void ChildView::setNode(Node *node)
         disconnect(c);
     m_nodeConnections.clear();
     m_node = node;
+    // Native required properties do not root JS-owned role objects themselves.
+    // Keep the facade alive for exactly as long as this view uses it.
+    auto *engine = qmlEngine(this);
+    m_nodeReference = node && engine && QQmlEngine::objectOwnership(node) == QQmlEngine::JavaScriptOwnership
+        ? engine->newQObject(node) : QJSValue{};
     if (node) {
         m_nodeConnections << connect(node, &Node::propsChanged, this, &ChildView::weightChanged);
         m_nodeConnections << connect(node, &Node::identityChanged, this, &ChildView::rendersChanged);

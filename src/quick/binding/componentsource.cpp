@@ -58,14 +58,8 @@ ComponentSource::ComponentSource(ComponentNode *node, SourcePool *pool)
         emit propsChanged();
     }), NodeConnectionKind::QuickBridge);
 }
-QVariant ComponentSource::unwrap(const QVariant &value, const QString &propertyPath) const
+QVariant ComponentSource::unwrap(const QVariant &value) const
 {
-    // Core's props keeps immutable list snapshots for headless consumers. The
-    // Node API also supplies living models for these same structural slots.
-    if (m_node && !propertyPath.isEmpty()) {
-        if (auto *list = m_node->childList(propertyPath))
-            return unwrap(QVariant::fromValue(list));
-    }
     if (value.metaType() == QMetaType::fromType<WritableBinding>()) return value.value<WritableBinding>().value.toVariant();
     if (value.metaType() == QMetaType::fromType<ResolvedBinding>()) return value.value<ResolvedBinding>().value.toVariant();
     if (value.metaType() == QMetaType::fromType<NodeAction>()) return true;
@@ -79,18 +73,18 @@ QVariant ComponentSource::unwrap(const QVariant &value, const QString &propertyP
     if (value.metaType() == QMetaType::fromType<QVariantMap>()) {
         QVariantMap result;
         const auto map = value.toMap();
-        for (auto it = map.cbegin(); it != map.cend(); ++it) result.insert(it.key(), unwrap(it.value(), propertyPath + QLatin1Char('/') + it.key()));
+        for (auto it = map.cbegin(); it != map.cend(); ++it) result.insert(it.key(), unwrap(it.value()));
         return result;
     }
     if (value.metaType() == QMetaType::fromType<QVariantList>()) {
         QVariantList result;
-        int index = 0;
-        for (const auto &entry : value.toList()) result << unwrap(entry, propertyPath + QLatin1Char('/') + QString::number(index++));
+        for (const auto &entry : value.toList()) result << unwrap(entry);
         return result;
     }
     return value;
 }
-QVariantMap ComponentSource::props() const { return m_node ? unwrap(m_node->props()).toMap() : QVariantMap{}; }
+QVariantMap ComponentSource::props() const { return m_node ? unwrap(m_node->propsWithChildModels()).toMap() : QVariantMap{}; }
+std::shared_ptr<void> ComponentSource::retain() { return m_node ? m_node->retain() : nullptr; }
 QVariant ComponentSource::metadata() const { return m_node ? m_node->metadata() : QVariant{}; }
 QString ComponentSource::componentId() const { return m_node ? m_node->componentId() : QString{}; }
 QString ComponentSource::type() const { return m_node ? m_node->type() : QString{}; }

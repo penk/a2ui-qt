@@ -83,7 +83,8 @@ private slots:
         if (!custom) for (auto *candidate : views(window->contentItem()))
             if (candidate->facade()->type() == QLatin1String("Climate")) custom = candidate;
         QVERIFY(custom && custom->implementation());
-        QVERIFY(custom->width() > 0 && custom->height() > 0);
+        // Views can exist before the first layout pass completes.
+        QTRY_VERIFY(custom->width() > 0 && custom->height() > 0);
         auto reveal = [&](QQuickItem *item) {
             auto *scroll = window->findChild<QQuickItem *>(QStringLiteral("surfacePreviewScroll"));
             QVERIFY(scroll);

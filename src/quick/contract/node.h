@@ -23,7 +23,10 @@ class A2UICONTRACT_EXPORT Node : public QObject
     Q_PROPERTY(QString type READ type NOTIFY identityChanged)
 public:
     explicit Node(NodeSource *source = nullptr, QObject *parent = nullptr);
+    Node(NodeSource *source, QObject *parent, bool deferChildren);
     ~Node() override;
+    // The adapter publishes child rows after completing the implementation.
+    void completeCreation();
     QVariantMap props() const { return m_props; }
     QAbstractItemModel *children() const;
     QVariant metadata() const;
@@ -46,9 +49,11 @@ protected:
     void disconnectNotify(const QMetaMethod &signal) override;
 private:
     void refresh();
+    void attachChildren(ChildrenModel *, QAbstractItemModel *, bool lazy);
     void updateMetadataObservation();
     QVariant unwrap(const QVariant &value, const QString &slot, QSet<QString> &live);
     QPointer<NodeSource> m_source;
+    std::shared_ptr<void> m_retention;
     QVariantMap m_props;
     ChildrenModel *m_children;
     QHash<QString, Node *> m_references;
@@ -57,5 +62,12 @@ private:
     QMetaObject::Connection m_metadataConnection;
     std::atomic<int> m_metadataReaders{0};
     bool m_observingMetadata = false;
+    bool m_deferChildren = false;
+    struct PendingChildren {
+        QPointer<ChildrenModel> model;
+        QPointer<QAbstractItemModel> source;
+        bool lazy;
+    };
+    QHash<ChildrenModel *, PendingChildren> m_pendingChildren;
 };
 }

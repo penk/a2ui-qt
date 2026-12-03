@@ -75,6 +75,7 @@ class ContractTest : public QObject
 private slots:
     void init() { QTest::failOnWarning(QRegularExpression(QStringLiteral(".*"))); }
     void facade();
+    void constructionPublication();
     void childrenProxy();
     void propertyUpdatesAndInput_data();
     void propertyUpdatesAndInput();
@@ -87,6 +88,44 @@ private slots:
     void hostileMarkdown();
     void scaffoldScreenshots();
 };
+
+void ContractTest::constructionPublication()
+{
+    MockSource source(QStringLiteral("Column")), a(QStringLiteral("Text")), b(QStringLiteral("Text"));
+    source.list.entries.append({QStringLiteral("a"), &a});
+    MockList extraChildren;
+    extraChildren.entries.append({QStringLiteral("b"), &b});
+    source.values.insert(QStringLiteral("slots"), QVariant::fromValue(static_cast<QAbstractItemModel *>(&extraChildren)));
+    Node node(&source, nullptr, true);
+    auto *children = node.children();
+    auto *other = node.props().value(QStringLiteral("slots")).value<QAbstractItemModel *>();
+    QVERIFY(other);
+    QCOMPARE(children->rowCount(), 0);
+    QCOMPARE(other->rowCount(), 0);
+    QSignalSpy inserts(children, &QAbstractItemModel::rowsInserted);
+    QSignalSpy resets(children, &QAbstractItemModel::modelReset);
+    source.list.insert(1, QStringLiteral("b"), &b);
+    QCOMPARE(children->rowCount(), 0);
+    // Rendering deferral does not defer a write or an action.
+    QVERIFY(node.write(QStringLiteral("value"), 7));
+    QCOMPARE(source.writes, 1);
+    bool invoked = false;
+    source.onAction = [&] { invoked = true; };
+    QVERIFY(node.invokeAction(QStringLiteral("action")));
+    QVERIFY(invoked);
+    node.completeCreation();
+    QCOMPARE(node.children(), children);
+    QCOMPARE(children->rowCount(), 2);
+    QCOMPARE(other->rowCount(), 1);
+    QCOMPARE(inserts.count(), 1);
+    QCOMPARE(resets.count(), 0);
+    auto *first = children->data(children->index(0, 0), ChildrenModel::NodeRole).value<Node *>();
+    source.list.move(0, 1, 2);
+    QCOMPARE(children->data(children->index(1, 0), ChildrenModel::NodeRole).value<Node *>(), first);
+    node.completeCreation();
+    QCOMPARE(inserts.count(), 1);
+    QCOMPARE(resets.count(), 0);
+}
 
 void ContractTest::facade()
 {

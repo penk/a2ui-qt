@@ -5,6 +5,7 @@
 #include "private.h"
 #include <algorithm>
 #include <atomic>
+#include <QTimer>
 
 namespace a2ui::resolution {
 ResolverState::~ResolverState() { if (arena) arena->deleteLater(); }
@@ -20,8 +21,7 @@ void ResolverState::schedule(ComponentNode *node) {
     }, ReactiveScheduler::Phase::Computation);
 }
 ComponentNode *ResolverState::mount(ComponentNode *parent, QString key, QString component, QString scope,
-                                   std::optional<qsizetype> index, ComponentNode *old) {
-    Q_UNUSED(key);
+                                   std::optional<qsizetype> index, ComponentNode *old, QString instance) {
     if (disposed || !surface) return nullptr;
     const auto previous = old ? old->d : nullptr;
     const auto definition = surface->componentsModel().get(component);
@@ -39,11 +39,12 @@ ComponentNode *ResolverState::mount(ComponentNode *parent, QString key, QString 
     if (liveCount >= limits::MountedNodes) throw A2uiStateError(QStringLiteral("Mounted node limit exceeded"));
     auto data = std::make_shared<NodeData>(ReactiveScheduler{});
     data->resolver = shared_from_this(); data->parent = parent; data->component = std::move(component);
+    data->slot = std::move(key);
     data->scope = std::move(scope); data->index = index; data->state = state; data->depth = depth;
     // Opaque position tokens survive replacement and explicit-list moves.
     // Their storage does not multiply ancestor ids/scopes by fan-out or depth.
     data->instance = old && old->componentId() == data->component && old->dataPath() == data->scope
-        ? old->instanceId() : QStringLiteral("instance-%1").arg(++nextInstance);
+        ? old->instanceId() : !instance.isEmpty() ? std::move(instance) : QStringLiteral("instance-%1").arg(++nextInstance);
     static std::atomic<quint64> nextIdentity{0};
     data->unique = QStringLiteral("a2ui-node-%1").arg(++nextIdentity);
     data->type = state == ComponentNode::Pending ? QStringLiteral("Placeholder") : definition ? definition->type : QStringLiteral("Placeholder");
@@ -125,13 +126,98 @@ void ResolverState::flush() {
         return;
     }
     if (disposed) return;
+    commit();
+    if (!disposed && object && before != root) emit object->rootNodeChanged();
+}
+// A lazy read is a separate generation. During row publication, consumers may
+// synchronously ask for newly inserted rows. Save the outer publication journal
+// so a failing read can roll back only its own unpublished allocations.
+ComponentNode *ResolverState::materialize(ComponentNode *parent, const ChildListModel::Entry &entry)
+{
+    const auto self = shared_from_this();
+    if (disposed || !parent || parent->disposed()) return nullptr;
+    if (auto *existing = parent->d->childSlots.value(entry.key); existing && !existing->disposed()) {
+        existing->d->lastAccess = ++accessClock;
+        return existing;
+    }
+    ReactiveBatch batch(scheduler);
+    const auto priorDirty = dirty;
+    const auto priorRetry = retryDirty;
+    auto outerCreated = std::exchange(created, {});
+    auto outerJournal = std::exchange(journal, {});
+    auto outerLists = std::exchange(listUpdates, {});
+    auto outerRetired = std::exchange(retired, {});
+    auto outerDeactivate = std::exchange(deactivate, {});
+    auto outerPublications = std::exchange(publications, {});
+    QPointer<ComponentNode> result;
+    detail::EvaluationPassScope pass(surface ? detail::SurfaceAccess::lifetime(*surface).lock() : nullptr);
+    try {
+        result = mount(parent, entry.key, entry.component, entry.scope, entry.index, nullptr, entry.instance);
+        if (result && !disposed && !parent->disposed()) {
+            result->d->lazy = true;
+            result->d->lastAccess = ++accessClock;
+            parent->d->childSlots.insert(entry.key, result);
+            commit(false);
+            queueTrim();
+        }
+    } catch (...) {
+        const auto failure = std::current_exception();
+        if (result && parent->d->childSlots.value(entry.key) == result)
+            parent->d->childSlots.remove(entry.key);
+        rollback(root);
+        dirty.unite(priorDirty);
+        retryDirty.unite(priorRetry);
+        failed(failure);
+    }
+    if (disposed) return nullptr;
+    created = std::move(outerCreated);
+    journal = std::move(outerJournal);
+    listUpdates = std::move(outerLists);
+    retired = std::move(outerRetired);
+    deactivate = std::move(outerDeactivate);
+    publications = std::move(outerPublications);
+    return result && !result->disposed() ? result.data() : nullptr;
+}
+void ResolverState::queueTrim()
+{
+    if (!onDemand || disposed || std::exchange(trimQueued, true) || !object) return;
+    QTimer::singleShot(0, object, [weak = weak_from_this()] {
+        if (auto self = weak.lock(); self && !self->disposed) {
+            self->trimQueued = false;
+            self->trim();
+        }
+    });
+}
+void ResolverState::trim()
+{
+    // Retained rows and their descendants cannot be evicted. Keep up to 32
+    // unleased row roots to absorb role probes and short back-and-forth scrolls.
+    QList<QPointer<ComponentNode>> idle;
+    for (const auto &group : instances) for (auto *node : group) {
+        if (node->d->lazy && !node->d->retainedSubtree) idle.append(node);
+    }
+    std::sort(idle.begin(), idle.end(), [](const auto &a, const auto &b) { return a->d->lastAccess > b->d->lastAccess; });
+    for (qsizetype i = 32; i < idle.size(); ++i) {
+        auto *node = idle[i].data();
+        if (disposed) return;
+        if (!node || node->disposed()) continue;
+        const auto parent = node->d->parent;
+        if (parent && parent->d->childSlots.value(node->d->slot) == node)
+            parent->d->childSlots.remove(node->d->slot);
+        retire(node);
+    }
+}
+void ResolverState::commit(bool recover)
+{
     // Commit only after every bind/mount in the generation has succeeded.
     journal.clear();
     created.clear();
     for (const auto &endpoint : deactivate) endpoint->active = false;
     deactivate.clear();
-    recovery.reset();
-    retryDirty.clear();
+    if (recover) {
+        recovery.reset();
+        retryDirty.clear();
+    }
     const auto updates = std::exchange(listUpdates, {});
     for (const auto &update : updates) {
         if (disposed) return;
@@ -150,7 +236,6 @@ void ResolverState::flush() {
         if (disposed) return;
         if (p.node && !p.node->disposed() && p.metadata) emit p.node->metadataChanged();
     }
-    if (!disposed && object && before != root) emit object->rootNodeChanged();
 }
 void NodeBackup::restore()
 {
