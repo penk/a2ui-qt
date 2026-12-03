@@ -160,17 +160,18 @@ void ListTest::restaurantFinder()
     auto *list = p.item(QStringLiteral("item_list"));
     QVERIFY(list);
     if (initialWidth == 0) {
-        QTest::qWait(50);
+        QSignalSpy frame(&p.window, &QQuickWindow::frameSwapped);
+        p.window.requestUpdate();
+        QTRY_VERIFY_WITH_TIMEOUT(!frame.isEmpty(), 30000);
         p.surface->setWidth(584);
     }
-    QTest::qWait(500);
     auto *view = list->property("view").value<QQuickItem *>();
     QVERIFY(view);
     QTRY_VERIFY2_WITH_TIMEOUT(list->height() > 0 && list->implicitHeight() > 0,
         qPrintable(QStringLiteral("List %1x%2, implicit %3x%4, contentHeight %5, count %6")
             .arg(list->width()).arg(list->height()).arg(list->implicitWidth())
             .arg(list->implicitHeight()).arg(view->property("contentHeight").toDouble())
-            .arg(view->property("count").toInt())), 2000);
+            .arg(view->property("count").toInt())), 30000);
     QCOMPARE(view->property("count").toInt(), rows.size());
     const QMap<QString, QString> fields{
         {QStringLiteral("template_name"), QStringLiteral("name")},
@@ -327,22 +328,22 @@ void ListTest::streamedDelivery()
             return list && list->height() > 0 && list->implicitHeight() > 0
                 && hasGeometry(p, templateId, 0);
         };
-        QTest::qWait(500);
-        if (!ready()) {
-            QTest::qWait(2000);
-            if (ready()) {
+        QElapsedTimer elapsed;
+        elapsed.start();
+        if (QTest::qWaitFor(ready, 30000)) {
+            if (elapsed.elapsed() > 500) {
                 ++late;
-            } else {
-                ++failures;
-                auto *list = p.item(QStringLiteral("item_list"));
-                auto *view = list ? list->property("view").value<QQuickItem *>() : nullptr;
-                qInfo() << "trial" << trial << "frames" << frames
-                        << "incubating" << p.engine.incubationController()->incubatingObjectCount()
-                        << "height" << (list ? list->height() : -1)
-                        << "implicitHeight" << (list ? list->implicitHeight() : -1)
-                        << "contentHeight" << (view ? view->property("contentHeight") : QVariant{})
-                        << "contentY" << (view ? view->property("contentY") : QVariant{});
             }
+        } else {
+            ++failures;
+            auto *list = p.item(QStringLiteral("item_list"));
+            auto *view = list ? list->property("view").value<QQuickItem *>() : nullptr;
+            qInfo() << "trial" << trial << "frames" << frames
+                    << "incubating" << p.engine.incubationController()->incubatingObjectCount()
+                    << "height" << (list ? list->height() : -1)
+                    << "implicitHeight" << (list ? list->implicitHeight() : -1)
+                    << "contentHeight" << (view ? view->property("contentHeight") : QVariant{})
+                    << "contentY" << (view ? view->property("contentY") : QVariant{});
         }
         QVERIFY(p.errors.isEmpty());
         QVERIFY2(p.warnings.isEmpty(), qPrintable(p.warnings.join('\n')));
@@ -433,13 +434,13 @@ void ListTest::incubatedSurface()
     std::unique_ptr<QObject> root(incubator.object());
     p.surface = root->findChild<A2uiSurface *>();
     QVERIFY(p.surface);
-    QTest::qWait(500);
+    QTRY_VERIFY_WITH_TIMEOUT(p.item(QStringLiteral("item_list")), 30000);
     auto *list = p.item(QStringLiteral("item_list"));
     QVERIFY(list);
     qInfo() << fileName << "slices" << slices << "maximumPending" << maximumPending
             << "height" << list->height() << "implicitHeight" << list->implicitHeight();
-    QVERIFY(list->height() > 0);
-    QVERIFY(list->implicitHeight() > 0);
+    QTRY_VERIFY_WITH_TIMEOUT(list->height() > 0, 30000);
+    QTRY_VERIFY_WITH_TIMEOUT(list->implicitHeight() > 0, 30000);
     QVERIFY(p.item(QStringLiteral("template_name")));
     QCOMPARE(plainText(p.item(QStringLiteral("template_name"))), QStringLiteral("The Fancy Place"));
     QVERIFY(p.errors.isEmpty());

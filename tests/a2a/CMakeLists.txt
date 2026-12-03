@@ -31,7 +31,7 @@ if(A2UI_A2A_LIVE_TESTS)
         endif()
     endforeach()
     qt_add_executable(tst-a2a-live tst_live.cpp ../conformance/quick_handlers.cpp)
-    target_link_libraries(tst-a2a-live PRIVATE A2uiA2a A2uiQuick a2ui-conformance-support Qt6::Test Qt6::Network Qt6::QuickControls2)
+    target_link_libraries(tst-a2a-live PRIVATE A2uiA2a A2uiQuick a2ui-conformance-support Qt6::Test Qt6::QuickTest Qt6::Network Qt6::QuickControls2)
     target_compile_definitions(tst-a2a-live PRIVATE A2UI_QML_DIR="${PROJECT_BINARY_DIR}/qml"
         A2UI_SOURCE_DIR="${PROJECT_SOURCE_DIR}" A2UI_A2A_FIXTURE_ROOT="${converted}" A2UI_A2A_LIVE_SOURCE="${A2UI_A2A_LIVE_SOURCE}"
         A2UI_A2A_LIVE_PYTHON="${A2UI_A2A_LIVE_PYTHON}" A2UI_A2A_LIVE_NODE="${A2UI_A2A_LIVE_NODE}"

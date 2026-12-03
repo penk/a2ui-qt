@@ -9,7 +9,7 @@ set_tests_properties(data PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic;QT_QUICK_BACKEND=software")
 
 qt_add_executable(tst-data-ui tst_data_ui.cpp tst_chart_layout.cpp tst_control_palette.cpp tst_data_ui.h)
-target_link_libraries(tst-data-ui PRIVATE A2uiData Qt6::Test Qt6::QuickControls2)
+target_link_libraries(tst-data-ui PRIVATE Qt6::QuickTest A2uiData Qt6::Test Qt6::QuickControls2)
 target_compile_definitions(tst-data-ui PRIVATE A2UI_QML_DIR="${PROJECT_BINARY_DIR}/qml" A2UI_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
     A2UI_TEST_SANITIZE=$<BOOL:${A2UI_SANITIZE}>)
 a2ui_target_defaults(tst-data-ui)
@@ -20,7 +20,7 @@ set_tests_properties(data-ui PROPERTIES ENVIRONMENT
 
 if(TARGET A2uiDataGraphs)
     qt_add_executable(tst-data-graphs tst_data_ui.cpp tst_chart_layout.cpp tst_control_palette.cpp tst_data_ui.h)
-    target_link_libraries(tst-data-graphs PRIVATE A2uiDataGraphs Qt6::Test Qt6::QuickControls2)
+    target_link_libraries(tst-data-graphs PRIVATE Qt6::QuickTest A2uiDataGraphs Qt6::Test Qt6::QuickControls2)
     target_compile_definitions(tst-data-graphs PRIVATE A2UI_QML_DIR="${PROJECT_BINARY_DIR}/qml" A2UI_SOURCE_DIR="${PROJECT_SOURCE_DIR}" A2UI_TEST_GRAPHS=1
         A2UI_TEST_SANITIZE=$<BOOL:${A2UI_SANITIZE}>)
     a2ui_target_defaults(tst-data-graphs)

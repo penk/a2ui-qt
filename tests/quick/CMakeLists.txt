@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
 # SPDX-License-Identifier: Apache-2.0
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS QuickControls2 Network GLOBAL)
+find_package(Qt6 6.8 REQUIRED COMPONENTS QuickControls2 QuickTest Network GLOBAL)
 qt_add_executable(tst-quick-contract tst_contract.cpp mocksource.h)
-target_link_libraries(tst-quick-contract PRIVATE A2uiContract A2uiBasic Qt6::Test Qt6::QuickControls2 Qt6::Network)
+target_link_libraries(tst-quick-contract PRIVATE Qt6::QuickTest A2uiContract A2uiBasic Qt6::Test Qt6::QuickControls2 Qt6::Network)
 target_compile_definitions(tst-quick-contract PRIVATE
     A2UI_QML_DIR="${PROJECT_BINARY_DIR}/qml"
     A2UI_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
@@ -17,7 +17,7 @@ set_tests_properties(quick-contract PROPERTIES ENVIRONMENT
 add_dependencies(tst-quick-contract A2uiContractplugin A2uiBasicplugin)
 
 qt_add_executable(tst-quick-rendering tst_rendering.cpp tst_rendering.h)
-target_link_libraries(tst-quick-rendering PRIVATE A2uiQuick Qt6::Test Qt6::QuickControls2 Qt6::Network)
+target_link_libraries(tst-quick-rendering PRIVATE Qt6::QuickTest A2uiQuick Qt6::Test Qt6::QuickControls2 Qt6::Network)
 target_compile_definitions(tst-quick-rendering PRIVATE
     A2UI_QML_DIR="${PROJECT_BINARY_DIR}/qml" A2UI_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
     A2UI_OUTPUT_DIR="${PROJECT_BINARY_DIR}/screenshots" $<$<CONFIG:Debug>:QT_QML_DEBUG>)
@@ -28,12 +28,12 @@ set_tests_properties(quick-rendering PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic;QT_QUICK_BACKEND=software")
 
 target_sources(tst-conformance-quick PRIVATE ../conformance/quick_handlers.cpp ../conformance/quick_handlers.h)
-target_link_libraries(tst-conformance-quick PRIVATE Qt6::QuickControls2 Qt6::Network)
+target_link_libraries(tst-conformance-quick PRIVATE Qt6::QuickTest Qt6::QuickControls2 Qt6::Network)
 target_compile_definitions(tst-conformance-quick PRIVATE A2UI_QML_DIR="${PROJECT_BINARY_DIR}/qml" A2UI_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 add_dependencies(tst-conformance-quick A2uiQuickplugin A2uiContractplugin A2uiBasicplugin)
 
 qt_add_executable(tst-quick-basic tst_basic.cpp)
-target_link_libraries(tst-quick-basic PRIVATE A2uiQuick Qt6::Test Qt6::QuickControls2 Qt6::Network)
+target_link_libraries(tst-quick-basic PRIVATE Qt6::QuickTest A2uiQuick Qt6::Test Qt6::QuickControls2 Qt6::Network)
 target_compile_definitions(tst-quick-basic PRIVATE
     A2UI_QML_DIR="${PROJECT_BINARY_DIR}/qml" A2UI_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
     A2UI_OUTPUT_DIR="${PROJECT_BINARY_DIR}/screenshots")
@@ -54,7 +54,7 @@ set_tests_properties(quick-list PROPERTIES TIMEOUT 120 ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic;QT_QUICK_BACKEND=software")
 
 qt_add_executable(tst-quick-inputs tst_inputs.cpp mocksource.h)
-target_link_libraries(tst-quick-inputs PRIVATE A2uiQuick Qt6::Test Qt6::QuickControls2 Qt6::Network)
+target_link_libraries(tst-quick-inputs PRIVATE Qt6::QuickTest A2uiQuick Qt6::Test Qt6::QuickControls2 Qt6::Network)
 target_compile_definitions(tst-quick-inputs PRIVATE A2UI_QML_DIR="${PROJECT_BINARY_DIR}/qml" A2UI_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 a2ui_target_defaults(tst-quick-inputs)
 add_dependencies(tst-quick-inputs A2uiQuickplugin A2uiContractplugin A2uiBasicplugin)
@@ -135,7 +135,7 @@ if(A2UI_HAS_MULTIMEDIA)
 endif()
 
 qt_add_executable(tst-quick-release-api tst_release_api.cpp)
-target_link_libraries(tst-quick-release-api PRIVATE A2uiQuick Qt6::Test Qt6::QuickControls2)
+target_link_libraries(tst-quick-release-api PRIVATE Qt6::QuickTest A2uiQuick Qt6::Test Qt6::QuickControls2)
 target_compile_definitions(tst-quick-release-api PRIVATE A2UI_QML_DIR="${PROJECT_BINARY_DIR}/qml" A2UI_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 a2ui_target_defaults(tst-quick-release-api)
 add_dependencies(tst-quick-release-api A2uiQuickplugin A2uiContractplugin A2uiBasicplugin)

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
 // SPDX-License-Identifier: Apache-2.0
 
+#include <QtQuickTest/quicktest.h>
 #include "mocksource.h"
 #include "quick/contract/safemarkdown.h"
 #include <QAbstractItemModelTester>
@@ -580,7 +581,7 @@ void ContractTest::scaffoldScreenshots()
             const qreal margin = scene.root->margin();
             scene.root->setPosition({24 + margin, 24 + margin});
             scene.root->setSize({592 - 2*margin, 432 - 2*margin});
-            QTest::qWait(50);
+            QVERIFY(QQuickTest::qWaitForPolish(&scene.window, 30000));
             auto image = scene.window.grabWindow();
             QVERIFY(!image.isNull());
             QVERIFY(image.save(QStringLiteral(A2UI_OUTPUT_DIR "/scaffold-") + name + QLatin1Char('-') + mode + QStringLiteral(".png")));

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
 // SPDX-License-Identifier: Apache-2.0
 
+#include <QtQuickTest/quicktest.h>
 #include <QJsonDocument>
 #include "tst_rendering.h"
 #include "pipeline.h"
@@ -118,7 +119,7 @@ void RenderingTest::scaffolds() {
         }
         QVERIFY2(p.warnings.isEmpty(), qPrintable(p.warnings.join('\n')));
         QCOMPARE(p.errors, QJsonArray{});
-        QTest::qWait(40);
+        QVERIFY(QQuickTest::qWaitForPolish(&p.window, 30000));
         const auto image = p.window.grabWindow();
         QVERIFY(!image.isNull());
         QVERIFY(QDir().mkpath(QStringLiteral(A2UI_OUTPUT_DIR)));
@@ -133,7 +134,7 @@ void RenderingTest::inputActionAndActivation() {
         Pipeline p;
         p.process(create(components(R"([{"id":"root","component":"Column","children":["field","mirror","button"]},{"id":"field","component":"TextField","label":"Name","value":{"@path":"/name"}},{"id":"mirror","component":"Text","text":{"@path":"/name"}},{"id":"button","component":"Button","child":"label","action":{"event":{"name":"save","context":{"name":{"@path":"/name"}}}}},{"id":"label","component":"Text","text":"Save"}])"), {{QStringLiteral("name"), QStringLiteral("First")}}));
         QTRY_VERIFY(p.item(QStringLiteral("field"))->height() > 0);
-        QTest::qWait(25);
+        QVERIFY(QQuickTest::qWaitForPolish(&p.window, 30000));
         QVERIFY(p.input(QStringLiteral("field"), QStringLiteral("Second")));
         QCOMPARE(p.model()->dataModel().jsonSnapshot().toObject().value(QStringLiteral("name")), QStringLiteral("Second"));
         QCOMPARE(p.item(QStringLiteral("mirror"))->property("text").toString(), QStringLiteral("Second"));
@@ -216,7 +217,7 @@ void RenderingTest::rapidLifecycleAndReentrantDelete() {
             p.process(json(R"({"version":"1.0","deleteSurface":{"surfaceId":"s"}})"));
             QVERIFY(disposed); QVERIFY(!p.surface->surface()); QVERIFY(!p.surface->ready());
         }
-        p.process(message); QTest::qWait(25);
+        p.process(message); QVERIFY(QQuickTest::qWaitForPolish(&p.window, 30000));
         auto lease = p.model()->actions().subscribe([&](const QJsonObject &) {
             p.processor->processMessages(json(R"({"version":"1.0","deleteSurface":{"surfaceId":"s"}})"));
         });

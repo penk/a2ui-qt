@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
 // SPDX-License-Identifier: Apache-2.0
 
+#include <QtQuickTest/quicktest.h>
 #include "tst_data_ui.h"
 #include "../quick/pipeline.h"
 #include <quick/registry/a2uidatacatalog.h>
@@ -87,10 +88,10 @@ void DataUiTest::plotAlignment()
     QVERIFY(chart);
     p.window.resize(size);
     p.surface->setSize(size);
-    QTest::qWait(150);
+    QVERIFY(QQuickTest::qWaitForPolish(&p.window, 30000));
     auto *renderer = descendants(chart, QStringLiteral("chartRenderer")).value(0);
     QVERIFY(renderer);
-    const auto rect = itemRect(renderer, chart);
+    const auto rect = [&] { return itemRect(renderer, chart); };
     auto ticks = descendants(chart, QStringLiteral("chartValueTick"));
     if (ticks.isEmpty()) {
         for (auto *item : descendants(chart)) {
@@ -104,33 +105,36 @@ void DataUiTest::plotAlignment()
         if (!tick->isVisible()) continue;
         const auto at = tick->property("at").isValid() ? tick->property("at").toReal()
             : tick->property("modelData").toMap().value(QStringLiteral("at")).toReal();
-        const auto center = itemRect(tick, chart).center();
+        const auto center = [&] { return itemRect(tick, chart).center(); };
         if (horizontal) {
             QCOMPARE(tick->property("horizontalAlignment").toInt(), int(Qt::AlignHCenter));
-            QVERIFY(qAbs(center.x() - (rect.left() + at * rect.width())) < 1);
+            QTRY_VERIFY_WITH_TIMEOUT(qAbs(center().x() - (rect().left() + at * rect().width())) < 1, 30000);
         } else {
-            QVERIFY(qAbs(center.y() - (rect.bottom() - at * rect.height())) < 1);
+            QTRY_VERIFY_WITH_TIMEOUT(qAbs(center().y() - (rect().bottom() - at * rect().height())) < 1, 30000);
         }
     }
     for (auto *tick : descendants(chart, QStringLiteral("chartCategoryTick"))) {
         if (!tick->isVisible()) continue;
-        qreal sum = 0;
-        int count = 0;
-        for (auto *marker : descendants(chart, QStringLiteral("chartPoint"))) {
-            if (marker->property("point").toMap().value(QStringLiteral("label")).toString() != tick->property("text").toString()) continue;
-            const auto center = itemRect(marker, chart).center();
-            sum += horizontal ? center.y() : center.x();
-            ++count;
-        }
-        QVERIFY(count > 0);
-        const auto center = itemRect(tick, chart).center();
-        QVERIFY(qAbs((horizontal ? center.y() : center.x()) - sum / count) < 1);
+        const auto average = [&] {
+            qreal sum = 0;
+            int count = 0;
+            for (auto *marker : descendants(chart, QStringLiteral("chartPoint"))) {
+                if (marker->property("point").toMap().value(QStringLiteral("label")).toString() != tick->property("text").toString()) continue;
+                const auto center = itemRect(marker, chart).center();
+                sum += horizontal ? center.y() : center.x();
+                ++count;
+            }
+            return qMakePair(sum, count);
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(average().second > 0, 30000);
+        const auto center = [&] { return itemRect(tick, chart).center(); };
+        QTRY_VERIFY_WITH_TIMEOUT(qAbs((horizontal ? center().y() : center().x()) - average().first / average().second) < 1, 30000);
     }
     for (auto *line : descendants(chart, QStringLiteral("chartGridLine"))) {
         const qreal at = line->property("at").toReal();
-        const auto box = itemRect(line, chart);
-        QVERIFY(qAbs(horizontal ? box.left() - rect.left() - at * rect.width()
-                               : box.top() - rect.bottom() + at * rect.height()) < .1);
+        const auto box = [&] { return itemRect(line, chart); };
+        QTRY_VERIFY_WITH_TIMEOUT(qAbs(horizontal ? box().left() - rect().left() - at * rect().width()
+                               : box().top() - rect().bottom() + at * rect().height()) < .1, 30000);
     }
     const QImage image = p.window.grabWindow();
     QVERIFY(!image.isNull());
@@ -139,13 +143,13 @@ void DataUiTest::plotAlignment()
         const auto point = marker->property("point").toMap();
         const auto center = marker->mapToScene(marker->boundingRect().center());
         const qreal end = horizontal ? center.x() : center.y();
-        const qreal thickness = (horizontal ? rect.height() : rect.width()) / 3 * .8 / (stacked ? 1 : 2);
+        const qreal thickness = (horizontal ? rect().height() : rect().width()) / 3 * .8 / (stacked ? 1 : 2);
         const qreal perpendicular = (horizontal ? center.y() : center.x()) + qMin(thickness / 4, qreal(6));
         const QColor color = marker->property("color").value<QColor>();
         const qreal base = point.value(QStringLiteral("base")).toReal();
         const auto sceneRect = renderer->mapRectToScene(renderer->boundingRect());
-        const qreal start = horizontal ? sceneRect.left() + (1 - base) * rect.width()
-                                       : sceneRect.top() + base * rect.height();
+        const qreal start = horizontal ? sceneRect.left() + (1 - base) * rect().width()
+                                       : sceneRect.top() + base * rect().height();
         const qreal direction = start > end ? 1 : -1;
         for (qreal sample : {end + direction * 6, start - direction * 6}) {
             const QPoint pixel = horizontal ? QPoint(qRound(sample * scale), qRound(perpendicular * scale))
@@ -171,12 +175,12 @@ void DataUiTest::lineAlignment()
     mountData(p, QStringLiteral("energy"));
     p.surface->setWidth(358);
     p.surface->setHeight(p.surface->implicitHeight());
-    QTest::qWait(100);
+    QVERIFY(QQuickTest::qWaitForPolish(&p.window, 30000));
     auto *chart = chartIn(p);
     QVERIFY(chart);
     auto *renderer = descendants(chart, QStringLiteral("chartRenderer")).value(0);
     QVERIFY(renderer);
-    const auto rect = itemRect(renderer, chart);
+    const auto rect = [&] { return itemRect(renderer, chart); };
     const auto geometry = chart->property("geometry").toMap();
     const qreal minimum = geometry.value(QStringLiteral("minimum")).toReal();
     const qreal maximum = geometry.value(QStringLiteral("maximum")).toReal();
@@ -184,18 +188,18 @@ void DataUiTest::lineAlignment()
     const qreal xMaximum = geometry.value(QStringLiteral("xMaximum")).toReal();
     for (auto *marker : descendants(chart, QStringLiteral("chartPoint"))) {
         const auto point = marker->property("point").toMap();
-        const auto center = itemRect(marker, chart).center();
+        const auto center = [&] { return itemRect(marker, chart).center(); };
         const qreal nx = (point.value(QStringLiteral("x")).toReal() - xMinimum) / (xMaximum - xMinimum);
         const qreal ny = (point.value(QStringLiteral("value")).toReal() - minimum) / (maximum - minimum);
-        QVERIFY(qAbs(center.x() - rect.left() - nx * rect.width()) < .1);
-        QVERIFY(qAbs(center.y() - rect.bottom() + ny * rect.height()) < .1);
+        QTRY_VERIFY_WITH_TIMEOUT(qAbs(center().x() - rect().left() - nx * rect().width()) < .1, 30000);
+        QTRY_VERIFY_WITH_TIMEOUT(qAbs(center().y() - rect().bottom() + ny * rect().height()) < .1, 30000);
     }
     for (auto *line : descendants(chart, QStringLiteral("chartGridLine"))) {
         const qreal at = line->property("at").toReal();
-        const auto box = itemRect(line, chart);
-        QVERIFY(qAbs(box.top() - rect.bottom() + at * rect.height()) < .1);
-        QCOMPARE(box.left(), rect.left());
-        QCOMPARE(box.width(), rect.width());
+        const auto box = [&] { return itemRect(line, chart); };
+        QTRY_VERIFY_WITH_TIMEOUT(qAbs(box().top() - rect().bottom() + at * rect().height()) < .1, 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(box().left(), rect().left(), 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(box().width(), rect().width(), 30000);
     }
 }
 
@@ -205,23 +209,25 @@ void DataUiTest::tickSpacing()
     mountData(p, QStringLiteral("energy"));
     p.window.resize(248, 800);
     p.surface->setSize(QSizeF(248, 800));
-    QTest::qWait(100);
+    QVERIFY(QQuickTest::qWaitForPolish(&p.window, 30000));
     auto *chart = chartIn(p);
     QVERIFY(chart);
-    QList<QRectF> boxes;
+    QList<QQuickItem *> labels;
     for (auto *label : descendants(chart)) {
         const auto text = label->property("text").toString();
         if (!label->isVisible() || !text.contains(QStringLiteral("Nov"))) continue;
-        const auto font = label->property("font").value<QFont>();
-        const auto box = itemRect(label, chart);
-        const qreal width = QFontMetricsF(font).horizontalAdvance(text);
-        QRectF ink(box.left(), box.top(), width, box.height());
-        if (label->property("horizontalAlignment").toInt() == int(Qt::AlignHCenter))
-            ink.moveCenter(box.center());
-        for (const auto &other : boxes) QVERIFY2(!ink.intersects(other), qPrintable(text));
-        boxes << ink;
+        const auto ink = [chart](QQuickItem *item) {
+            const auto font = item->property("font").value<QFont>();
+            const auto box = itemRect(item, chart);
+            QRectF ink(box.left(), box.top(), QFontMetricsF(font).horizontalAdvance(item->property("text").toString()), box.height());
+            if (item->property("horizontalAlignment").toInt() == int(Qt::AlignHCenter)) ink.moveCenter(box.center());
+            return ink;
+        };
+        for (auto *other : labels)
+            QTRY_VERIFY2_WITH_TIMEOUT(!ink(label).intersects(ink(other)), qPrintable(text), 30000);
+        labels << label;
     }
-    QVERIFY(boxes.size() >= 2);
+    QVERIFY(labels.size() >= 2);
 }
 
 void DataUiTest::pieRadius_data()
@@ -237,7 +243,7 @@ void DataUiTest::pieRadius()
     mountData(p, QStringLiteral("capacity"));
     p.window.resize(width, 700);
     p.surface->setSize(QSizeF(width, 700));
-    QTest::qWait(200);
+    QVERIFY(QQuickTest::qWaitForPolish(&p.window, 30000));
     auto *chart = chartIn(p);
     QVERIFY(chart);
     auto *renderer = descendants(chart, QStringLiteral("chartRenderer")).value(0);
@@ -289,29 +295,29 @@ void DataUiTest::exampleLayout()
     p.surface->setWidth(width);
     settle();
     p.surface->setHeight(p.surface->implicitHeight());
-    QTest::qWait(100);
+    QVERIFY(QQuickTest::qWaitForPolish(&p.window, 30000));
     for (auto *node : views(p.surface)) {
         auto *item = node->implementation();
         if (!item) continue;
         const QString type = item->property("a2uiType").toString();
         if (type == QLatin1String("Stat") || type == QLatin1String("Progress")) {
-            QList<QRectF> labels;
+            QList<QQuickItem *> labels;
             for (auto *label : descendants(item)) {
                 if (!label->isVisible() || label->property("text").toString().isEmpty()) continue;
-                const auto box = itemRect(label, item);
-                QVERIFY(item->boundingRect().contains(box));
-                for (const auto &other : labels) QVERIFY(!box.intersects(other));
-                labels << box;
+                QTRY_VERIFY_WITH_TIMEOUT(item->boundingRect().contains(itemRect(label, item)), 30000);
+                for (auto *other : labels)
+                    QTRY_VERIFY_WITH_TIMEOUT(!itemRect(label, item).intersects(itemRect(other, item)), 30000);
+                labels << label;
             }
         }
         if (type == QLatin1String("Grid") || type == QLatin1String("Stack")) {
-            QList<QRectF> children;
+            QList<QQuickItem *> children;
             for (auto *child : item->childItems()) {
                 if (!qobject_cast<NodeView *>(child)) continue;
-                const auto box = itemRect(child, item);
-                QVERIFY(item->boundingRect().adjusted(-.1, -.1, .1, .1).contains(box));
-                for (const auto &other : children) QVERIFY(!box.intersects(other));
-                children << box;
+                QTRY_VERIFY_WITH_TIMEOUT(item->boundingRect().adjusted(-.1, -.1, .1, .1).contains(itemRect(child, item)), 30000);
+                for (auto *other : children)
+                    QTRY_VERIFY_WITH_TIMEOUT(!itemRect(child, item).intersects(itemRect(other, item)), 30000);
+                children << child;
             }
         }
     }
@@ -325,24 +331,23 @@ void DataUiTest::exampleLayout()
         settle();
         p.surface->setHeight(p.surface->implicitHeight());
         settle();
-        QCOMPARE(chart->property("plotRect"), plotBefore);
-        QList<QRectF> textBoxes;
+        QTRY_COMPARE_WITH_TIMEOUT(chart->property("plotRect"), plotBefore, 30000);
+        QList<QQuickItem *> textBoxes;
         for (const auto *name : {"chartTitle", "chartValueReadout", "chartLegendEntry", "chartValueTick", "chartCategoryTick"}) {
             const auto items = descendants(chart, QString::fromLatin1(name));
             for (auto *item : items) {
                 if (!item->isVisible()) continue;
-                const auto box = itemRect(item, chart);
-                QVERIFY2(chart->boundingRect().adjusted(-.1, -.1, .1, .1).contains(box), qPrintable(example + ' ' + item->objectName()));
-                for (const auto &other : textBoxes)
-                    QVERIFY2(!box.intersects(other), qPrintable(example + ' ' + item->objectName()));
-                textBoxes << box;
+                QTRY_VERIFY2_WITH_TIMEOUT(chart->boundingRect().adjusted(-.1, -.1, .1, .1).contains(itemRect(item, chart)), qPrintable(example + ' ' + item->objectName()), 30000);
+                for (auto *other : textBoxes)
+                    QTRY_VERIFY2_WITH_TIMEOUT(!itemRect(item, chart).intersects(itemRect(other, chart)), qPrintable(example + ' ' + item->objectName()), 30000);
+                textBoxes << item;
             }
         }
         if (!chart->property("compact").toBool()) QVERIFY(!textBoxes.isEmpty());
         for (auto *marker : descendants(chart, QStringLiteral("chartPoint"))) {
-            const auto box = itemRect(marker, chart);
-            QVERIFY(chart->boundingRect().contains(box));
-            for (const auto &text : textBoxes) QVERIFY(!box.intersects(text));
+            QTRY_VERIFY_WITH_TIMEOUT(chart->boundingRect().contains(itemRect(marker, chart)), 30000);
+            for (auto *text : textBoxes)
+                QTRY_VERIFY_WITH_TIMEOUT(!itemRect(marker, chart).intersects(itemRect(text, chart)), 30000);
         }
     }
 }

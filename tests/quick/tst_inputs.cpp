@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
 // SPDX-License-Identifier: Apache-2.0
 
+#include <QtQuickTest/quicktest.h>
 #include <QJsonDocument>
 #include "pipeline.h"
 #include "mocksource.h"
@@ -134,24 +135,29 @@ void InputsTest::dateEditor() {
 void InputsTest::listIdentityAndScale() {
     Pipeline p;
     p.process(create(components(R"([{"id":"root","component":"List","children":["a","b","c"]},{"id":"a","component":"Text","text":"A"},{"id":"b","component":"Text","text":"B"},{"id":"c","component":"Text","text":"C"}])")));
-    QTest::qWait(50); QPointer<QQuickItem> a=p.item(QStringLiteral("a")), b=p.item(QStringLiteral("b")); QVERIFY(a && b);
-    p.process(json(R"({"version":"1.0","updateComponents":{"surfaceId":"s","components":[{"id":"root","component":"List","children":["c","a","b"]}]}})")); QTest::qWait(50);
+    QTRY_VERIFY_WITH_TIMEOUT(p.item(QStringLiteral("a")) && p.item(QStringLiteral("b")), 30000);
+    QPointer<QQuickItem> a=p.item(QStringLiteral("a")), b=p.item(QStringLiteral("b")); QVERIFY(a && b);
+    p.process(json(R"({"version":"1.0","updateComponents":{"surfaceId":"s","components":[{"id":"root","component":"List","children":["c","a","b"]}]}})"));
     QCOMPARE(p.item(QStringLiteral("a")),a.data()); QCOMPARE(p.item(QStringLiteral("b")),b.data());
-    QVERIFY(p.item(QStringLiteral("c"))->mapToScene({0,0}).y()<a->mapToScene({0,0}).y());
-    p.process(json(R"({"version":"1.0","updateComponents":{"surfaceId":"s","components":[{"id":"root","component":"List","children":["a","b"]}]}})")); QTest::qWait(50);
+    QTRY_VERIFY_WITH_TIMEOUT(p.item(QStringLiteral("c")) && p.item(QStringLiteral("c"))->mapToScene({0,0}).y()<a->mapToScene({0,0}).y(), 30000);
+    p.process(json(R"({"version":"1.0","updateComponents":{"surfaceId":"s","components":[{"id":"root","component":"List","children":["a","b"]}]}})"));
     QCOMPARE(p.item(QStringLiteral("a")),a.data()); QCOMPARE(p.item(QStringLiteral("b")),b.data());
     Pipeline big;
     QJsonArray rows; for(int i=0;i<1000;++i) rows << QJsonObject{{"name",QStringLiteral("Row %1").arg(i)}};
     QElapsedTimer timer; timer.start();
     big.process(create(components(R"([{"id":"root","component":"List","children":{"componentId":"row","path":"/items"}},{"id":"row","component":"Text","text":{"@call":"formatString","args":{"value":"${@index()}: ${name}"}}}])"),QJsonObject{{"items",rows}}));
-    QTest::qWait(100);
+    QTRY_VERIFY_WITH_TIMEOUT(views(big.surface).size()-1>0 && views(big.surface).size()-1<100 && big.item(QStringLiteral("row")), 30000);
     const auto mounted=views(big.surface).size()-1;
     QVERIFY(mounted>0 && mounted<100); QCOMPARE(big.item(QStringLiteral("row"))->property("text").toString(),QStringLiteral("0\\: Row 0"));
-    qInfo("List 1000 rows: %d mounted delegates, %lld ms including 100 ms settle",int(mounted),timer.elapsed());
+    qInfo("List 1000 rows: %d mounted delegates, %lld ms to mount",int(mounted),timer.elapsed());
     auto *list=big.item(QStringLiteral("root"))->property("view").value<QQuickItem *>(); QVERIFY(list);
-    QVERIFY(QMetaObject::invokeMethod(list,"positionViewAtEnd")); QTest::qWait(100);
-    bool last=false; for(auto *v:views(big.surface)) if(v->implementation() && v->implementation()->property("text").toString()==QLatin1String("999\\: Row 999")) last=true;
-    QVERIFY(last); QVERIFY(views(big.surface).size()<100);
+    QVERIFY(QMetaObject::invokeMethod(list,"positionViewAtEnd"));
+    const auto last = [&] {
+        for (auto *v : views(big.surface))
+            if (v->implementation() && v->implementation()->property("text").toString() == QLatin1String("999\\: Row 999")) return true;
+        return false;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(last(), 30000); QVERIFY(views(big.surface).size()<100);
     QVERIFY2(big.warnings.isEmpty(),qPrintable(big.warnings.join('\n'))); QVERIFY2(p.warnings.isEmpty(),qPrintable(p.warnings.join('\n')));
 }
 void InputsTest::listAlign_data() {
@@ -162,16 +168,18 @@ void InputsTest::listAlign() {
     QFETCH(QString,direction); QFETCH(QString,align);
     Pipeline p; auto items=components(R"([{"id":"root","component":"List","children":["a"]},{"id":"a","component":"Icon","name":"star"}])");
     auto root=items[0].toObject(); root[QStringLiteral("direction")]=direction; root[QStringLiteral("align")]=align; items[0]=root;
-    p.process(create(items)); QTest::qWait(50);
+    p.process(create(items));
+    QTRY_VERIFY_WITH_TIMEOUT(p.node(QStringLiteral("a")), 30000);
     auto *a=p.node(QStringLiteral("a")); QVERIFY(a);
-    const auto pos=a->mapToItem(p.item(QStringLiteral("root")),{0,0});
-    const bool horizontal=direction==QLatin1String("horizontal"); const qreal offset=horizontal ? pos.y():pos.x();
-    const qreal available=horizontal ? p.item(QStringLiteral("root"))->height():p.item(QStringLiteral("root"))->width();
-    const qreal size=horizontal ? a->height():a->width();
-    if(align==QLatin1String("stretch")) QCOMPARE(size,available);
-    else if(align==QLatin1String("start")) QCOMPARE(offset,0.);
-    else if(align==QLatin1String("center")) QCOMPARE(offset,(available-size)/2);
-    else QCOMPARE(offset,available-size);
+    QVERIFY(QQuickTest::qWaitForPolish(&p.window, 30000));
+    const bool horizontal=direction==QLatin1String("horizontal");
+    const auto offset = [&] { const auto pos = a->mapToItem(p.item(QStringLiteral("root")), {0,0}); return horizontal ? pos.y() : pos.x(); };
+    const auto available = [&] { return horizontal ? p.item(QStringLiteral("root"))->height() : p.item(QStringLiteral("root"))->width(); };
+    const auto size = [&] { return horizontal ? a->height() : a->width(); };
+    if(align==QLatin1String("stretch")) QTRY_COMPARE_WITH_TIMEOUT(size(),available(),30000);
+    else if(align==QLatin1String("start")) QTRY_COMPARE_WITH_TIMEOUT(offset(),0.,30000);
+    else if(align==QLatin1String("center")) QTRY_COMPARE_WITH_TIMEOUT(offset(),(available()-size())/2,30000);
+    else QTRY_COMPARE_WITH_TIMEOUT(offset(),available()-size(),30000);
     QVERIFY2(p.warnings.isEmpty(),qPrintable(p.warnings.join('\n')));
 }
 void InputsTest::accessibility() {

@@ -3,7 +3,7 @@
 
 qt_add_executable(tst-upstream-e2e tst_upstream_e2e.cpp ../conformance/quick_handlers.cpp)
 target_link_libraries(tst-upstream-e2e PRIVATE A2uiTransport A2uiQuick
-    a2ui-conformance-support Qt6::Test Qt6::QuickControls2 Qt6::Network)
+    a2ui-conformance-support Qt6::Test Qt6::QuickTest Qt6::QuickControls2 Qt6::Network)
 target_compile_definitions(tst-upstream-e2e PRIVATE
     A2UI_QML_DIR="${PROJECT_BINARY_DIR}/qml"
     A2UI_SOURCE_DIR="${PROJECT_SOURCE_DIR}"

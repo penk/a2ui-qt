@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
 // SPDX-License-Identifier: Apache-2.0
 
+#include <QtQuickTest/quicktest.h>
 #include "pipeline.h"
 #include <quick/registry/a2uicatalog.h>
 #include <core/common/limits.h>
@@ -470,19 +471,18 @@ private slots:
         p.process(QJsonDocument::fromJson(example.readAll()).object().value(QStringLiteral("messages")));
         p.window.resize(width, 600);
         p.surface->setWidth(width);
-        QTest::qWait(100);
-        settle();
+        QVERIFY(QQuickTest::qWaitForPolish(&p.window, 30000));
         auto *date = p.item(QStringLiteral("due_date_input"));
         QVERIFY(date);
         for (const auto &name : {QStringLiteral("input"), QStringLiteral("timeInput")}) {
             auto *field = date->findChild<QQuickItem *>(name);
             QVERIFY(field);
-            const qreal textWidth = field->property("contentWidth").toReal();
-            const qreal available = field->width() - field->property("leftPadding").toReal() - field->property("rightPadding").toReal();
+            const auto textWidth = [&] { return field->property("contentWidth").toReal(); };
+            const auto available = [&] { return field->width() - field->property("leftPadding").toReal() - field->property("rightPadding").toReal(); };
             QVERIFY2(!field->property("text").toString().isEmpty(), "Date/time must be populated");
-            QVERIFY2(available >= textWidth, qPrintable(QStringLiteral("%1 at %2: usable %3, text %4").arg(name).arg(width).arg(available).arg(textWidth)));
-            QVERIFY(field->x() >= 0);
-            QVERIFY(field->x() + field->width() <= date->width() + 1);
+            QTRY_VERIFY2_WITH_TIMEOUT(available() >= textWidth(), qPrintable(QStringLiteral("%1 at %2: usable %3, text %4").arg(name).arg(width).arg(available()).arg(textWidth())), 30000);
+            QTRY_VERIFY_WITH_TIMEOUT(field->x() >= 0, 30000);
+            QTRY_VERIFY_WITH_TIMEOUT(field->x() + field->width() <= date->width() + 1, 30000);
         }
         QVERIFY2(p.warnings.isEmpty(), qPrintable(p.warnings.join('\n')));
         QVERIFY(p.errors.isEmpty());

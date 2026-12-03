@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
 // SPDX-License-Identifier: Apache-2.0
 
+#include <QtQuickTest/quicktest.h>
 #include "tst_data_ui.h"
 #include "../quick/pipeline.h"
 #include <quick/registry/a2uidatacatalog.h>
@@ -120,7 +121,7 @@ void DataUiTest::charts()
     QVERIFY(plot && plot->width() > 0 && plot->height() > 0);
     auto *renderer = root->findChild<QQuickItem *>(QStringLiteral("chartRenderer"));
     QVERIFY(renderer && renderer->width() > 0 && renderer->height() > 0);
-    QTest::qWait(50);
+    QVERIFY(QQuickTest::qWaitForPolish(&p.window, 30000));
     const auto image = p.window.grabWindow();
     QVERIFY(!image.isNull());
     const qreal pixelScale = qreal(image.width()) / p.window.width();
@@ -173,7 +174,7 @@ void DataUiTest::barVariants()
         auto *palette = root->property("palette").value<QObject *>();
         QVERIFY(palette);
         const auto base = palette->property("base").value<QColor>();
-        QTest::qWait(50);
+        QVERIFY(QQuickTest::qWaitForPolish(&p.window, 30000));
         const auto image = p.window.grabWindow();
         QVERIFY(!image.isNull());
         const qreal pixelScale = qreal(image.width()) / p.window.width();
@@ -410,19 +411,17 @@ void DataUiTest::layouts()
         auto *a = p.item(QStringLiteral("a"));
         auto *b = p.item(QStringLiteral("b"));
         QVERIFY(a && b);
-        QTest::qWait(30);
-        QVERIFY(b->mapToScene(QPointF()).x() > a->mapToScene(QPointF()).x());
-        QVERIFY(b->width() > a->width());
+        QTRY_VERIFY_WITH_TIMEOUT(b->mapToScene(QPointF()).x() > a->mapToScene(QPointF()).x(), 30000);
+        QTRY_VERIFY_WITH_TIMEOUT(b->width() > a->width(), 30000);
         root.insert(QStringLiteral("children"), QJsonArray{QStringLiteral("b"), QStringLiteral("a")});
         p.process(QJsonObject{{QStringLiteral("version"), QStringLiteral("1.0")}, {QStringLiteral("updateComponents"),
             QJsonObject{{QStringLiteral("surfaceId"), QStringLiteral("s")}, {QStringLiteral("components"), QJsonArray{root}}}}});
-        QTest::qWait(30);
         QCOMPARE(p.item(QStringLiteral("a")), a);
         QCOMPARE(p.item(QStringLiteral("b")), b);
-        QVERIFY(b->mapToScene(QPointF()).x() < a->mapToScene(QPointF()).x());
+        QTRY_VERIFY_WITH_TIMEOUT(b->mapToScene(QPointF()).x() < a->mapToScene(QPointF()).x(), 30000);
         p.surface->setWidth(220);
-        QTest::qWait(30);
-        QVERIFY(a->width() >= 0 && b->width() >= 0);
+        QVERIFY(QQuickTest::qWaitForPolish(&p.window, 30000));
+        QTRY_VERIFY_WITH_TIMEOUT(a->width() >= 0 && b->width() >= 0, 30000);
     }
 }
 void DataUiTest::wrappedLayout()
@@ -453,7 +452,8 @@ void DataUiTest::wrappedLayout()
         QVERIFY(mainSize(children[2]) + 2 * children[2]->margin() > 40);
         if (horizontal) p.surface->setWidth(size);
         else p.surface->setHeight(size);
-        QTRY_COMPARE(horizontal ? root->width() : root->height(), size);
+        QTRY_COMPARE_WITH_TIMEOUT(horizontal ? root->width() : root->height(), size, 30000);
+        QVERIFY(QQuickTest::qWaitForPolish(&p.window, 30000));
         const qreal firstCross = qMax(crossSize(children[0]) + 2 * children[0]->margin(),
                                      crossSize(children[1]) + 2 * children[1]->margin());
         const qreal firstMain = horizontal ? children[0]->x() : children[0]->y();
@@ -530,10 +530,9 @@ void DataUiTest::tableLarge()
     rows.insert(0, QJsonObject{{QStringLiteral("id"), QStringLiteral("new")}, {QStringLiteral("value"), -1}});
     p.process(QJsonObject{{QStringLiteral("version"), QStringLiteral("1.0")}, {QStringLiteral("updateDataModel"),
         QJsonObject{{QStringLiteral("surfaceId"), QStringLiteral("s")}, {QStringLiteral("path"), QStringLiteral("/rows")}, {QStringLiteral("value"), rows}}}});
-    QTest::qWait(30);
     QCOMPARE(p.item(QStringLiteral("root")), root);
     QCOMPARE(model->rowCount(), 10001);
-    QVERIFY(qAbs(table->property("contentY").toReal() - before - rowHeight) < 1);
+    QTRY_VERIFY_WITH_TIMEOUT(qAbs(table->property("contentY").toReal() - before - rowHeight) < 1, 30000);
     QCOMPARE(p.model()->dataModel().get(JsonPointer::parse(u"/selected")).toString(), QStringLiteral("123"));
 }
 void DataUiTest::tableReorder_data()
@@ -680,8 +679,7 @@ void DataUiTest::themedComponents()
     auto *popup = modal->property("popup").value<QObject *>();
     QVERIFY(popup);
     QMetaObject::invokeMethod(popup, "open", Qt::DirectConnection);
-    QTest::qWait(30);
-    QCOMPARE(popup->property("font").value<QFont>().pixelSize(), 22);
+    QTRY_COMPARE_WITH_TIMEOUT(popup->property("font").value<QFont>().pixelSize(), 22, 30000);
     font.setPixelSize(26);
     p.surface->setProperty("font", font);
     QCOMPARE(popup->property("font").value<QFont>().pixelSize(), 26);
@@ -698,8 +696,7 @@ void DataUiTest::themedComponents()
         auto *picker = date->findChild<QObject *>(QString::fromLatin1(name));
         QVERIFY(picker);
         QMetaObject::invokeMethod(picker, "open", Qt::DirectConnection);
-        QTest::qWait(10);
-        QCOMPARE(picker->property("font").value<QFont>().pixelSize(), 26);
+        QTRY_COMPARE_WITH_TIMEOUT(picker->property("font").value<QFont>().pixelSize(), 26, 30000);
         QCOMPARE(picker->property("palette").value<QObject *>()->property("text").value<QColor>(), QColor(QStringLiteral("#f0e2d0")));
         QMetaObject::invokeMethod(picker, "close", Qt::DirectConnection);
     }

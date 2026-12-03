@@ -125,7 +125,28 @@ public:
 }
 class SessionTest : public QObject {
     Q_OBJECT
+    QTemporaryDir tlsDirectory;
 private slots:
+    void initTestCase()
+    {
+        QVERIFY(tlsDirectory.isValid());
+        const auto run = [&](QStringList args) {
+            QProcess process; process.setWorkingDirectory(tlsDirectory.path()); process.start(QStringLiteral("openssl"), args);
+            return process.waitForFinished(60000) && process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0;
+        };
+        QVERIFY2(run({QStringLiteral("req"), QStringLiteral("-x509"), QStringLiteral("-newkey"), QStringLiteral("rsa:2048"),
+            QStringLiteral("-nodes"), QStringLiteral("-keyout"), QStringLiteral("ca.key"), QStringLiteral("-out"), QStringLiteral("ca.pem"),
+            QStringLiteral("-days"), QStringLiteral("1"), QStringLiteral("-subj"), QStringLiteral("/CN=Local Test CA")}), "openssl req: generate CA certificate");
+        QVERIFY2(run({QStringLiteral("req"), QStringLiteral("-newkey"), QStringLiteral("rsa:2048"), QStringLiteral("-nodes"),
+            QStringLiteral("-keyout"), QStringLiteral("server.key"), QStringLiteral("-out"), QStringLiteral("server.csr"),
+            QStringLiteral("-subj"), QStringLiteral("/CN=localhost")}), "openssl req: generate server certificate request");
+        QFile extensions(tlsDirectory.filePath(QStringLiteral("extensions"))); QVERIFY(extensions.open(QIODevice::WriteOnly));
+        extensions.write("subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n"); extensions.close();
+        QVERIFY2(run({QStringLiteral("x509"), QStringLiteral("-req"), QStringLiteral("-in"), QStringLiteral("server.csr"),
+            QStringLiteral("-CA"), QStringLiteral("ca.pem"), QStringLiteral("-CAkey"), QStringLiteral("ca.key"), QStringLiteral("-CAcreateserial"),
+            QStringLiteral("-out"), QStringLiteral("server.pem"), QStringLiteral("-days"), QStringLiteral("1"),
+            QStringLiteral("-extfile"), QStringLiteral("extensions")}), "openssl x509: sign server certificate");
+    }
     void nullErrorId()
     {
         const auto reply = decodeReply(R"({"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"secret"}})", u"request", false);
@@ -214,24 +235,7 @@ private slots:
     void tlsAndCredentials()
     {
         QFETCH(bool, trusted); QFETCH(int, callbackMode);
-        QTemporaryDir directory; QVERIFY(directory.isValid());
-        const auto run = [&](QStringList args) {
-            QProcess process; process.setWorkingDirectory(directory.path()); process.start(QStringLiteral("openssl"), args);
-            return process.waitForFinished(10000) && process.exitCode() == 0;
-        };
-        QVERIFY(run({QStringLiteral("req"), QStringLiteral("-x509"), QStringLiteral("-newkey"), QStringLiteral("rsa:2048"),
-            QStringLiteral("-nodes"), QStringLiteral("-keyout"), QStringLiteral("ca.key"), QStringLiteral("-out"), QStringLiteral("ca.pem"),
-            QStringLiteral("-days"), QStringLiteral("1"), QStringLiteral("-subj"), QStringLiteral("/CN=Local Test CA")}));
-        QVERIFY(run({QStringLiteral("req"), QStringLiteral("-newkey"), QStringLiteral("rsa:2048"), QStringLiteral("-nodes"),
-            QStringLiteral("-keyout"), QStringLiteral("server.key"), QStringLiteral("-out"), QStringLiteral("server.csr"),
-            QStringLiteral("-subj"), QStringLiteral("/CN=localhost")}));
-        QFile extensions(directory.filePath(QStringLiteral("extensions"))); QVERIFY(extensions.open(QIODevice::WriteOnly));
-        extensions.write("subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n"); extensions.close();
-        QVERIFY(run({QStringLiteral("x509"), QStringLiteral("-req"), QStringLiteral("-in"), QStringLiteral("server.csr"),
-            QStringLiteral("-CA"), QStringLiteral("ca.pem"), QStringLiteral("-CAkey"), QStringLiteral("ca.key"), QStringLiteral("-CAcreateserial"),
-            QStringLiteral("-out"), QStringLiteral("server.pem"), QStringLiteral("-days"), QStringLiteral("1"),
-            QStringLiteral("-extfile"), QStringLiteral("extensions")}));
-        const auto read = [&](QString name) { QFile f(directory.filePath(name)); if (!f.open(QIODevice::ReadOnly)) return QByteArray{}; return f.readAll(); };
+        const auto read = [&](QString name) { QFile f(tlsDirectory.filePath(name)); if (!f.open(QIODevice::ReadOnly)) return QByteArray{}; return f.readAll(); };
         const auto original = QSslConfiguration::defaultConfiguration();
         const auto restore = qScopeGuard([&] { QSslConfiguration::setDefaultConfiguration(original); });
         if (trusted) {

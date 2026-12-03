@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
 // SPDX-License-Identifier: Apache-2.0
 
+#include <QtQuickTest/quicktest.h>
 #include <QJsonDocument>
 #include "pipeline.h"
 #include <quick/contract/safeimage.h>
@@ -78,8 +79,8 @@ private slots:
 void BasicTest::geometryAndFallbacks() {
     Pipeline p;
     p.process(create(components(R"([{"id":"root","component":"Column","children":["card","row"]},{"id":"card","component":"Card","child":"late"},{"id":"row","component":"Row","align":"stretch","children":["a","v","b"]},{"id":"a","component":"Icon","name":"home"},{"id":"v","component":"Divider","axis":"vertical"},{"id":"b","component":"Icon","name":"star"}])")));
-    QTest::qWait(50);
     QVERIFY(p.item(QStringLiteral("card")));
+    QTRY_COMPARE_WITH_TIMEOUT(p.item(QStringLiteral("card"))->implicitHeight(), 32., 30000);
     const auto cardSize = p.item(QStringLiteral("card"))->implicitHeight();
     QCOMPARE(cardSize, 32.);
     auto *pending = p.node(QStringLiteral("late")); QVERIFY(pending && !pending->hasContents());
@@ -89,7 +90,7 @@ void BasicTest::geometryAndFallbacks() {
     QTRY_VERIFY(card->implicitHeight() > cardSize);
     QCOMPARE(p.item(QStringLiteral("card")), card);
     auto *vertical = p.item(QStringLiteral("v")); QCOMPARE(vertical->implicitWidth(), 1.);
-    QVERIFY(vertical->height() >= 24);
+    QTRY_VERIFY_WITH_TIMEOUT(vertical->height() >= 24, 30000);
     QVERIFY(p.errors.isEmpty()); QVERIFY2(p.warnings.isEmpty(), qPrintable(p.warnings.join('\n')));
 }
 void BasicTest::symbolsAndSvg() {
@@ -186,9 +187,9 @@ void BasicTest::fitsAndVariants() {
         QCOMPARE(QSizeF(p.item(QStringLiteral("root"))->implicitWidth(),p.item(QStringLiteral("root"))->implicitHeight()), size);
         QVERIFY(!image->ready());
         if (variant == QLatin1String("avatar") || variant == QLatin1String("icon")) {
-            QTest::qWait(25);
-            QCOMPARE(image->width(), image->height());
-            QVERIFY(image->width() <= size.width());
+            QVERIFY(QQuickTest::qWaitForPolish(&p.window, 30000));
+            QTRY_COMPARE_WITH_TIMEOUT(image->width(), image->height(), 30000);
+            QTRY_VERIFY_WITH_TIMEOUT(image->width() <= size.width(), 30000);
         }
     }
     QVERIFY2(p.warnings.isEmpty(), qPrintable(p.warnings.join('\n')));
@@ -196,8 +197,7 @@ void BasicTest::fitsAndVariants() {
 void BasicTest::missingGenerationReports() {
     Pipeline p(false, unimplementedCatalog());
     p.process(create(components(R"([{"id":"root","component":"Card","child":"missing"},{"id":"missing","component":"FallbackOnly"}])")));
-    QTest::qWait(50);
-    QCOMPARE(p.errors.size(), 1);
+    QTRY_COMPARE_WITH_TIMEOUT(p.errors.size(), 1, 30000);
     auto *node = p.node(QStringLiteral("missing")); QVERIFY(node);
     const auto generation = node->coreNode()->id();
     for (int i = 0; i < 20; ++i) {
@@ -229,7 +229,7 @@ void BasicTest::paletteRenders() {
         QPalette palette; palette.setColor(QPalette::WindowText,dark ? Qt::white : Qt::black); palette.setColor(QPalette::Mid,dark ? Qt::gray : Qt::darkGray); palette.setColor(QPalette::AlternateBase,dark ? QColor(40,40,40) : QColor(245,245,245));
         QGuiApplication::setPalette(palette); p.window.setColor(dark ? QColor(25,25,25) : Qt::white);
         p.process(create(components(R"([{"id":"root","component":"Card","child":"col"},{"id":"col","component":"Column","children":["icon","line","image"]},{"id":"icon","component":"Icon","name":"star"},{"id":"line","component":"Divider"},{"id":"image","component":"Image","url":"file:///denied","description":"Image unavailable","variant":"smallFeature"}])")));
-        QTest::qWait(50); const auto shot = p.window.grabWindow(); QVERIFY(!shot.isNull());
+        QVERIFY(QQuickTest::qWaitForPolish(&p.window, 30000)); const auto shot = p.window.grabWindow(); QVERIFY(!shot.isNull());
         QDir().mkpath(QStringLiteral(A2UI_OUTPUT_DIR)); QVERIFY(shot.save(QStringLiteral(A2UI_OUTPUT_DIR "/batch1-%1.png").arg(dark ? "dark" : "light")));
         QVERIFY2(p.warnings.isEmpty(), qPrintable(p.warnings.join('\n')));
     }

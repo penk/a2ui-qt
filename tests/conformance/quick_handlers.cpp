@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include <QJsonDocument>
+#include <QtQuickTest/quicktest.h>
 #include "quick_handlers.h"
 #include "e2e_helpers.h"
 #include "../quick/pipeline.h"
@@ -326,8 +327,21 @@ Outcome run(const Case &test) {
             const auto id = sent.toObject().value(QStringLiteral("callAgentFunction")).toObject().value(QStringLiteral("functionCallId")).toString();
             if (!id.isEmpty()) lastCallId = id;
         }
-        // Let native positioners polish; input always acts on rendered geometry.
-        QTest::qWait(25);
+        require(QQuickTest::qWaitForPolish(&p.window, 30000), QStringLiteral("Native layout did not finish"));
+        if (step.contains(QStringLiteral("expectViewTree"))) {
+            QString failure;
+            const bool matched = QTest::qWaitFor([&] {
+                try {
+                    require(p.surface && SurfaceContext::get(p.surface), QStringLiteral("No mounted view"));
+                    match(probe(SurfaceContext::get(p.surface)->rootView), step.value(QStringLiteral("expectViewTree")), QStringLiteral("expectViewTree"));
+                    return true;
+                } catch (const std::exception &error) {
+                    failure = QString::fromUtf8(error.what());
+                    return false;
+                }
+            }, 30000);
+            require(matched, failure);
+        }
         for (auto it = step.begin(); it != step.end(); ++it) {
             const auto key = it.key();
             if (key == QLatin1String("expectViewTree")) {
