@@ -8,6 +8,7 @@
 #include <QHash>
 #include <QThread>
 #include <QTimer>
+#include <QScopeGuard>
 
 namespace a2ui::detail {
 // One registry in Core serves every binding, including separate shared libraries.
@@ -69,9 +70,18 @@ bool PeerLifetime::ownsAttachment() const
 {
     return model && m_owner && attachments.value(model).second == this;
 }
-void PeerLifetime::installListener(std::function<void(QJsonObject)> listener)
+void PeerLifetime::installListener(std::function<void(QJsonObject)> listener, std::function<bool(QStringView)> admitAction)
 {
     const auto weak = weak_from_this();
+    std::function<bool(QStringView)> actionAdmission;
+    if (admitAction) actionAdmission = [weak, admit = std::move(admitAction)](QStringView surface) {
+        const auto self = weak.lock();
+        if (!self || !self->ownsAttachment()) return false;
+        const auto callbacks = self->callbacks;
+        ++callbacks->depth;
+        const auto leave = qScopeGuard([callbacks] { callbacks->leave(); });
+        return admit(surface);
+    };
     ProcessorAccess::setOutboundListener(m_processor,
         [weak, listener = std::move(listener)](QJsonObject message, std::weak_ptr<SurfaceLifetime> origin) {
             const auto self = weak.lock();
@@ -79,7 +89,7 @@ void PeerLifetime::installListener(std::function<void(QJsonObject)> listener)
         }, [weak](std::weak_ptr<SurfaceLifetime> origin) {
             const auto self = weak.lock();
             return self && self->ownsAttachment() && !self->concernsLocalSurface(origin);
-        });
+        }, std::move(actionAdmission));
 }
 void PeerLifetime::revoke(bool removeListener)
 {

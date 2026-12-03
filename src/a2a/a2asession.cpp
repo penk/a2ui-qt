@@ -119,7 +119,7 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
     std::deque<Output> queue;
     std::array<std::shared_ptr<Request>, LaneCount> active;
     QMap<QString, QString> incomingCalls;
-    QMap<QString, QString> promptSurfaces;
+    QMap<QString, QPointer<SurfaceModel>> promptSurfaces;
     Private(A2aSession &o, MessageProcessor &p, Options config)
         : owner(&o), processor(p), options(std::move(config)), limits(codecLimits(options.limits))
     {
@@ -141,14 +141,25 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
     bool current(std::shared_ptr<Request> r) const {
         return current(r->epoch) && !r->settled && active[r->output.lane] == r;
     }
+    void setTask(QString value)
+    {
+        if (task != value) promptSurfaces.clear();
+        task = std::move(value);
+    }
     void attach()
     {
         const auto weak = weak_from_this();
         QObject::connect(peer->model, &QObject::destroyed, owner, [weak] {
             if (const auto self = weak.lock()) self->end(Closed);
         });
+        QObject::connect(peer->model, &SurfaceGroupModel::surfaceAboutToBeRemoved, owner, [weak](const QString &id) {
+            if (const auto self = weak.lock()) self->promptSurfaces.remove(id);
+        });
         peer->installListener([weak](QJsonObject envelope) {
             if (const auto self = weak.lock()) self->outbound(std::move(envelope));
+        }, [weak](QStringView surface) {
+            const auto self = weak.lock();
+            return self && self->admitAction(surface);
         });
         QObject::connect(network, &QNetworkAccessManager::authenticationRequired, owner,
             [weak](QNetworkReply *reply, QAuthenticator *) {
@@ -201,7 +212,7 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
         stopping = true; opening = false; scheduled = false;
         const auto epoch = ++peer->epoch;
         state = next;
-        if (next != Interrupted && next != Observing) { context.clear(); task.clear(); principal.clear(); }
+        if (next != Interrupted && next != Observing) { context.clear(); setTask({}); principal.clear(); }
         const auto cleanup = peer->prepareCleanup();
         auto oldRequests = active;
         auto oldQueue = std::exchange(queue, {});
@@ -261,7 +272,7 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
                 || (self->options.cardUrl.scheme() == QLatin1String("http") && self->options.bearerToken)) {
                 self->end(Failed, Binding, 0, QStringLiteral("Untrusted discovery URL")); return;
             }
-            self->context = uuid(); self->task.clear();
+            self->context = uuid(); self->setTask({});
             self->ledger = std::make_shared<IdentityLedger>(self->limits);
             if (!self->changeState(Discovering, epoch)) return;
             emit self->owner->contextChanged();
@@ -303,6 +314,19 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
             queue.push_back(std::move(out)); schedule(); return true;
         } catch (const A2uiError &) { return false; }
     }
+    bool admitAction(QStringView surface)
+    {
+        if (!checkDeadlines()) return false;
+        if (!owner || stopping || (state != Ready && state != Streaming && state != InputRequired) || !peer->model) return false;
+        if (state == InputRequired) {
+            const auto prompt = promptSurfaces.value(surface.toString());
+            if (!prompt || prompt->isDisposed() || prompt != peer->model->surface(surface)) {
+                emit owner->failure({}, Binding, 0, QStringLiteral("Input reply requires explicit task selection"));
+                return false;
+            }
+        }
+        return true;
+    }
     void outbound(QJsonObject envelope)
     {
         if (!checkDeadlines()) return;
@@ -334,9 +358,7 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
                 const auto action = envelope.value(QStringLiteral("action")).toObject();
                 if (!action.isEmpty()) {
                     const auto surface = action.value(QStringLiteral("surfaceId")).toString();
-                    if (promptSurfaces.value(surface) != task) {
-                        emit owner->failure({}, Binding, 0, QStringLiteral("Input reply requires explicit task selection")); return;
-                    }
+                    if (!admitAction(surface)) return;
                     out.task = task;
                 } else if (out.lane == Renderer && incomingCalls.value(out.call) == task) out.task = task;
             }
@@ -530,7 +552,7 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
                     r->decoded = r->decoder->decode(std::move(reply.result)); r->item = 0;
                     if (r->output.lane == Primary && !r->decoded->taskId.isEmpty() && task != r->decoded->taskId) {
                         if (!r->output.task.isEmpty() && r->output.task != r->decoded->taskId) throw CodecError(Error::IdentityConflict);
-                        task = r->decoded->taskId; emit owner->taskChanged();
+                        setTask(r->decoded->taskId); emit owner->taskChanged();
                         if (!current(r)) return;
                     }
                     if (pending() > limits.pendingBytes) throw CodecError(Error::Limit);
@@ -639,7 +661,7 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
         if (r->output.lane != Primary) { r->final = event.final || (!event.state.isEmpty() && r->decoder->completeAtEof()); return; }
         if (!event.taskId.isEmpty() && event.taskId != task) {
             if (!r->output.task.isEmpty() && event.taskId != r->output.task) throw CodecError(Error::IdentityConflict);
-            task = event.taskId; emit owner->taskChanged(); if (!current(r)) return;
+            setTask(event.taskId); emit owner->taskChanged(); if (!current(r)) return;
         }
         if (!event.state.isEmpty()) {
             r->final = event.final || (!event.state.isEmpty() && r->decoder->completeAtEof());
@@ -659,15 +681,19 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
         State next = Ready;
         if (out.state == QLatin1String("input-required")) {
             result = NeedsInput; next = InputRequired;
-            promptSurfaces.clear();
+            for (auto it = promptSurfaces.begin(); it != promptSurfaces.end();) {
+                if (!it.value() || it.value()->isDisposed()) it = promptSurfaces.erase(it);
+                else ++it;
+            }
             for (const auto &surface : r->touched)
-                if (peer->model && peer->model->surface(surface)) promptSurfaces.insert(surface, task);
+                if (auto *model = peer->model ? peer->model->surface(surface) : nullptr; model && !model->isDisposed()) promptSurfaces.insert(surface, model);
         }
         else if (out.state == QLatin1String("auth-required")) { result = NeedsAuth; next = AuthRequired; }
         else if (out.state == QLatin1String("failed")) result = TaskFailed;
         else if (out.state == QLatin1String("canceled")) result = Cancelled;
         else if (out.state == QLatin1String("rejected")) result = Rejected;
-        if (next == Ready) task.clear();
+        if (next != InputRequired) promptSurfaces.clear();
+        if (next == Ready) setTask({});
         if (!changeState(next, r->epoch)) return;
         emit owner->taskChanged(); if (!current(r->epoch)) return;
         if (result == TaskFailed || result == Rejected) {
@@ -684,7 +710,7 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
             detach(r);
             if (state == Observing) {
                 if ((layer == Http && (code == 401 || code == 403 || code == 404)) || (layer == JsonRpc && code == -32001)) {
-                    task.clear(); emit owner->taskChanged(); if (!current(r->epoch)) return;
+                    setTask({}); emit owner->taskChanged(); if (!current(r->epoch)) return;
                 }
                 if (!changeState(Interrupted, r->epoch)) return;
             }
@@ -725,7 +751,7 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
         if (observation) {
             if (event.state == QLatin1String("completed") || event.state == QLatin1String("failed")
                 || event.state == QLatin1String("canceled") || event.state == QLatin1String("rejected")) {
-                task.clear(); emit owner->taskChanged(); if (!current(r->epoch)) return;
+                setTask({}); emit owner->taskChanged(); if (!current(r->epoch)) return;
             }
             changeState(Interrupted, r->epoch); return;
         }
@@ -734,7 +760,7 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
             // A continuation names its task before any stream event arrives.
             if (primary && (primary->output.task == event.taskId || primary->decoder->taskId() == event.taskId)) {
                 primary->output.state = QStringLiteral("canceled"); complete(primary);
-            } else { task.clear(); if (changeState(Ready, r->epoch)) emit owner->taskChanged(); }
+            } else { setTask({}); if (changeState(Ready, r->epoch)) emit owner->taskChanged(); }
         }
     }
 };

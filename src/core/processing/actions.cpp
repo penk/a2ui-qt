@@ -201,6 +201,11 @@ bool SurfaceModel::dispatchAction(QJsonObject payload, QString source, ActionDis
                 || (event.contains(QStringLiteral("userMessage")) && !event.value(QStringLiteral("userMessage")).isString() && !event.value(QStringLiteral("userMessage")).isObject())) { error(QStringLiteral("Invalid event name, context or userMessage")); return false; }
             for (auto it = event.begin(); it != event.end(); ++it) if (it.key() != QLatin1String("name") && it.key() != QLatin1String("context") && it.key() != QLatin1String("userMessage")) { error(QStringLiteral("Unknown event field: ") + it.key()); return false; }
         }
+        if (eventValue.isObject()) {
+            const auto admit = lifetime->admitAction;
+            if (admit && !admit()) return false;
+            if (!lifetime->owner) return false;
+        }
         const DataContext data(m_data, JsonPointer::parse(scope), *this, index);
         const bool routed = data.canRoute(payload);
         const auto waiting = std::count_if(lifetime->actions.begin(), lifetime->actions.end(), [](const auto &entry) { return bool(entry.second->memory); });

@@ -18,8 +18,9 @@ public:
     }
     static void setOutboundListener(MessageProcessor &processor,
         std::function<void(QJsonObject, std::weak_ptr<SurfaceLifetime>)> listener,
-        std::function<bool(std::weak_ptr<SurfaceLifetime>)> admission) {
-        processor.setOutboundListenerWithOrigin(std::move(listener), std::move(admission));
+        std::function<bool(std::weak_ptr<SurfaceLifetime>)> admission,
+        std::function<bool(QStringView)> actionAdmission = {}) {
+        processor.setOutboundListenerWithOrigin(std::move(listener), std::move(admission), std::move(actionAdmission));
     }
     // Errors caused by this input are the peer's, whichever surface it names.
     static void processPeerBytes(MessageProcessor &processor, QByteArrayView bytes) {

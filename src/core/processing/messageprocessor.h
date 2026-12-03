@@ -129,8 +129,10 @@ private:
     RpcHandler m_rpc;
     friend class detail::ProcessorAccess;
     using OutboundListener = std::function<void(QJsonObject, std::weak_ptr<SurfaceLifetime>)>;
-    void setOutboundListenerWithOrigin(OutboundListener, std::function<bool(std::weak_ptr<SurfaceLifetime>)> = {});
+    void setOutboundListenerWithOrigin(OutboundListener, std::function<bool(std::weak_ptr<SurfaceLifetime>)> = {},
+        std::function<bool(QStringView)> = {});
     OutboundListener m_outbound;
+    std::function<bool(QStringView)> m_actionAdmission;
     // Consumed by the next processed input; a nested host input is not the peer's.
     std::shared_ptr<bool> m_peerInput = std::make_shared<bool>(false);
     std::shared_ptr<std::weak_ptr<SurfaceLifetime>> m_inputSurface = std::make_shared<std::weak_ptr<SurfaceLifetime>>();

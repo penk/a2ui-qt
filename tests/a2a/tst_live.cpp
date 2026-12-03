@@ -30,6 +30,9 @@ private slots:
         qmlRegisterType<JsonLines>("A2uiViewer.Models", 1, 0, "JsonLines");
 #endif
     }
+#if defined(A2UI_A2A_DECISION_SOURCE)
+    void retainedDecisionForm();
+#endif
     void scenarios_data()
     {
         QTest::addColumn<QString>("runtime"); QTest::addColumn<QString>("format"); QTest::addColumn<QString>("scenario");
@@ -225,5 +228,76 @@ private slots:
 #endif
     }
 };
+#if defined(A2UI_A2A_DECISION_SOURCE)
+void LiveTest::retainedDecisionForm()
+{
+    QTcpServer reserve; QVERIFY(reserve.listen(QHostAddress::LocalHost)); const auto port = reserve.serverPort(); reserve.close();
+    QProcess agent; agent.setWorkingDirectory(QStringLiteral(A2UI_A2A_DECISION_SOURCE "/samples/agent/adk/decision_playground"));
+    auto environment = QProcessEnvironment::systemEnvironment();
+    for (const auto *key : {"GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_GENAI_USE_VERTEXAI", "JEV_API_KEY", "A2UI_DECISION_AUTH"})
+        environment.remove(QString::fromLatin1(key));
+    environment.insert(QStringLiteral("A2UI_DECISION_BACKEND"), QStringLiteral("mock"));
+    environment.insert(QStringLiteral("PYTHONDONTWRITEBYTECODE"), QStringLiteral("1")); agent.setProcessEnvironment(environment);
+    agent.start(QStringLiteral(A2UI_A2A_DECISION_PYTHON), {QStringLiteral("__main__.py"), QStringLiteral("--mode"), QStringLiteral("cascade"),
+        QStringLiteral("--host"), QStringLiteral("localhost"), QStringLiteral("--port"), QString::number(port)});
+    QVERIFY(agent.waitForStarted());
+    const auto stop = qScopeGuard([&] {
+        agent.terminate(); if (!agent.waitForFinished(3000)) { agent.kill(); agent.waitForFinished(3000); }
+        QDir().mkpath(QStringLiteral(A2UI_A2A_LIVE_RESULTS));
+        QFile log(QStringLiteral(A2UI_A2A_LIVE_RESULTS "/decision-form.log"));
+        if (log.open(QIODevice::WriteOnly)) log.write(agent.readAllStandardOutput() + agent.readAllStandardError());
+    });
+    QTRY_VERIFY_WITH_TIMEOUT(([&] {
+        QTcpSocket socket; socket.connectToHost(QHostAddress::LocalHost, port); return socket.waitForConnected(10);
+    })() || agent.state() == QProcess::NotRunning, 30000);
+    QVERIFY2(agent.state() == QProcess::Running, agent.readAllStandardError().constData());
+    Pipeline p; p.processor->setOutboundListener({});
+    p.processor->addCatalog(Catalog(CatalogApi::fromJson(json(R"({"protocolVersion":"1.0","catalogId":"https://a2ui.org/samples/decision_playground/rpc/v1","components":{},"functions":{"is_specific_bug_report":{"type":"object","returnType":"boolean","allowedCallers":"rendererOrAgent","properties":{"@call":{"const":"is_specific_bug_report"},"args":{"type":"object","properties":{"value":{"anyOf":[{"type":"string"},{"type":"object"}]}},"required":["value"],"unevaluatedProperties":false}},"required":["@call","args"]}}})"))));
+    QObject::disconnect(&p.processor->model(), &SurfaceGroupModel::surfaceAdded, &p.engine, nullptr);
+    connect(&p.processor->model(), &SurfaceGroupModel::surfaceAdded, &p.engine, [&](SurfaceModel *surface) {
+        p.listeners.push_back(surface->errors().subscribe([&](const A2uiErrorInfo &error) { p.errors.append(serializeError(error)); }));
+        p.listeners.push_back(surface->actions().subscribe([&](const QJsonObject &action) { p.actions.append(action); }));
+    });
+    RecordingProxy proxy; Options options;
+    options.cardUrl = QUrl(QStringLiteral("http://localhost:%1/.well-known/agent-card.json").arg(port));
+    options.allowLoopbackHttp = true; options.offerUnadvertisedA2ui = true;
+    options.httpProxy = HttpProxy{QStringLiteral("127.0.0.1"), proxy.serverPort()};
+    A2aSession session(*p.processor, options); QSignalSpy done(&session, &A2aSession::turnFinished), failures(&session, &A2aSession::failure);
+    session.open(); QTRY_COMPARE(session.state(), A2aSession::Ready); session.sendText(QStringLiteral("/form bug"));
+    QTRY_COMPARE_WITH_TIMEOUT(done.size(), 1, 15000); QCOMPARE(session.state(), A2aSession::InputRequired);
+    const auto task = session.taskId(); QVERIFY(!task.isEmpty());
+    auto *main = p.processor->model().surface(u"main"); QVERIFY(main);
+    p.mount(main);
+    QVERIFY(failures.isEmpty());
+    QTRY_VERIFY(p.item(QStringLiteral("submit_btn")) && p.item(QStringLiteral("submit_btn"))->isEnabled());
+    auto *button = p.node(QStringLiteral("submit_btn")); QVERIFY(button);
+    for (int submit = 0; submit < 2; ++submit) {
+        QVERIFY(p.click(QStringLiteral("submit_btn"))); QVERIFY(failures.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(done.size(), submit + 2, 15000);
+        QCOMPARE(session.state(), A2aSession::InputRequired); QCOMPARE(session.taskId(), task);
+        QCOMPARE(p.processor->model().surface(u"main"), main); QCOMPARE(p.surface->surface(), main);
+        QCOMPARE(p.node(QStringLiteral("submit_btn")), button);
+    }
+    QCOMPARE(p.actions.size(), 2); QVERIFY(p.processor->model().surfaceIds().size() > 1);
+    int actions = 0; QJsonArray posts;
+    for (const auto &post : std::as_const(proxy.posts)) {
+        posts.append(post.body);
+        const auto msg = post.body.value(QStringLiteral("params")).toObject().value(QStringLiteral("message")).toObject();
+        for (const auto &part : msg.value(QStringLiteral("parts")).toArray()) {
+            const auto action = part.toObject().value(QStringLiteral("data")).toObject().value(QStringLiteral("action")).toObject();
+            if (action.isEmpty()) continue;
+            ++actions; QCOMPARE(action.value(QStringLiteral("name")), QJsonValue(QStringLiteral("submit_bug")));
+            QCOMPARE(action.value(QStringLiteral("surfaceId")), QJsonValue(QStringLiteral("main"))); QCOMPARE(msg.value(QStringLiteral("taskId")), QJsonValue(task));
+        }
+    }
+    QCOMPARE(actions, 2); QVERIFY(failures.isEmpty()); QVERIFY2(p.errors.isEmpty(), QJsonDocument(p.errors).toJson().constData());
+    QVERIFY2(p.warnings.isEmpty(), qPrintable(p.warnings.join(QLatin1Char('\n'))));
+    for (const auto &turn : done) QCOMPARE(turn[1].value<A2aSession::Outcome>(), A2aSession::NeedsInput);
+    QDir().mkpath(QStringLiteral(A2UI_A2A_LIVE_RESULTS));
+    QFile result(QStringLiteral(A2UI_A2A_LIVE_RESULTS "/decision-form.json")); QVERIFY(result.open(QIODevice::WriteOnly));
+    result.write(QJsonDocument(QJsonObject{{QStringLiteral("posts"), posts}, {QStringLiteral("submits"), actions}}).toJson());
+    session.close();
+}
+#endif
 QTEST_MAIN(LiveTest)
 #include "tst_live.moc"

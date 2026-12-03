@@ -30,7 +30,7 @@ public:
     ~PeerLifetime();
     PeerLifetime(const PeerLifetime &) = delete;
     PeerLifetime &operator=(const PeerLifetime &) = delete;
-    void installListener(std::function<void(QJsonObject)>);
+    void installListener(std::function<void(QJsonObject)>, std::function<bool(QStringView)> admitAction = {});
     bool ownsAttachment() const;
     // Synchronous revocation may destroy the owner, processor or this object.
     void revoke(bool removeListener);

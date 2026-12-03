@@ -31,6 +31,7 @@ struct SurfaceLifetime {
     std::shared_ptr<AgentCallCache> agentCalls;
     std::function<RpcHandle()> deferAgentCalls;
     std::function<std::function<bool()>()> capturePeer;
+    std::function<bool()> admitAction;
     std::map<quint64, std::shared_ptr<ActionContinuation>> actions;
     quint64 nextAction = 0;
     qsizetype actionBytes = 0, actionSubscriptions = 0;

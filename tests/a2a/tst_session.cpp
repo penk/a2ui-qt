@@ -4,6 +4,7 @@
 #include <a2a/a2asession.h>
 #include <a2a/codec.h>
 #include <core/processing/messageprocessor.h>
+#include <core/resolution/noderesolver.h>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QJsonDocument>
@@ -29,6 +30,16 @@ QJsonObject message(QJsonArray parts, QString id = QStringLiteral("m"))
 {
     return {{QStringLiteral("kind"), QStringLiteral("message")}, {QStringLiteral("role"), QStringLiteral("agent")},
         {QStringLiteral("messageId"), id}, {QStringLiteral("parts"), parts}};
+}
+QJsonArray promptParts(QString surface)
+{
+    auto create = object(R"({"version":"1.0","createSurface":{"catalogId":"basic"}})");
+    auto body = create.value(QStringLiteral("createSurface")).toObject(); body.insert(QStringLiteral("surfaceId"), surface);
+    create.insert(QStringLiteral("createSurface"), body);
+    auto update = object(R"({"version":"1.0","updateComponents":{"components":[{"id":"root","component":"Button","child":"label","action":{"event":{"name":"submit"}}},{"id":"label","component":"Text","text":"Submit"}]}})");
+    body = update.value(QStringLiteral("updateComponents")).toObject(); body.insert(QStringLiteral("surfaceId"), surface);
+    update.insert(QStringLiteral("updateComponents"), body);
+    return {dataPart(create), dataPart(update)};
 }
 class Server : public QTcpServer {
 public:
@@ -366,6 +377,105 @@ private slots:
             message({dataPart(object(R"({"version":"1.0","callRendererFunction":{"functionCallId":"reverse","surfaceId":"s","callFunction":{"@call":"notify","catalogId":"basic","args":{}}}})"))}, QStringLiteral("duplicate")))));
         primary.socket->write(Server::event(primary, Server::status(primary, QStringLiteral("completed"), true)));
         primary.socket->disconnectFromHost(); QTRY_COMPARE(done.size(), 1); QCOMPARE(effects, 1);
+    }
+    void retainedPrompt_data()
+    {
+        QTest::addColumn<bool>("statusSurface");
+        QTest::newRow("status-only") << false; QTest::newRow("separate-status-surface") << true;
+    }
+    void retainedPrompt()
+    {
+        QFETCH(bool, statusSurface); Server server; int posts = 0;
+        server.handler = [&](const Server::Request &r) {
+            if (r.method == "GET") { server.card(r); return; }
+            ++posts;
+            const auto msg = QJsonDocument::fromJson(r.body).object().value(QStringLiteral("params")).toObject().value(QStringLiteral("message")).toObject();
+            if (posts > 1) {
+                QCOMPARE(msg.value(QStringLiteral("taskId")), QJsonValue(QStringLiteral("t")));
+                QCOMPARE(msg.value(QStringLiteral("parts")).toArray()[0].toObject().value(QStringLiteral("data")).toObject().value(QStringLiteral("action")).toObject().value(QStringLiteral("surfaceId")), QJsonValue(posts > 3 ? QStringLiteral("status") : QStringLiteral("main")));
+            }
+            auto parts = posts == 1 ? promptParts(QStringLiteral("main")) : QJsonArray{textPart(QStringLiteral("waiting"))};
+            if (posts == 2 && statusSurface)
+                for (const auto &part : promptParts(QStringLiteral("status"))) parts.append(part);
+            Server::respond(r, Server::event(r, Server::status(r, QStringLiteral("input-required"), true, message(parts, QString::number(posts)))), "text/event-stream");
+        };
+        MessageProcessor p({Catalog::basic(QStringLiteral("basic"))}); A2aSession session(p, server.options());
+        QSignalSpy done(&session, &A2aSession::turnFinished), failures(&session, &A2aSession::failure);
+        session.open(); QTRY_COMPARE(session.state(), A2aSession::Ready); session.sendText(QStringLiteral("form"));
+        QTRY_COMPARE(done.size(), 1); QCOMPARE(session.state(), A2aSession::InputRequired);
+        auto *surface = p.model().surface(u"main"); QVERIFY(surface); NodeResolver resolver(*surface);
+        auto *button = resolver.rootNode(); QVERIFY(button);
+        for (int submit = 0; submit < 2; ++submit) {
+            QVERIFY(button->invokeAction(u"action")); QVERIFY(failures.isEmpty());
+            QTRY_COMPARE(done.size(), submit + 2); QCOMPARE(session.state(), A2aSession::InputRequired);
+            QCOMPARE(p.model().surface(u"main"), surface); QCOMPARE(resolver.rootNode(), button);
+        }
+        if (statusSurface) {
+            NodeResolver status(*p.model().surface(u"status")); QVERIFY(status.rootNode()->invokeAction(u"action"));
+            QTRY_COMPARE(done.size(), 4); QVERIFY(failures.isEmpty());
+        }
+        QCOMPARE(posts, statusSurface ? 4 : 3); QCOMPARE(bool(p.model().surface(u"status")), statusSurface);
+        for (const auto &turn : done) QCOMPARE(turn[1].value<A2aSession::Outcome>(), A2aSession::NeedsInput);
+    }
+    void promptActionRefusal_data()
+    {
+        QTest::addColumn<int>("mode"); QTest::addColumn<int>("operation"); QTest::addColumn<QString>("terminal");
+        const QStringList modes{QStringLiteral("foreign"), QStringLiteral("task-change"), QStringLiteral("delete-recreate"), QStringLiteral("cancel")};
+        for (int mode = 0; mode < modes.size(); ++mode) for (int operation = 0; operation < 4; ++operation) {
+            const auto endings = mode == 1 ? QStringList{QStringLiteral("completed"), QStringLiteral("failed"), QStringLiteral("canceled"), QStringLiteral("rejected")} : QStringList{QStringLiteral("completed")};
+            for (const auto &terminal : endings)
+                QTest::newRow(qPrintable(modes[mode] + QLatin1Char('-') + terminal + QString::number(operation))) << mode << operation << terminal;
+        }
+    }
+    void promptActionRefusal()
+    {
+        QFETCH(int, mode); QFETCH(int, operation); QFETCH(QString, terminal); Server server; int posts = 0; QString context;
+        server.handler = [&](const Server::Request &r) {
+            if (r.method == "GET") { server.card(r); return; }
+            ++posts;
+            const auto body = QJsonDocument::fromJson(r.body).object();
+            if (body.value(QStringLiteral("method")) == QLatin1String("tasks/cancel")) {
+                auto result = object(R"({"kind":"task","id":"t","status":{"state":"canceled"}})"); result.insert(QStringLiteral("contextId"), context);
+                Server::respond(r, Server::rpc(r, result)); return;
+            }
+            if (posts == 1) context = body.value(QStringLiteral("params")).toObject().value(QStringLiteral("message")).toObject().value(QStringLiteral("contextId")).toString();
+            auto status = Server::status(r, mode == 1 && posts == 2 ? terminal : QStringLiteral("input-required"), true,
+                message(posts == 1 ? promptParts(QStringLiteral("main")) : QJsonArray{textPart(QStringLiteral("next task"))}, QString::number(posts)));
+            if (posts > 2) status.insert(QStringLiteral("taskId"), QStringLiteral("next"));
+            Server::respond(r, Server::event(r, status), "text/event-stream");
+        };
+        MessageProcessor p({Catalog::basic(QStringLiteral("basic"))}); auto session = std::make_unique<A2aSession>(p, server.options());
+        QSignalSpy done(session.get(), &A2aSession::turnFinished), failures(session.get(), &A2aSession::failure);
+        session->open(); QTRY_COMPARE(session->state(), A2aSession::Ready); session->sendText(QStringLiteral("form")); QTRY_COMPARE(done.size(), 1);
+        if (mode == 1) {
+            session->replyToInput(QStringLiteral("t"), QStringLiteral("finish")); QTRY_COMPARE(done.size(), 2);
+            const auto expected = terminal == QLatin1String("completed") ? A2aSession::Completed : terminal == QLatin1String("failed") ? A2aSession::TaskFailed : terminal == QLatin1String("canceled") ? A2aSession::Cancelled : A2aSession::Rejected;
+            QCOMPARE(done[1][1].value<A2aSession::Outcome>(), expected);
+            QCOMPARE(failures.size(), terminal == QLatin1String("failed") || terminal == QLatin1String("rejected") ? 1 : 0);
+            if (!failures.isEmpty()) QCOMPARE(failures[0][1].value<A2aSession::Layer>(), A2aSession::Task);
+            failures.clear();
+            session->sendText(QStringLiteral("next")); QTRY_COMPARE(done.size(), 3); QCOMPARE(session->taskId(), QStringLiteral("next"));
+        }
+        if (mode == 3) {
+            QVERIFY(session->cancelTask()); QTRY_COMPARE(session->state(), A2aSession::Ready);
+            QCOMPARE(done.size(), 1); session->sendText(QStringLiteral("next")); QTRY_COMPARE(done.size(), 2);
+            QCOMPARE(session->taskId(), QStringLiteral("next"));
+        }
+        const auto id = mode == 0 ? QStringLiteral("foreign") : QStringLiteral("main");
+        if (mode == 2) p.model().deleteSurface(id);
+        if (mode == 0 || mode == 2) for (const auto &part : promptParts(id)) p.processMessages(part.toObject().value(QStringLiteral("data")));
+        auto *surface = p.model().surface(id); QVERIFY(surface); NodeResolver resolver(*surface); auto *button = resolver.rootNode(); QVERIFY(button);
+        connect(session.get(), &A2aSession::failure, &server, [&](const QString &, A2aSession::Layer, int, const QString &) {
+            if (operation == 1) session->close();
+            if (operation == 2) session->open();
+            if (operation == 3) session.reset();
+            QEventLoop loop; QTimer::singleShot(5, &loop, &QEventLoop::quit); loop.exec();
+        });
+        QVERIFY(!button->invokeAction(u"action")); QCOMPARE(failures.size(), 1);
+        QCOMPARE(failures[0][1].value<A2aSession::Layer>(), A2aSession::Binding);
+        QCOMPARE(failures[0][3].toString(), QStringLiteral("Input reply requires explicit task selection"));
+        if (operation == 2) QTRY_COMPARE(session->state(), A2aSession::Ready);
+        QCOMPARE(posts, mode == 1 || mode == 3 ? 3 : 1);
     }
     void inputAndCancel()
     {

@@ -381,7 +381,8 @@ void MessageProcessor::setOutboundListener(std::function<void(QJsonObject)> list
     if (listener) withOrigin = [listener = std::move(listener)](QJsonObject message, std::weak_ptr<SurfaceLifetime>) { listener(std::move(message)); };
     setOutboundListenerWithOrigin(std::move(withOrigin));
 }
-void MessageProcessor::setOutboundListenerWithOrigin(OutboundListener listener, std::function<bool(std::weak_ptr<SurfaceLifetime>)> admission)
+void MessageProcessor::setOutboundListenerWithOrigin(OutboundListener listener, std::function<bool(std::weak_ptr<SurfaceLifetime>)> admission,
+    std::function<bool(QStringView)> actionAdmission)
 {
     const auto alive = m_alive;
     // A moved-from std::function may keep its target; exchange clears it.
@@ -391,6 +392,7 @@ void MessageProcessor::setOutboundListenerWithOrigin(OutboundListener listener, 
     cancelAgentCalls();
     if (!*alive || m_disposed || m_rpc.peerEpoch() != transition) return;
     m_outbound = std::move(listener);
+    m_actionAdmission = std::move(actionAdmission);
     m_rpc.setSurfaceAdmission(std::move(admission));
     // Host outbound callbacks start their own work, outside the input that sent it.
     if (m_outbound) m_rpc.setOutboundListener([listener = m_outbound, input = m_inputSurface](QJsonObject message, std::weak_ptr<SurfaceLifetime> origin) {
@@ -407,7 +409,17 @@ void MessageProcessor::setOutboundListenerWithOrigin(OutboundListener listener, 
 }
 void MessageProcessor::installAgentCaller(SurfaceModel &surface)
 {
-    if (const auto lifetime = detail::SurfaceAccess::lifetime(surface).lock()) lifetime->capturePeer = m_rpc.capturePeer();
+    if (const auto lifetime = detail::SurfaceAccess::lifetime(surface).lock()) {
+        lifetime->capturePeer = m_rpc.capturePeer();
+        lifetime->admitAction = {};
+        if (m_actionAdmission) {
+            const auto current = lifetime->capturePeer();
+            lifetime->admitAction = [admit = m_actionAdmission, id = surface.id(), current, weak = std::weak_ptr<bool>(m_alive)] {
+                const auto alive = weak.lock();
+                return alive && *alive && current() && admit(id);
+            };
+        }
+    }
     if (!m_outbound || m_disposed) { detail::SurfaceAccess::setAgentFunctionCaller(surface, {}); return; }
     const auto weak = std::weak_ptr<bool>(m_alive);
     detail::SurfaceAccess::setAgentFunctionCaller(surface, [this, weak, id = surface.id()](QJsonObject call, RpcCompletion done) {
