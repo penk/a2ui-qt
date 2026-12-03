@@ -37,3 +37,12 @@ if(TARGET A2uiDataGraphs)
         set_tests_properties(data-graphs PROPERTIES ENVIRONMENT "QT_QUICK_CONTROLS_STYLE=Basic")
     endif()
 endif()
+
+qt_add_executable(tst-data-accessibility tst_accessibility.cpp)
+target_link_libraries(tst-data-accessibility PRIVATE A2uiData Qt6::Test Qt6::QuickControls2)
+target_compile_definitions(tst-data-accessibility PRIVATE A2UI_QML_DIR="${PROJECT_BINARY_DIR}/qml")
+a2ui_target_defaults(tst-data-accessibility)
+add_dependencies(tst-data-accessibility A2uiDataplugin A2uiQuickplugin A2uiContractplugin A2uiBasicplugin)
+add_test(NAME data-accessibility COMMAND tst-data-accessibility)
+set_tests_properties(data-accessibility PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic;QT_QUICK_BACKEND=software")

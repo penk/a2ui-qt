@@ -57,6 +57,7 @@ Controls.Control {
         rows: root.node.props.rows ?? []
         filter: search.text
         locale: Qt.locale()
+        onColumnsChanged: { root.sortColumn = -1; root.descending = false }
         onContentsChanging: {
             const row = Math.max(0, Math.floor(table.contentY / root.rowHeight))
             root.topKey = keyAt(row)
@@ -94,9 +95,13 @@ Controls.Control {
                 id: heading
                 required property int index
                 required property var model
+                readonly property string title: String(model.display ?? "")
                 implicitWidth: root.columns[index]?.width ?? 160
                 implicitHeight: root.rowHeight
-                text: String(model.display ?? "") + (root.sortColumn === index ? (root.descending ? " ▼" : " ▲") : "")
+                text: title + (root.sortColumn === index ? (root.descending ? " ▼" : " ▲") : "")
+                Accessible.name: title
+                Accessible.description: root.sortColumn !== index ? qsTr("Not sorted")
+                    : root.descending ? qsTr("Sorted descending") : qsTr("Sorted ascending")
                 contentItem: PlainControlText { control: heading }
                 onClicked: {
                     root.descending = root.sortColumn === index ? !root.descending : false

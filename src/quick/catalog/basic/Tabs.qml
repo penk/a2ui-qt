@@ -36,8 +36,11 @@ Controls.Control {
                     palette.window: root.usesApplicationBevel ? root.palette.highlight : root.palette.window
                     palette.windowText: root.usesApplicationBevel ? root.activeText : root.palette.windowText
                     contentItem: PlainControlText {
+                        id: titleText
                         control: tabButton
                         centered: true
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2
                         readonly property color preferredColor: tabButton.checked ? tabButton.palette.windowText : tabButton.palette.brightText
                         color: tabButton.enabled ? Typography.contrastingText(tabButton.background?.color ?? tabButton.palette.window,
                             [preferredColor, tabButton.palette.highlightedText, tabButton.palette.buttonText,
@@ -46,6 +49,25 @@ Controls.Control {
                     required property int index
                     text: root.tabs[index]?.title ?? ""
                     Accessible.name: text
+                    Accessible.selectable: true
+                    Accessible.selected: checked
+                    Controls.ToolTip {
+                        id: titleTip
+                        objectName: "tabTitleTip"
+                        visible: titleText.truncated && (tabButton.hovered || tabButton.activeFocus)
+                        delay: tabButton.activeFocus ? 0 : 500
+                        timeout: -1
+                        text: tabButton.text
+                        width: Math.min(360, Math.max(0, (root.ViewContext.popupArea?.width ?? root.width) - 16))
+                        font: Typography.resolved(root.font)
+                        palette: root.palette
+                        contentItem: Controls.Label {
+                            text: titleTip.text
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                            color: titleTip.palette.toolTipText
+                        }
+                    }
                 }
             }
         }

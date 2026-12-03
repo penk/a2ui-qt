@@ -1035,9 +1035,14 @@ Publish natural size with `implicitWidth` and `implicitHeight`. The dispatcher
 sets actual size. Optional real `contractMargin` defaults to zero logical
 pixels. Optional real `contractMinimumWidth` defaults to zero and lets rows
 wrap before shrinking a child below its constraint when space permits. Publish
-notify signals for dynamic values of these properties.
+notify signals for dynamic values of these properties. Basic Text uses the
+smaller of its natural width and 24 average character widths as its minimum.
+Cards add their padding, and rows and columns pass child minima to their parent.
+The minimum follows the font; short text keeps its natural width.
 
 The adapter applies explicit or inferred accessibility to the registered target.
+When neither provides a name, it keeps the component's own name. An explicit
+empty `@accessibility.label` clears the name.
 After component completion it sets root `objectName` to
 `a2ui.<surfaceId>.<componentId>` and sets `a2uiComponentId`, `a2uiType`,
 `a2uiDataPath`, `a2uiInstanceId` and `a2uiNodeId`. These values are available

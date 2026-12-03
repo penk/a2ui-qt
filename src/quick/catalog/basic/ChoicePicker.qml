@@ -94,9 +94,13 @@ Controls.Control {
                                 control: optionCheck
                                 reserveIndicator: true
                                 centered: false
+                                wrapMode: Text.Wrap
+                                elide: Text.ElideNone
                             }
                             readonly property string optionValue: optionLoader.modelData.value
                             text: String(optionLoader.modelData.label)
+                            Accessible.name: text
+                            Accessible.checkable: true
                             checked: optionLoader.chosen
                             onClicked: optionLoader.pick(this)
                             Keys.onReturnPressed: root.choose(optionLoader.modelData.value)
@@ -112,9 +116,13 @@ Controls.Control {
                                 control: optionRadio
                                 reserveIndicator: true
                                 centered: false
+                                wrapMode: Text.Wrap
+                                elide: Text.ElideNone
                             }
                             readonly property string optionValue: optionLoader.modelData.value
                             text: String(optionLoader.modelData.label)
+                            Accessible.name: text
+                            Accessible.checkable: true
                             autoExclusive: false
                             checked: optionLoader.chosen
                             onClicked: optionLoader.pick(this)
@@ -132,6 +140,8 @@ Controls.Control {
                                 control: optionChip
                                 reserveIndicator: false
                                 centered: true
+                                wrapMode: Text.Wrap
+                                elide: Text.ElideNone
                                 readonly property color preferredColor: optionChip.checked || optionChip.highlighted
                                     ? optionChip.palette.brightText : optionChip.palette.buttonText
                                 color: optionChip.enabled ? Typography.contrastingText(optionChip.background?.color ?? optionChip.palette.button,
@@ -140,6 +150,8 @@ Controls.Control {
                             }
                             readonly property string optionValue: optionLoader.modelData.value
                             text: String(optionLoader.modelData.label)
+                            Accessible.name: text
+                            Accessible.checkable: true
                             checkable: true
                             checked: optionLoader.chosen
                             highlighted: checked

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- ChoicePicker options expose their labels to screen readers and wrap long text.
+  Tabs wrap titles to two lines and show the full title in a tooltip on hover
+  or keyboard focus.
+- Unlabelled controls keep their own accessible names. Table headings expose
+  the column title and sort direction.
+- Rows wrap prose cards before the text becomes too narrow to read. Short
+  text and rows with enough space keep their layout.
 - `A2ui::A2a`, an optional A2A 0.3 client. It reads the agent card, streams
   replies, lets the app answer questions from the agent, cancels tasks and
   carries function calls both ways. The viewer connects with `--a2a URL`.

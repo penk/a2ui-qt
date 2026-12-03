@@ -10,8 +10,10 @@ Controls.Control {
     required property Node node
     readonly property real contractMargin: 8
     readonly property string text: content.text
+    readonly property real contractMinimumWidth: Math.min(implicitWidth, metrics.averageCharacterWidth * 24)
     implicitWidth: implicitContentWidth
     implicitHeight: implicitContentHeight
+    Quick.FontMetrics { id: metrics; font: content.font }
     contentItem: Controls.Label {
         id: content
         textFormat: Quick.Text.MarkdownText

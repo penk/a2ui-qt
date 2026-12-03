@@ -9,6 +9,7 @@ Controls.Control {
     id: root
     required property Node node
     readonly property real contractMargin: 8
+    readonly property real contractMinimumWidth: child.minimumWidth + leftPadding + rightPadding
     padding: 16
     implicitWidth: Math.max(64, child.implicitWidth + leftPadding + rightPadding)
     implicitHeight: child.implicitHeight + topPadding + bottomPadding

@@ -66,8 +66,9 @@ component as plain text.
 
 `@accessibility` is applied once, in the node view, to the item each component
 registers as its accessibility target. Names are inferred from a button's text or
-a field's label when the agent doesn't set them. `live` uses
-`Accessible.announce()`.
+a field's label when the agent doesn't set them. If neither supplies a name,
+the component keeps its own accessible name. An explicit empty label clears
+the name. `live` uses `Accessible.announce()`.
 
 ## Icons
 

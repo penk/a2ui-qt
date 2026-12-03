@@ -18,7 +18,13 @@ Item {
     readonly property string label: String(attributes.label ?? inferred)
     property string lastAnnouncement: ""
     visible: false
-    Binding { target: bridge.attached; when: !!bridge.attached; property: "name"; value: bridge.label }
+    Binding {
+        target: bridge.attached
+        when: !!bridge.attached && ((bridge.attributes.label !== undefined && bridge.attributes.label !== null)
+            || bridge.inferred.length > 0)
+        property: "name"
+        value: bridge.label
+    }
     Binding { target: bridge.attached; when: !!bridge.attached; property: "description"; value: bridge.attributes.description ?? bridge.node.props.description ?? "" }
     Binding { target: bridge.attached; when: !!bridge.attached; property: "ignored"; value: bridge.hidden }
     readonly property var roles: ({Button: Accessible.Button, TextField: Accessible.EditableText,

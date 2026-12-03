@@ -232,9 +232,6 @@ supported.
 
 ✅ works · 🚧 being worked on · ⬜ not yet
 
-Known issues: radio-style `ChoicePicker` options and a `DateTimeInput` without a
-label have no accessible name.
-
 ## Documentation
 
 - [API reference](docs/api.md)

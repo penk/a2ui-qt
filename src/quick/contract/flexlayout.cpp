@@ -50,7 +50,7 @@ void FlexLayout::updatePolish()
     QPointer<FlexLayout> alive(this);
     QList<QPointer<ChildView>> children;
     const bool horizontal = m_orientation == Qt::Horizontal;
-    qreal natural = 0, crossNatural = 0, totalWeight = 0;
+    qreal natural = 0, crossNatural = 0, totalWeight = 0, minimumWidth = 0;
     const auto actual = childItems();
     QList<QQuickItem *> ordered;
     for (const auto &value : std::as_const(m_order)) {
@@ -64,9 +64,15 @@ void FlexLayout::updatePolish()
             continue;
         children << child;
         const auto margin = child->margin();
+        minimumWidth = qMax(minimumWidth, child->minimumWidth() + 2 * margin);
         natural += (horizontal ? child->implicitWidth() : child->implicitHeight()) + 2 * margin;
         crossNatural = qMax(crossNatural, (horizontal ? child->implicitHeight() : child->implicitWidth()) + 2 * margin);
         totalWeight += child->weight();
+    }
+    if (!qFuzzyCompare(m_minimumWidth, minimumWidth)) {
+        m_minimumWidth = minimumWidth;
+        emit contractMinimumWidthChanged();
+        if (!alive) return;
     }
     natural += qMax(qsizetype(0), children.size() - 1) * qMax(0., m_gap);
     const bool constrainedWrap = m_wrap && natural > (horizontal ? width() : height());
