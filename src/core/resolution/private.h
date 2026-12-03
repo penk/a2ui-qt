@@ -20,6 +20,7 @@ struct Endpoint {
 struct BoundValue {
     QJsonValue payload;
     PropertyKind kind;
+    Schema valueSchema = QJsonValue(QJsonValue::Undefined);
     EvaluationUse use = EvaluationUse::Binding;
     Evaluation value;
     StateSubscription<Evaluation> subscription;

@@ -20,6 +20,10 @@
   and error text.
 - DateTimeInput accepts literal `min` and `max` bounds. Catalog validation now
   checks the `date`, `time`, `date-time` and `uri` formats.
+- Catalogs load when a property accepts more than one dynamic type (for
+  example a string or a number) or describes an inline `@path` or `@call`.
+  With `allowMissingRoot`, components without a root are no longer rejected as
+  unreachable.
 - A `List` of cards could stay empty when the machine was busy. It now sizes
   itself from its rows directly.
 - Primary buttons, chosen chips and tabs keep readable text with any palette,

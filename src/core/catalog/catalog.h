@@ -27,6 +27,7 @@ struct PropertyPlan {
     std::shared_ptr<const PropertyPlan> items, additionalProperties;
     QList<PropertyPlan> alternatives;
     QString canonicalTypeRef;
+    bool dynamicUnion = false;
 };
 struct ComponentApi {
     QString name;

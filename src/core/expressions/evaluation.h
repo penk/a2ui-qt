@@ -10,6 +10,8 @@
 #include <map>
 namespace a2ui {
 struct EvaluationMemory;
+struct PropertyPlan;
+class Catalog;
 struct AgentCallState;
 enum class AgentCallStatus { Pending, Answered, Failed, Cancelled };
 enum class EvaluationUse { Binding, Check, Action, OneShot, TemplatePart, AgentCall };
@@ -22,6 +24,8 @@ struct EvaluationOptions {
     EvaluationCoercion coercion = EvaluationCoercion::None;
     std::shared_ptr<EvaluationMemory> memory;
     QString errorContext;
+    std::shared_ptr<const PropertyPlan> valuePlan;
+    std::shared_ptr<const Catalog> valueCatalog;
     bool remoteSnapshot = false; // Press-time checks reuse mount answers; never route.
     EvaluationOptions(EvaluationUse u = EvaluationUse::OneShot, Caller c = Caller::Renderer,
                       bool activated = false, EvaluationCoercion coerce = EvaluationCoercion::None)

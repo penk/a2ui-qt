@@ -317,7 +317,7 @@ flags are enabled. `ValidationConfig` is declared in `surface.h`.
 | --- | --- |
 | `allowOrphanComponents` | Allows unreachable definitions; `false`. |
 | `allowDanglingReferences` | Allows missing referenced definitions; `false`. |
-| `allowMissingRoot` | Allows the root to be absent; `false`. |
+| `allowMissingRoot` | Allows the root to be absent. Without a root, components are not checked for reachability; cycles, depth and dangling references still are. `false`. |
 | `allowUnknownElements` | Relaxes unknown component/function checks; `false`. |
 | `allowedMessages` | Optional `QStringList` limiting allowed message kinds; empty optional. |
 
@@ -462,7 +462,10 @@ remain owner-thread objects.
 
 `PropertyPlan` describes recursive binding traversal through `kind`, `schema`,
 `properties`, `items`, `additionalProperties`, `alternatives` and
-`canonicalTypeRef`. `kind` defaults to `PropertyKind::Literal`. Other kinds
+`canonicalTypeRef`. `dynamicUnion` defaults to `false`. It is `true` for a union of different
+dynamic types, such as a string or a number. Such a value is not coerced; it
+must match one of the branches once resolved.
+`kind` defaults to `PropertyKind::Literal`. Other kinds
 are `DynamicString`, `DynamicNumber`, `DynamicBoolean`, `DynamicStringList`,
 `DynamicValue`, `Action`, `ComponentId`, `ChildList` and `CheckRules`.
 
@@ -634,7 +637,7 @@ provide expression and adapter interfaces.
 
 | Type/member | Description |
 | --- | --- |
-| `EvaluationOptions` | Defaults to `EvaluationUse::OneShot`, `Caller::Renderer`, `userActivated = false`, `EvaluationCoercion::None`; also holds `memory`, `errorContext`, `remoteSnapshot = false`. |
+| `EvaluationOptions` | Defaults to `EvaluationUse::OneShot`, `Caller::Renderer`, `userActivated = false`, `EvaluationCoercion::None`; also holds `memory`, `errorContext`, `remoteSnapshot = false`. Optional `valuePlan` and `valueCatalog` validate a present, settled value before coercion; the resolver uses them for dynamic leaf unions. |
 | `EvaluationUse` | `Binding`, `Check`, `Action`, `OneShot`, `TemplatePart`, `AgentCall`. |
 | `Caller` | `Renderer` or `Agent`. |
 | `EvaluationCoercion` | `None`, `String`, `Number`, `Boolean`, `StringList`. |

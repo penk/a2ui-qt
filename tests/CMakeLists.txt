@@ -98,6 +98,11 @@ add_subdirectory(unit/validation)
 add_subdirectory(unit/functions)
 add_subdirectory(quick)
 
+qt_add_executable(tst-core-catalog unit/tst_core_catalog.cpp)
+target_link_libraries(tst-core-catalog PRIVATE A2uiCore Qt6::Test)
+a2ui_target_defaults(tst-core-catalog)
+add_test(NAME core-catalog-unit COMMAND tst-core-catalog)
+
 qt_add_executable(tst-processing unit/tst_processing.cpp)
 target_link_libraries(tst-processing PRIVATE A2uiCore Qt6::Test)
 target_compile_definitions(tst-processing PRIVATE A2UI_EXAMPLES="${PROJECT_SOURCE_DIR}/third_party/a2ui/catalogs/basic/v1/examples")

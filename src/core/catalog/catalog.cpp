@@ -178,6 +178,16 @@ static PropertyPlan plan(Schema schema, const QJsonObject &document, QSet<QStrin
     if (ref.startsWith(QLatin1Char('#')) && !seen.contains(ref)) {
         seen.insert(ref); p = plan(lookup(document, ref), document, seen, depth + 1, work); p.schema = schema;
     }
+    const auto direct = object.value(QStringLiteral("properties")).toObject();
+    const auto required = object.value(QStringLiteral("required")).toArray();
+    for (const auto &name : {QStringLiteral("@path"), QStringLiteral("@call")}) {
+        if (direct.contains(name) && required.contains(name)) {
+            p.kind = PropertyKind::DynamicValue;
+            p.canonicalTypeRef = commonBase + QStringLiteral("#/$defs/")
+                + (name == QLatin1String("@path") ? QStringLiteral("DataBinding") : QStringLiteral("FunctionCall"));
+            return p;
+        }
+    }
     const auto props = properties(schema, document, {}, work);
     for (auto it = props.begin(); it != props.end(); ++it) p.properties.insert(it.key(), plan(it.value(), document, seen, depth + 1, work));
     if (object.value(QStringLiteral("additionalProperties")).isObject()) p.additionalProperties = std::make_shared<PropertyPlan>(plan(object.value(QStringLiteral("additionalProperties")), document, seen, depth + 1, work));
@@ -188,17 +198,29 @@ static PropertyPlan plan(Schema schema, const QJsonObject &document, QSet<QStrin
             if (combiner == QLatin1String("allOf")) {
                 if (b.kind != PropertyKind::Literal) { p.kind = b.kind; p.canonicalTypeRef = b.canonicalTypeRef; }
                 if (b.items) p.items = b.items;
+                if (b.dynamicUnion) { p.dynamicUnion = true; p.alternatives = b.alternatives; }
             } else p.alternatives.append(std::move(b));
         }
     }
     // A literal primitive union with binding/call alternatives retains its
     // coercion type; mixed object unions retain branch plans for nested values.
-    for (qsizetype i = 0; i < p.alternatives.size(); ++i) for (qsizetype j = i + 1; j < p.alternatives.size(); ++j) {
-        const auto a = p.alternatives[i].kind, b = p.alternatives[j].kind;
-        const bool aDynamic = a >= PropertyKind::DynamicString && a <= PropertyKind::DynamicValue;
-        const bool bDynamic = b >= PropertyKind::DynamicString && b <= PropertyKind::DynamicValue;
-        if (aDynamic && bDynamic && a != b) throw A2uiCatalogError(QStringLiteral("Ambiguous dynamic union: binding branches require incompatible coercions"));
+    QSet<PropertyKind> valueKinds;
+    bool bindingBranch = false;
+    for (const auto &branch : p.alternatives) {
+        p.dynamicUnion |= branch.dynamicUnion;
+        if (branch.kind >= PropertyKind::DynamicString && branch.kind <= PropertyKind::DynamicValue) {
+            bindingBranch = true;
+            const auto type = commonType(branch.canonicalTypeRef);
+            if (type != QLatin1String("DataBinding") && type != QLatin1String("FunctionCall"))
+                valueKinds.insert(branch.kind);
+        } else {
+            const auto type = branch.schema.toObject().value(QStringLiteral("type")).toString();
+            valueKinds.insert(type == QLatin1String("string") ? PropertyKind::DynamicString
+                : type == QLatin1String("number") || type == QLatin1String("integer") ? PropertyKind::DynamicNumber
+                : type == QLatin1String("boolean") ? PropertyKind::DynamicBoolean : PropertyKind::Literal);
+        }
     }
+    p.dynamicUnion |= bindingBranch && valueKinds.size() > 1;
     bool stringBranch = false, numberBranch = false, booleanBranch = false, dynamicBranch = false, otherBranch = false;
     for (const auto &b : p.alternatives) {
         if (b.kind == PropertyKind::DynamicValue) dynamicBranch = true;
@@ -211,6 +233,7 @@ static PropertyPlan plan(Schema schema, const QJsonObject &document, QSet<QStrin
         if (otherBranch || int(stringBranch) + int(numberBranch) + int(booleanBranch) != 1) p.kind = PropertyKind::DynamicValue;
         else p.kind = stringBranch ? PropertyKind::DynamicString : booleanBranch ? PropertyKind::DynamicBoolean : PropertyKind::DynamicNumber;
     }
+    if (p.dynamicUnion) p.kind = PropertyKind::DynamicValue;
     return p;
 }
 static QStringList strings(QJsonValue v) { QStringList out; for (const auto &s : v.toArray()) out.append(s.toString()); return out; }
@@ -257,6 +280,66 @@ static QJsonObject componentSchema(QJsonObject schema, const QJsonObject &docume
     }
     return schema;
 }
+enum class IdentifierScope { Component, Function, Arguments, Value };
+static void schemaIdentifiers(QJsonValue value, IdentifierScope scope, const QJsonObject &document,
+                              int depth, qsizetype &work, QSet<QString> seen = {})
+{
+    if (--work < 0 || depth > 100)
+        throw A2uiCatalogError(QStringLiteral("Catalog identifier work/depth limit exceeded"));
+    if (!value.isObject()) return;
+    const auto schema = value.toObject();
+    auto ref = schema.value(QStringLiteral("$ref")).toString();
+    if (ref.startsWith(QLatin1String("catalog.json#"))) ref = ref.mid(12);
+    const auto targetScope = ref.startsWith(QLatin1String("#/components/")) ? IdentifierScope::Component
+        : ref.startsWith(QLatin1String("#/functions/")) ? IdentifierScope::Function : scope;
+    const auto referenceScope = QString::number(int(targetScope)) + ref;
+    if (ref.startsWith(QLatin1Char('#')) && !seen.contains(referenceScope)) {
+        seen.insert(referenceScope);
+        schemaIdentifiers(lookup(document, ref), targetScope, document, depth + 1, work, seen);
+    }
+    const auto props = schema.value(QStringLiteral("properties")).toObject();
+    const bool function = scope == IdentifierScope::Function
+        || (scope == IdentifierScope::Value && props.contains(QStringLiteral("@call")));
+    for (auto it = props.begin(); it != props.end(); ++it) {
+        const auto &name = it.key();
+        const bool directive = (scope == IdentifierScope::Value && name == QLatin1String("@path"))
+            || (function && name == QLatin1String("@call"))
+            || (scope == IdentifierScope::Component && (name == QLatin1String("@catalogId")
+                || name == QLatin1String("@accessibility") || name == QLatin1String("@metadata")
+                || name == QLatin1String("@checks")));
+        if (!directive && !isIdentifier(name))
+            throw A2uiCatalogError(QStringLiteral("Invalid UAX #31 property/argument identifier: ") + name);
+        const auto childScope = function && name == QLatin1String("args")
+            ? IdentifierScope::Arguments : IdentifierScope::Value;
+        schemaIdentifiers(it.value(), childScope, document, depth + 1, work, seen);
+    }
+    for (const auto &key : maps) {
+        if (key == QLatin1String("properties")) continue;
+        const auto entries = schema.value(key).toObject();
+        for (const auto &entry : entries)
+            schemaIdentifiers(entry, key == QLatin1String("dependentSchemas") ? scope : IdentifierScope::Value, document, depth + 1, work, seen);
+    }
+    for (const auto &key : lists)
+        for (const auto &entry : schema.value(key).toArray())
+            schemaIdentifiers(entry, scope, document, depth + 1, work, seen);
+    for (const auto &key : singles) {
+        if (!schema.contains(key)) continue;
+        if (scope == IdentifierScope::Function && key == QLatin1String("parameters")) {
+            const auto parameters = schema.value(key).toObject();
+            if (!parameters.contains(QStringLiteral("type")) && !parameters.contains(QStringLiteral("properties"))) {
+                for (auto it = parameters.begin(); it != parameters.end(); ++it) {
+                    if (!isIdentifier(it.key()))
+                        throw A2uiCatalogError(QStringLiteral("Invalid UAX #31 argument identifier: ") + it.key());
+                    schemaIdentifiers(it.value(), IdentifierScope::Value, document, depth + 1, work, seen);
+                }
+            } else schemaIdentifiers(parameters, IdentifierScope::Arguments, document, depth + 1, work, seen);
+        } else {
+            const bool sameValue = key == QLatin1String("if") || key == QLatin1String("then")
+                || key == QLatin1String("else") || key == QLatin1String("not");
+            schemaIdentifiers(schema.value(key), sameValue ? scope : IdentifierScope::Value, document, depth + 1, work, seen);
+        }
+    }
+}
 static void catalogIdentifiers(const QJsonObject &doc)
 {
     for (const auto &section : {QStringLiteral("components"), QStringLiteral("functions")}) {
@@ -266,24 +349,13 @@ static void catalogIdentifiers(const QJsonObject &doc)
             if (!it.value().isObject()) throw A2uiCatalogError(QStringLiteral("Declaration must be a JSON Schema object: ") + it.key());
             if (!isIdentifier(it.key())) throw A2uiCatalogError(QStringLiteral("Invalid UAX #31 %1 identifier: %2").arg(section == QLatin1String("components") ? QStringLiteral("component") : QStringLiteral("function"), it.key()));
             if (section == QLatin1String("components") && it.key() == QLatin1String("Surface")) throw A2uiCatalogError(QStringLiteral("Surface is reserved"));
-            auto declaration = it.value().toObject();
-            if (section == QLatin1String("functions")) {
-                const auto parameters = declaration.value(QStringLiteral("parameters")).toObject();
-                if (!parameters.contains(QStringLiteral("type")) && !parameters.contains(QStringLiteral("properties")))
-                    for (auto p = parameters.begin(); p != parameters.end(); ++p) if (!isIdentifier(p.key())) throw A2uiCatalogError(QStringLiteral("Invalid UAX #31 argument identifier: ") + p.key());
-                auto props = declaration.value(QStringLiteral("properties")).toObject();
-                props.remove(QStringLiteral("@call"));
-                declaration.insert(QStringLiteral("properties"), props);
-            }
-            walkSchema(declaration, [&](QJsonObject schema) {
-                const auto props = schema.value(QStringLiteral("properties")).toObject();
-                for (auto p = props.begin(); p != props.end(); ++p) {
-                    if (!isIdentifier(p.key())) throw A2uiCatalogError(QStringLiteral("Invalid UAX #31 property/argument identifier: ") + p.key());
-                }
-                return schema;
-            });
+            qsizetype work = 20000;
+            schemaIdentifiers(it.value(), section == QLatin1String("components") ? IdentifierScope::Component : IdentifierScope::Function, doc, 0, work);
         }
     }
+    qsizetype work = 20000;
+    for (const auto &definition : doc.value(QStringLiteral("$defs")).toObject())
+        schemaIdentifiers(definition, IdentifierScope::Value, doc, 0, work);
 }
 CatalogApi CatalogApi::fromJson(QJsonObject document, std::optional<QString> protocolVersion)
 {
@@ -514,6 +586,10 @@ QJsonObject PayloadValidator::normalizeComponent(QJsonObject component, bool rou
 }
 static QJsonValue defaults(const PropertyPlan &plan, QJsonValue value, const CatalogApi &api)
 {
+    if (plan.dynamicUnion) {
+        if (value.isUndefined()) return plan.schema.toObject().value(QStringLiteral("default"));
+        return value;
+    }
     for (const auto &branch : plan.alternatives) if (api.matches(branch.schema, value)) return defaults(branch, value, api);
     if (value.isUndefined() && plan.schema.toObject().contains(QStringLiteral("default"))) value = plan.schema.toObject().value(QStringLiteral("default"));
     if (value.isObject()) {
@@ -527,8 +603,34 @@ static QJsonValue defaults(const PropertyPlan &plan, QJsonValue value, const Cat
     }
     return value;
 }
+static bool matchesResolved(const PropertyPlan &plan, QJsonValue value, const CatalogApi &api, int depth = 0)
+{
+    if (depth > 100) throw A2uiRecursionError(QStringLiteral("Dynamic union depth limit exceeded"));
+    if (!api.matches(plan.schema, value)) return false;
+    if (plan.dynamicUnion) {
+        for (const auto &branch : plan.alternatives)
+            if (matchesResolved(branch, value, api, depth + 1)) return true;
+        return false;
+    }
+    switch (plan.kind) {
+    case PropertyKind::DynamicString: return value.isString();
+    case PropertyKind::DynamicNumber: return value.isDouble();
+    case PropertyKind::DynamicBoolean: return value.isBool();
+    case PropertyKind::DynamicStringList: return value.isArray();
+    case PropertyKind::DynamicValue: {
+        const auto type = commonType(plan.canonicalTypeRef);
+        return type != QLatin1String("DataBinding") && type != QLatin1String("FunctionCall");
+    }
+    default: return true;
+    }
+}
 QJsonValue PayloadValidator::coerce(const PropertyPlan &p, QJsonValue value) const
 {
+    if (p.dynamicUnion) {
+        if (!matchesResolved(p, value, m_catalog.api()))
+            validationFailure(QStringLiteral("Resolved value does not match the dynamic union"));
+        return value;
+    }
     if (p.kind == PropertyKind::DynamicString) return dynamicString(value);
     if (p.kind == PropertyKind::DynamicBoolean) return dynamicBoolean(value);
     if (p.kind == PropertyKind::DynamicNumber) return dynamicNumber(value);

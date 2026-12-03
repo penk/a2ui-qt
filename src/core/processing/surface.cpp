@@ -118,7 +118,7 @@ static void validateGraph(const QMap<QString, ComponentModel> &graph, const Vali
     for (auto it = graph.begin(); it != graph.end(); ++it) visit(it.key());
     QList<QString> todo; if (graph.contains(QStringLiteral("root"))) todo.append(QStringLiteral("root"));
     while (!todo.isEmpty()) { const auto id = todo.takeLast(); if (reachable.contains(id)) continue; reachable.insert(id); for (const auto &ref : edges.value(id)) if (graph.contains(ref.id)) todo.append(ref.id); }
-    if (!config.allowOrphanComponents) for (auto it = graph.begin(); it != graph.end(); ++it) if (!reachable.contains(it.key())) throw A2uiIntegrityError(QStringLiteral("Component '%1' is not reachable from 'root'").arg(it.key()));
+    if (!config.allowOrphanComponents && graph.contains(QStringLiteral("root"))) for (auto it = graph.begin(); it != graph.end(); ++it) if (!reachable.contains(it.key())) throw A2uiIntegrityError(QStringLiteral("Component '%1' is not reachable from 'root'").arg(it.key()));
 }
 void SurfaceComponentsModel::validateComponentsUpdate(const QList<ComponentModel> &batch, const ValidationConfig &config) const
 {

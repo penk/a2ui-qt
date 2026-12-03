@@ -28,21 +28,29 @@ static std::shared_ptr<BoundValue> bindValue(const std::shared_ptr<NodeData> &da
                                            const std::shared_ptr<ResolverState> &resolver,
                                            ComponentNode *node, const DataContext &context,
                                            const QString &path, QJsonValue payload,
-                                           PropertyKind kind, EvaluationUse use)
+                                           PropertyKind kind, EvaluationUse use,
+                                           const PropertyPlan *valuePlan = nullptr)
 {
     const auto weakData = std::weak_ptr<NodeData>(data);
     auto entry = data->bindings.value(path);
-    if (!entry || entry->payload != payload || entry->kind != kind) {
+    const auto valueSchema = valuePlan ? valuePlan->schema : QJsonValue(QJsonValue::Undefined);
+    if (!entry || entry->payload != payload || entry->kind != kind || entry->valueSchema != valueSchema) {
         if (entry && entry->endpoint) resolver->deactivate.push_back(entry->endpoint);
         auto replacement = std::make_shared<BoundValue>();
         replacement->payload = payload;
         replacement->kind = kind; replacement->use = use;
+        replacement->valueSchema = valueSchema;
         if (payload.isObject() && payload.toObject().value(QStringLiteral("@path")).isString()) {
             replacement->endpoint = std::make_shared<Endpoint>(node, context);
             replacement->endpoint->path = payload.toObject().value(QStringLiteral("@path")).toString();
         }
         const auto weak = std::weak_ptr<BoundValue>(replacement);
-        const EvaluationOptions options{use, Caller::Renderer, false, DataContext::coercionFor(kind)};
+        EvaluationOptions options{use, Caller::Renderer, false, DataContext::coercionFor(kind)};
+        if (valuePlan) {
+            options.valuePlan = std::make_shared<const PropertyPlan>(*valuePlan);
+            options.valueCatalog = data->definition->catalog;
+            options.errorContext = QStringLiteral("Property '%1': ").arg(path);
+        }
         replacement->subscription = context.subscribeDynamicValue(payload, options,
             [weak, weakData](const Evaluation &value) {
                 if (auto b = weak.lock()) {
@@ -75,9 +83,10 @@ QVariantMap GenericBinder::bind(ComponentNode &node) {
     QMap<QString, QList<ComponentNode *>> lists;
     QVariantMap normalized;
     QJsonArray checkRules;
-    auto binding = [&](QString path, QJsonValue payload, PropertyKind kind, EvaluationUse use) {
+    auto binding = [&](QString path, QJsonValue payload, PropertyKind kind, EvaluationUse use,
+                       const PropertyPlan *valuePlan = nullptr) {
         usedBindings.insert(path);
-        return bindValue(data, resolver, &node, context, path, std::move(payload), kind, use);
+        return bindValue(data, resolver, &node, context, path, std::move(payload), kind, use, valuePlan);
     };
     auto child = [&](QString key, QString component, QString scope, std::optional<qsizetype> index) -> QVariant {
         auto *mounted = resolver->mount(&node, key, component, scope, index, data->childSlots.value(key));
@@ -93,7 +102,7 @@ QVariantMap GenericBinder::bind(ComponentNode &node) {
             kind = PropertyKind::ChildList;
         // Inline primitive + binding/call unions carry their coercion in the
         // schema, even when the catalog plan's common kind is DynamicValue.
-        if (kind == PropertyKind::DynamicValue && !plan.alternatives.isEmpty()) {
+        if (kind == PropertyKind::DynamicValue && !plan.dynamicUnion && !plan.alternatives.isEmpty()) {
             QSet<QString> primitiveTypes;
             bool other = false;
             for (const auto &branch : plan.alternatives) {
@@ -106,7 +115,7 @@ QVariantMap GenericBinder::bind(ComponentNode &node) {
             if (!other && !primitiveTypes.isEmpty() && (primitiveTypes - QSet<QString>{QStringLiteral("number"), QStringLiteral("integer")}).isEmpty()) kind = PropertyKind::DynamicNumber;
         }
         if (kind >= PropertyKind::DynamicString && kind <= PropertyKind::DynamicValue) {
-            const auto b = binding(path, payload, kind, EvaluationUse::Binding);
+            const auto b = binding(path, payload, kind, EvaluationUse::Binding, plan.dynamicUnion ? &plan : nullptr);
             if (resolver->disposed || data->disposed) return {};
             const auto value = b->value.value;
             if (b->endpoint) { WritableBinding out; out.value = value; out.endpoint = b->endpoint; return QVariant::fromValue(out); }

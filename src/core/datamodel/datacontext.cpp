@@ -364,10 +364,21 @@ public:
         }
         return unsettled != before ? QJsonValue(QJsonValue::Null) : QJsonValue(output);
     }
+    QJsonValue checkedValue(const PropertyPlan &plan, QJsonValue value, const Catalog &catalog)
+    {
+        try { return PayloadValidator(catalog).coerce(plan, value); }
+        catch (const A2uiValidationError &error) { throw EvaluationRefusal(error.info().message); }
+    }
     QJsonValue planned(const PropertyPlan &p, QJsonValue wire, int level, const Catalog &catalog)
     {
         if (level > limits::ExpressionDepth)
             throw EvaluationRefusal(QStringLiteral("Evaluation depth limit exceeded"));
+        if (p.dynamicUnion) {
+            const auto before = unsettled;
+            auto value = eval(wire, level);
+            if (unsettled != before || result.failure) return QJsonValue(QJsonValue::Null);
+            return checkedValue(p, value, catalog);
+        }
         if (p.kind == PropertyKind::DynamicValue && !p.alternatives.isEmpty()) {
             for (const auto &branch : p.alternatives)
                 if (catalog.api().matches(branch.schema, wire)) return planned(branch, wire, level + 1, catalog);
@@ -414,8 +425,9 @@ public:
             if (schema.contains(QStringLiteral("default"))) value = schema.value(QStringLiteral("default"));
             else return value;
         }
-        for (const auto &branch : plan.alternatives)
-            if (catalog.api().matches(branch.schema, value)) return written(branch, value, catalog, depth + 1);
+        if (!plan.dynamicUnion)
+            for (const auto &branch : plan.alternatives)
+                if (catalog.api().matches(branch.schema, value)) return written(branch, value, catalog, depth + 1);
         if (plan.kind != PropertyKind::Literal) {
             if (!catalog.api().matches(plan.schema, value))
                 throw EvaluationRefusal(QStringLiteral("Invalid written dynamic argument"));
@@ -526,8 +538,14 @@ public:
             // not. Evaluate explicit template arguments before schema defaults.
             for (const auto &[key, expression] : *arguments) {
                 auto p = api->arguments.properties.value(key);
-                for (const auto &branch : p.alternatives) if (catalog->api().matches(branch.schema, args.value(key))) { p = branch; break; }
-                resolved.insert(key, at(QStringLiteral("args/") + key, [&] { return coerce(evalAst(expression, templateCatalog, depth + 1), DataContext::coercionFor(p.kind)); }));
+                if (!p.dynamicUnion)
+                    for (const auto &branch : p.alternatives) if (catalog->api().matches(branch.schema, args.value(key))) { p = branch; break; }
+                resolved.insert(key, at(QStringLiteral("args/") + key, [&] {
+                    const auto beforeArgument = unsettled;
+                    auto value = evalAst(expression, templateCatalog, depth + 1);
+                    if (unsettled != beforeArgument || result.failure) return QJsonValue(QJsonValue::Null);
+                    return p.dynamicUnion ? checkedValue(p, value, *catalog) : coerce(value, DataContext::coercionFor(p.kind));
+                }));
             }
             for (auto it = args.begin(); it != args.end(); ++it) {
                 bool explicitArgument = false;
@@ -626,6 +644,8 @@ Evaluation DataContext::resolveDynamicValue(QJsonValue value, EvaluationOptions 
         if (lifetime && !lifetime->owner) throw A2uiStateError(QStringLiteral("Surface disposed"));
         if (options.caller == Caller::Agent) evaluator.preflight(value);
         auto resolved = evaluator.eval(value);
+        if (!resolved.isUndefined() && !evaluator.unsettled && !evaluator.result.failure && options.valuePlan && options.valueCatalog)
+            resolved = evaluator.checkedValue(*options.valuePlan, resolved, *options.valueCatalog);
         evaluator.result.value = (evaluator.unsettled || evaluator.result.failure) ? QJsonValue(QJsonValue::Null) : evaluator.coerce(resolved, options.coercion);
         if (evaluator.result.failure) evaluator.result.pending = false;
         if (evaluator.result.textAllocation) evaluator.result.textAllocation->seal(evaluator.result.value);
