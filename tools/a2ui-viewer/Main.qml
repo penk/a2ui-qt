@@ -114,6 +114,7 @@ ApplicationWindow {
                 currentIndex: gallery.appearance
                 implicitWidth: 138
                 implicitHeight: 32
+                palette.dark: gallery.ink
                 onActivated: gallery.appearance = currentIndex
                 Accessible.name: "Appearance"
             }
@@ -241,27 +242,33 @@ ApplicationWindow {
                             Rectangle {
                                 implicitWidth: statusText.implicitWidth + 20; implicitHeight: 25; radius: 12
                                 color: viewerSession.errorCount ? (gallery.dark ? "#4c292f" : "#fff0f0") : gallery.inset
-                                Label { textFormat: Text.PlainText; id: statusText; anchors.centerIn: parent; text: viewerSession.errorCount ? viewerSession.errorCount + " errors" : "● Live preview"; color: viewerSession.errorCount ? gallery.danger : gallery.success; font.pixelSize: 10 }
+                                Label { textFormat: Text.PlainText; id: statusText; objectName: "previewStatus"; anchors.centerIn: parent; text: viewerSession.errorCount ? (viewerSession.errorCount === 1 ? "1 error" : viewerSession.errorCount + " errors") : "● Live preview"; color: viewerSession.errorCount ? gallery.danger : gallery.success; font.pixelSize: 10 }
                             }
                         }
                         Label { textFormat: Text.PlainText; text: viewerSession.description; Layout.fillWidth: true; color: gallery.muted; font.pixelSize: 11; elide: Text.ElideRight }
-                        Flow {
+                        RowLayout {
                             Layout.fillWidth: true
                             spacing: 4
-                            SectionLabel { text: "VIEWPORT"; height: 32; verticalAlignment: Text.AlignVCenter }
-                            ButtonGroup { id: devices }
-                            Repeater {
-                                model: [{name: "Phone", size: 390}, {name: "Tablet", size: 768}, {name: "HMI", size: 1024}, {name: "Full", size: 0}]
-                                SmallButton {
-                                    required property var modelData
-                                    text: modelData.name
-                                    checkable: true
-                                    checked: modelData.size === preview.deviceWidth
-                                    ButtonGroup.group: devices
-                                    onClicked: preview.deviceWidth = modelData.size
+                            Flow {
+                                objectName: "viewportButtons"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                spacing: 4
+                                SectionLabel { text: "VIEWPORT"; height: 32; verticalAlignment: Text.AlignVCenter }
+                                ButtonGroup { id: devices }
+                                Repeater {
+                                    model: [{name: "Phone", size: 390}, {name: "Tablet", size: 768}, {name: "HMI", size: 1024}, {name: "Full", size: 0}]
+                                    SmallButton {
+                                        required property var modelData
+                                        text: modelData.name
+                                        checkable: true
+                                        checked: modelData.size === preview.deviceWidth
+                                        ButtonGroup.group: devices
+                                        onClicked: preview.deviceWidth = modelData.size
+                                    }
                                 }
                             }
-                            Label { height: 32; verticalAlignment: Text.AlignVCenter; textFormat: Text.PlainText; text: Math.round(previewFrame.width) + " px"; font.family: "Menlo"; font.pixelSize: 10; color: gallery.muted }
+                            Label { objectName: "viewportWidth"; height: 32; verticalAlignment: Text.AlignVCenter; textFormat: Text.PlainText; text: Math.round(previewFrame.width) + " px"; font.family: "Menlo"; font.pixelSize: 10; color: gallery.muted }
                         }
                         Rectangle {
                             id: preview
@@ -322,6 +329,7 @@ ApplicationWindow {
                         anchors.margins: 14
                         spacing: 10
                         GridLayout {
+                            id: streamHeader
                             Layout.fillWidth: true
                             columns: width >= 480 ? 2 : 1
                             RowLayout {
@@ -332,7 +340,8 @@ ApplicationWindow {
                             }
                             Flow {
                                 objectName: "streamButtons"
-                                Layout.fillWidth: true
+                                Layout.fillWidth: streamHeader.columns === 1
+                                Layout.alignment: Qt.AlignRight
                                 spacing: 4
                                 SmallButton { objectName: "resetButton"; text: "Reset"; onClicked: viewerSession.reset() }
                                 SmallButton { objectName: "stepButton"; text: "Step →"; enabled: viewerSession.processed < viewerSession.total && !viewerSession.playing; onClicked: viewerSession.step() }
@@ -423,8 +432,10 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             model: viewerSession.surfaceIds
                             currentIndex: viewerSession.surfaceIds.indexOf(viewerSession.activeSurfaceId)
+                            displayText: currentText + (count > 1 ? " (" + count + " surfaces)" : "")
                             implicitHeight: 30
                             font.pixelSize: 10
+                            palette.dark: gallery.ink
                             onActivated: viewerSession.activeSurfaceId = currentText
                             Accessible.name: "Active surface"
                         }

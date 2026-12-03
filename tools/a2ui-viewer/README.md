@@ -3,6 +3,9 @@
 A gallery for A2UI surfaces. It shows upstream's examples, steps through their
 messages, and displays the data model, actions and errors.
 
+Live sessions show each new surface as it arrives. A manual selection stays
+active until the next surface is created. Replays keep the selected surface.
+
 | Option | |
 |---|---|
 | `--replay FILE` | open an example, a message array or a single message |

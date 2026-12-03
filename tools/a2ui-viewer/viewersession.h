@@ -103,6 +103,7 @@ private:
     }
     void createProcessor();
     void attach(a2ui::SurfaceModel *);
+    void appendAction(const QJsonObject &);
     void appendError(const QString &, const QString &);
     ViewerRecords m_samples, m_messages, m_actions, m_errors;
     QList<QVariantMap> m_allSamples;

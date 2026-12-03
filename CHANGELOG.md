@@ -25,7 +25,9 @@
 - Primary buttons, chosen chips and tabs keep readable text with any palette,
   including the macOS system palette.
 - Viewer: `--graphs`, `--viewport` and `--palette` options, `--examples` opens
-  the first example in the directory, and narrow windows stack the panels.
+  the first example in the directory, and narrow windows stack the panels. Live
+  sessions show each new surface as it arrives, and A2A actions appear in the
+  Actions panel.
 
 ## 0.1.0
 

@@ -87,6 +87,20 @@ private slots:
             }
             auto *workspace = window->findChild<QQuickItem *>(QStringLiteral("workspaceScroll"));
             QVERIFY(workspace);
+            auto *widthLabel = window->findChild<QQuickItem *>(QStringLiteral("viewportWidth"));
+            QVERIFY(widthLabel);
+            auto *viewportRow = widthLabel->parentItem();
+            QVERIFY(viewportRow);
+            const auto labelBox = widthLabel->mapRectToItem(viewportRow, widthLabel->boundingRect());
+            QVERIFY(qAbs(labelBox.right() - viewportRow->width()) < 1);
+            QVERIFY(viewportRow->boundingRect().contains(labelBox));
+            auto *viewportButtons = window->findChild<QQuickItem *>(QStringLiteral("viewportButtons"));
+            QVERIFY(viewportButtons);
+            QVERIFY(!labelBox.intersects(viewportButtons->mapRectToItem(viewportRow, viewportButtons->boundingRect())));
+            for (auto *button : viewportButtons->childItems()) {
+                if (!button->isVisible() || button->width() <= 0 || button->height() <= 0) continue;
+                QVERIFY(viewportButtons->boundingRect().contains(button->mapRectToItem(viewportButtons, button->boundingRect())));
+            }
             if (width < 1100) {
                 QVERIFY(workspace->property("contentHeight").toReal() > workspace->height());
                 workspace->setProperty("contentY", 0);
@@ -98,6 +112,140 @@ private slots:
                 QTRY_VERIFY(workspace->property("contentY").toReal() > 0);
             }
         }
+    }
+    void wideStreamHeader_data()
+    {
+        QTest::addColumn<int>("width");
+        QTest::newRow("1280") << 1280;
+        QTest::newRow("1600") << 1600;
+    }
+    void wideStreamHeader()
+    {
+        QFETCH(int, width);
+        ViewerSession session;
+        QVERIFY(session.loadFile(QStringLiteral(A2UI_SOURCE_DIR "/third_party/a2ui/catalogs/basic/v1/examples/scaffold-simple-login-form.json")));
+        QQmlApplicationEngine engine;
+        engine.addImportPath(QStringLiteral(A2UI_QML_DIR));
+        prepareViewerIntegration(engine);
+        auto *context = engine.rootContext();
+        context->setContextProperty(QStringLiteral("viewerSession"), &session);
+        context->setContextProperty(QStringLiteral("initialWidth"), width);
+        context->setContextProperty(QStringLiteral("initialHeight"), 800);
+        context->setContextProperty(QStringLiteral("initialAppearance"), 1);
+        context->setContextProperty(QStringLiteral("integratedSurface"), true);
+        engine.load(QUrl::fromLocalFile(QStringLiteral(A2UI_SOURCE_DIR "/tools/a2ui-viewer/Main.qml")));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QTest::qWait(100);
+        auto *panel = window->findChild<QQuickItem *>(QStringLiteral("streamPanel"));
+        auto *heading = window->findChild<QQuickItem *>(QStringLiteral("streamHeading"));
+        auto *buttons = window->findChild<QQuickItem *>(QStringLiteral("streamButtons"));
+        auto *lastButton = window->findChild<QQuickItem *>(QStringLiteral("playButton"));
+        QVERIFY(panel && heading && buttons && lastButton);
+        QCOMPARE(buttons->parentItem()->property("columns").toInt(), 2);
+        QVERIFY(!heading->mapRectToScene(heading->boundingRect()).intersects(
+            buttons->mapRectToScene(buttons->boundingRect())));
+        const auto buttonBox = lastButton->mapRectToItem(panel, lastButton->boundingRect());
+        QVERIFY2(qAbs(buttonBox.right() - (panel->width() - 14)) < 1,
+                 qPrintable(QStringLiteral("Button right %1, expected %2")
+                                .arg(buttonBox.right()).arg(panel->width() - 14)));
+    }
+    void chrome_data()
+    {
+        QTest::addColumn<int>("appearance");
+        QTest::addColumn<QString>("check");
+        for (const auto *check : {"surface-count", "errors", "indicators"}) {
+            QTest::newRow(qPrintable(QStringLiteral("light-%1").arg(QLatin1String(check)))) << 1 << QString::fromLatin1(check);
+            QTest::newRow(qPrintable(QStringLiteral("dark-%1").arg(QLatin1String(check)))) << 2 << QString::fromLatin1(check);
+        }
+    }
+    void chrome()
+    {
+        QFETCH(int, appearance);
+        QFETCH(QString, check);
+        ViewerSession session;
+        const auto surface = [](const QString &id) {
+            return create(components(R"([{"id":"root","component":"Text","text":"Surface"}])"), {}, id);
+        };
+        QVERIFY(session.loadDocument(QJsonArray{surface(QStringLiteral("stub-notice")), surface(QStringLiteral("default"))}));
+        QQmlApplicationEngine engine;
+        engine.addImportPath(QStringLiteral(A2UI_QML_DIR));
+        prepareViewerIntegration(engine);
+        auto *context = engine.rootContext();
+        context->setContextProperty(QStringLiteral("viewerSession"), &session);
+        context->setContextProperty(QStringLiteral("initialWidth"), 1280);
+        context->setContextProperty(QStringLiteral("initialHeight"), 800);
+        context->setContextProperty(QStringLiteral("initialAppearance"), appearance);
+        context->setContextProperty(QStringLiteral("integratedSurface"), true);
+        engine.load(QUrl::fromLocalFile(QStringLiteral(A2UI_SOURCE_DIR "/tools/a2ui-viewer/Main.qml")));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        auto *picker = window->findChild<QQuickItem *>(QStringLiteral("surfacePicker"));
+        auto *status = window->findChild<QQuickItem *>(QStringLiteral("previewStatus"));
+        QVERIFY(picker);
+        QVERIFY(session.step());
+        QTRY_COMPARE(picker->property("displayText").toString(), QStringLiteral("stub-notice"));
+        QVERIFY(session.step());
+        if (check == QLatin1String("surface-count"))
+            QTRY_COMPARE(picker->property("displayText").toString(), QStringLiteral("stub-notice (2 surfaces)"));
+        session.setActiveSurfaceId(QStringLiteral("default"));
+        if (check == QLatin1String("surface-count"))
+            QTRY_COMPARE(picker->property("displayText").toString(), QStringLiteral("default (2 surfaces)"));
+        QCOMPARE(picker->property("currentText").toString(), QStringLiteral("default"));
+        if (check == QLatin1String("surface-count")) {
+            picker->forceActiveFocus();
+            QTest::keyClick(window, Qt::Key_Space);
+            auto *popup = picker->property("popup").value<QObject *>();
+            QVERIFY(popup);
+            QTRY_VERIFY(popup->property("visible").toBool());
+            QTest::keyClick(window, Qt::Key_End);
+            QTest::keyClick(window, Qt::Key_Return);
+            QTRY_COMPARE(session.activeSurfaceId(), QStringLiteral("stub-notice"));
+            QTRY_COMPARE(picker->property("displayText").toString(), QStringLiteral("stub-notice (2 surfaces)"));
+        }
+        if (check == QLatin1String("errors")) {
+            QVERIFY(status);
+            QCOMPARE(status->property("text").toString(), QStringLiteral("● Live preview"));
+        }
+        session.reportViewerError(QStringLiteral("Test"), QStringLiteral("First error"));
+        if (check == QLatin1String("errors"))
+            QTRY_COMPARE(status->property("text").toString(), QStringLiteral("1 error"));
+        session.reportViewerError(QStringLiteral("Test"), QStringLiteral("Second error"));
+        if (check == QLatin1String("errors"))
+            QTRY_COMPARE(status->property("text").toString(), QStringLiteral("2 errors"));
+        if (check != QLatin1String("indicators")) return;
+        QTest::qWait(100);
+        const auto image = window->grabWindow();
+        QVERIFY(!image.isNull());
+        const auto luminance = [](QColor color) {
+            const auto linear = [](double value) { return value <= 0.04045 ? value / 12.92 : qPow((value + 0.055) / 1.055, 2.4); };
+            return .2126 * linear(color.redF()) + .7152 * linear(color.greenF()) + .0722 * linear(color.blueF());
+        };
+        for (const auto *name : {"appearancePicker", "surfacePicker"}) {
+            auto *combo = window->findChild<QQuickItem *>(QString::fromLatin1(name));
+            QVERIFY(combo);
+            auto *indicator = combo->property("indicator").value<QQuickItem *>();
+            QVERIFY(indicator && indicator->isVisible());
+            const auto box = indicator->mapRectToScene(indicator->boundingRect());
+            QVERIFY(combo->boundingRect().contains(indicator->mapRectToItem(combo, indicator->boundingRect())));
+            const auto pixels = QRectF(box.topLeft() * image.devicePixelRatio(), box.size() * image.devicePixelRatio()).toAlignedRect();
+            QVERIFY(image.rect().contains(pixels));
+            double low = 1, high = 0;
+            int contrastingPixels = 0;
+            const auto background = luminance(image.pixelColor(pixels.topLeft()));
+            for (int y = pixels.top(); y <= pixels.bottom(); ++y) {
+                for (int x = pixels.left(); x <= pixels.right(); ++x) {
+                    const auto value = luminance(image.pixelColor(x, y));
+                    low = qMin(low, value); high = qMax(high, value);
+                    if ((qMax(value, background) + .05) / (qMin(value, background) + .05) >= 3)
+                        ++contrastingPixels;
+                }
+            }
+            QVERIFY2((high + .05) / (low + .05) >= 3 && contrastingPixels >= 10, name);
+        }
+        QCOMPARE(session.errorCount(), 2);
     }
     void replay_data()
     {

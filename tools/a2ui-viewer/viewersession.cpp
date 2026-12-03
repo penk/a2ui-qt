@@ -75,11 +75,7 @@ void ViewerSession::createProcessor()
     for (const auto &catalog : m_catalogs) m_processor->addCatalog(catalog);
     m_processor->setOutboundListener([this](QJsonObject value) {
         if (value.contains(QStringLiteral("error"))) appendError(QStringLiteral("Outbound renderer"), json(value));
-        else {
-            m_actions.append({{QStringLiteral("title"), timestamp() + QStringLiteral("  ·  Resolved action")},
-                              {QStringLiteral("detail"), json(value)}}, 1000);
-            emit actionsChanged();
-        }
+        else appendAction(value);
     });
     connect(&m_processor->model(), &a2ui::SurfaceGroupModel::surfaceAdded, this, &ViewerSession::attach);
     connect(&m_processor->model(), &a2ui::SurfaceGroupModel::surfaceAboutToBeRemoved, this, [this](const QString &id) {
@@ -100,7 +96,14 @@ void ViewerSession::attach(a2ui::SurfaceModel *surface)
         appendError(QStringLiteral("Surface · ") + id, error.code + QStringLiteral(": ") + error.message
             + (error.path ? QStringLiteral(" [component/path: %1]").arg(*error.path) : QString{}));
     }));
-    if (!m_surface) m_surface = surface;
+#if A2UI_HAS_A2A
+    if (m_a2a) {
+        listeners.push_back(surface->actions().subscribe([this](const QJsonObject &action) {
+            appendAction({{QStringLiteral("version"), QStringLiteral("1.0")}, {QStringLiteral("action"), action}});
+        }));
+    }
+#endif
+    if (isLive() || !m_surface) m_surface = surface;
     emit surfaceChanged(); emit dataChanged();
 }
 QStringList ViewerSession::surfaceIds() const { return m_processor ? m_processor->model().surfaceIds() : QStringList{}; }
@@ -207,6 +210,12 @@ bool ViewerSession::step()
 void ViewerSession::advance(int count) { for (int i = 0; i < count && step(); ++i) {} }
 void ViewerSession::play() { if (m_processed < total()) { m_timer.start(); emit progressChanged(); } }
 void ViewerSession::pause() { m_timer.stop(); emit progressChanged(); }
+void ViewerSession::appendAction(const QJsonObject &value)
+{
+    m_actions.append({{QStringLiteral("title"), timestamp() + QStringLiteral("  ·  Resolved action")},
+                      {QStringLiteral("detail"), json(value)}}, 1000);
+    emit actionsChanged();
+}
 void ViewerSession::appendError(const QString &origin, const QString &detail)
 {
     m_errors.append({{QStringLiteral("title"), timestamp() + QStringLiteral("  ·  ") + origin}, {QStringLiteral("detail"), detail}}, 1000);
