@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A spinning `Progress` ring no longer recomputes its shape on every frame.
 - ChoicePicker options expose their labels to screen readers and wrap long text.
   Tabs wrap titles to two lines and show the full title in a tooltip on hover
   or keyboard focus.

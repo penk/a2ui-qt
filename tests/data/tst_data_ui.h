@@ -36,6 +36,7 @@ private slots:
     void basicFonts();
     void pieCoverage();
     void progressGeometry();
+    void progressPolish();
     void chartHeadroom();
     void chartStartupUpdate();
     void systemPaletteContrast_data();

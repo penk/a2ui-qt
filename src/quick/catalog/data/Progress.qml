@@ -61,6 +61,7 @@ Controls.Control {
             width: parent.width
             height: Math.max(0, parent.height - (label.text ? label.implicitHeight + 8 : 0))
             visible: root.circular
+            rotation: root.indeterminate ? root.angle : 0
             preferredRendererType: Shape.GeometryRenderer
             layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
             layer.samples: 4
@@ -75,7 +76,7 @@ Controls.Control {
                 strokeWidth: 6
                 strokeColor: root.palette.highlight
                 fillColor: "transparent"
-                PathAngleArc { centerX: ring.width / 2; centerY: ring.height / 2; radiusX: Math.max(0, Math.min(ring.width, ring.height) / 2 - 4); radiusY: radiusX; startAngle: root.indeterminate ? root.angle : -90; sweepAngle: root.indeterminate ? 90 : 360 * root.fraction }
+                PathAngleArc { centerX: ring.width / 2; centerY: ring.height / 2; radiusX: Math.max(0, Math.min(ring.width, ring.height) / 2 - 4); radiusY: radiusX; startAngle: root.indeterminate ? 0 : -90; sweepAngle: root.indeterminate ? 90 : 360 * root.fraction }
             }
         }
         Controls.Label {

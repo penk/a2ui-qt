@@ -858,6 +858,42 @@ void DataUiTest::progressGeometry()
     QCOMPARE(image.pixelColor(qRound(at.x()), qRound(at.y())), palette->property("highlight").value<QColor>());
     QVERIFY(image.pixelColor(qRound(remaining.x()), qRound(remaining.y())) != palette->property("highlight").value<QColor>());
 }
+void DataUiTest::progressPolish()
+{
+    Pipeline p;
+    installData(p);
+    p.window.resize(240, 200);
+    p.process(dataSurface(components(R"([{"id":"root","component":"Progress","circular":true,"indeterminate":true,"label":"Inspecting"}])")));
+    p.surface->setSize(QSizeF(240, 200));
+    auto *root = p.item(QStringLiteral("root"));
+    QVERIFY(root);
+    auto *ring = root->findChild<QQuickItem *>(QStringLiteral("progressRing"));
+    QVERIFY(ring);
+    QSignalSpy rendered(&p.window, &QQuickWindow::frameSwapped);
+    QTRY_VERIFY_WITH_TIMEOUT(rendered.size() >= 3, 30000);
+    QSignalSpy angles(root, SIGNAL(angleChanged()));
+    QSignalSpy rotations(ring, &QQuickItem::rotationChanged);
+    QVERIFY(angles.isValid());
+    QVERIFY(rotations.isValid());
+    int frames = 0;
+    int scheduled = 0;
+    const auto connection = connect(&p.window, &QQuickWindow::afterAnimating, &p.engine, [&] {
+        ++frames;
+    });
+    QElapsedTimer elapsed;
+    elapsed.start();
+    while (elapsed.elapsed() < 1000) {
+        QTest::qWait(10);
+        if (QQuickTest::qIsPolishScheduled(ring)) ++scheduled;
+    }
+    disconnect(connection);
+    qInfo() << "progress frames" << frames << "pending polish samples" << scheduled;
+    QVERIFY(frames >= 2);
+    QVERIFY(angles.size() >= 2);
+    QCOMPARE(scheduled, 0);
+    QVERIFY(rotations.size() >= 2);
+    QCOMPARE(ring->rotation(), root->property("angle").toReal());
+}
 void DataUiTest::chartStartupUpdate()
 {
     Pipeline p;
