@@ -7,8 +7,10 @@
 #include <QAbstractItemModelTester>
 #include <QItemSelectionModel>
 #include <QElapsedTimer>
+#include <algorithm>
 #include <cmath>
 #include <limits>
+#include <time.h>
 
 using namespace a2ui::quick::data;
 
@@ -49,23 +51,63 @@ private slots:
     void chartBuildScaling()
     {
         ChartGeometry geometry;
-        const auto measure = [&](int count) {
+        const auto input = [](int count) {
             QVariantList points;
             for (int i = 0; i < count; ++i) points << point(QString::number(i), i);
-            const auto input = series(points);
-            QElapsedTimer timer;
-            timer.start();
-            int builds = 0;
-            do {
-                const auto result = geometry.build(input, QStringLiteral("category"), false, false);
-                if (!result.value(QStringLiteral("error")).toString().isEmpty()) return -1.;
-                ++builds;
-            } while (timer.elapsed() < 150);
-            return double(timer.nsecsElapsed()) / builds;
+            return series(points);
         };
-        const auto small = measure(512), large = measure(4096);
+        const QVariantList inputs[]{input(512), input(4096)};
+#if defined(CLOCK_THREAD_CPUTIME_ID)
+        const auto cpuNsecs = []() -> qint64 {
+            timespec value{};
+            if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &value) != 0) return -1;
+            return qint64(value.tv_sec) * 1000000000 + value.tv_nsec;
+        };
+        constexpr int builds = 8;
+        qint64 elapsed[2]{};
+        for (int round = 0; round < builds; ++round) {
+            for (int sample = 0; sample < 2; ++sample) {
+                const int index = (round + sample) % 2;
+                const auto start = cpuNsecs();
+                const auto result = geometry.build(inputs[index], QStringLiteral("category"), false, false);
+                const auto finish = cpuNsecs();
+                QVERIFY2(start >= 0 && finish > start, "Could not read the thread CPU clock");
+                QVERIFY(result.value(QStringLiteral("error")).toString().isEmpty());
+                elapsed[index] += finish - start;
+            }
+        }
+        const auto small = double(elapsed[0]) / builds, large = double(elapsed[1]) / builds;
+        const char *clock = "thread CPU";
+#else
+        const auto measure = [&](const QVariantList &values) {
+            double fastest = std::numeric_limits<double>::infinity();
+            QElapsedTimer round;
+            round.start();
+            do {
+                QElapsedTimer timer;
+                timer.start();
+                const auto result = geometry.build(values, QStringLiteral("category"), false, false);
+                const auto elapsed = double(timer.nsecsElapsed());
+                if (!result.value(QStringLiteral("error")).toString().isEmpty()) return -1.;
+                fastest = std::min(fastest, elapsed);
+            } while (round.elapsed() < 25);
+            return fastest;
+        };
+        double best[]{std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity()};
+        // Alternate the order and keep the fastest complete build of each size.
+        for (int round = 0; round < 8; ++round) {
+            for (int sample = 0; sample < 2; ++sample) {
+                const int index = (round + sample) % 2;
+                const double elapsed = measure(inputs[index]);
+                QVERIFY(elapsed > 0);
+                best[index] = std::min(best[index], elapsed);
+            }
+        }
+        const auto small = best[0], large = best[1];
+        const char *clock = "wall";
+#endif
         QVERIFY(small > 0 && large > 0);
-        qInfo() << "chart geometry 512/4096 ns" << small << large << "growth" << large / small;
+        qInfo() << "chart geometry 512/4096 ns" << small << large << "growth" << large / small << "clock" << clock;
         QVERIFY2(large < small * 20, "Eight times the points exceeded twenty times the build time");
     }
     void chartSlots()
