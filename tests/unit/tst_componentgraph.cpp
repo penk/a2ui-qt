@@ -45,6 +45,7 @@ private slots:
         std::unique_ptr<SurfaceComponentsModel> model;
         std::unique_ptr<detail::ComponentGraph> index;
         int accepted = 0, rejected = 0, indexed = 0, rawDeletes = 0, rawUpdates = 0;
+        const QList<ComponentModel> noChanges;
         auto id = [&](int number) { return number == 0 ? QStringLiteral("root") : QStringLiteral("item_%1").arg(number); };
         for (int step = 0; step < 10000; ++step) {
             if (step % 200 == 0) {
@@ -99,7 +100,7 @@ private slots:
                         i == depth ? QJsonArray{} : QJsonArray{id(root ? i + 1 : i + 2)}));
             }
             const auto before = model->snapshot();
-            const auto expected = verdict([&] { graph_oracle::validate(before, batch, config, scope); });
+            const auto expected = graph_oracle::validate(before, batch, config, scope);
             if (index->synchronize(*model)) {
                 const bool fast = index->accepts(batch, config, scope);
                 if (fast != !expected) {
@@ -127,8 +128,11 @@ private slots:
                 for (const auto &component : batch) index->changed(component.id);
                 ++rawUpdates;
             }
-            const auto topology = verdict([&] { model->validateTopology(config); });
-            const auto fullTopology = verdict([&] { graph_oracle::validate(model->snapshot(), {}, config, false); });
+            // validateTopology forwards an unnamed empty batch. Use the same
+            // public validator with a named batch to avoid a GCC ASan fake-
+            // stack frame stranded by exception unwinding through that wrapper.
+            const auto topology = verdict([&] { model->validateComponentsUpdate(noChanges, config); });
+            const auto fullTopology = graph_oracle::validate(model->snapshot(), noChanges, config, false);
             QVERIFY(topology == fullTopology);
         }
         qInfo() << "seed" << seed << "steps 10000 accepted" << accepted << "rejected" << rejected
@@ -151,7 +155,7 @@ private slots:
         const QList<ComponentModel> rewire{
             column(catalog, QStringLiteral("item_34"), {QStringLiteral("item_6")}),
             column(catalog, QStringLiteral("item_19"), {})};
-        QVERIFY(!verdict([&] { graph_oracle::validate(model.snapshot(), rewire, relaxed, true); }));
+        QVERIFY(!graph_oracle::validate(model.snapshot(), rewire, relaxed, true));
         QVERIFY(index.accepts(rewire, relaxed, true));
         detail::ComponentGraph::validateUpdate(model, rewire, relaxed, true);
         model.replaceComponents(rewire);
@@ -189,7 +193,7 @@ private slots:
         detail::ComponentGraph::validateUpdate(model, chain, relaxed, true);
         model.replaceComponents(chain);
         auto check = [&](QList<ComponentModel> batch) {
-            const auto expected = verdict([&] { graph_oracle::validate(model.snapshot(), batch, relaxed, true); });
+            const auto expected = graph_oracle::validate(model.snapshot(), batch, relaxed, true);
             const auto actual = verdict([&] { detail::ComponentGraph::validateUpdate(model, batch, relaxed, true); });
             QVERIFY(actual == expected);
             QVERIFY(actual.has_value());

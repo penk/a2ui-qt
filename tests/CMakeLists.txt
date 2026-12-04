@@ -131,7 +131,11 @@ target_link_libraries(tst-componentgraph PRIVATE A2uiCore Qt6::Test)
 target_compile_definitions(tst-componentgraph PRIVATE
     A2UI_COMPOSITION_CATALOG="${PROJECT_SOURCE_DIR}/third_party/a2ui/conformance/test_data/catalogs/composition_catalog_v1_0.json")
 a2ui_target_defaults(tst-componentgraph)
-add_test(NAME componentgraph-unit COMMAND tst-componentgraph)
+# A watchdog failure must exit instead of attaching a debugger in CI/Docker.
+add_test(NAME componentgraph-unit COMMAND tst-componentgraph -nocrashhandler)
+if(A2UI_SANITIZE AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set_tests_properties(componentgraph-unit PROPERTIES TIMEOUT 240)
+endif()
 
 # Node API and shared scenario handler.
 target_sources(tst-conformance-core PRIVATE conformance/node_handlers.cpp conformance/node_handlers.h)

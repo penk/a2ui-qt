@@ -80,16 +80,27 @@ static void indexScope(const QMap<QString, ComponentModel> &graph)
             for (const auto &ref : SurfaceComponentsModel::references(component)) todo.append({ref.id, scope.second || ref.collection});
         }
 }
-static void validate(QMap<QString, ComponentModel> graph, const QList<ComponentModel> &batch,
-                     const ValidationConfig &config, bool scope)
+// Keep the candidate and the exception boundary in the same frame. With
+// GCC ASan, unwinding through a forwarding lambda that owns a by-value map
+// argument can strand fake-stack frames until that size class is exhausted.
+// The full-graph algorithm above deliberately remains independent and frozen.
+static std::optional<A2uiErrorInfo> validate(const QMap<QString, ComponentModel> &source,
+                                          const QList<ComponentModel> &batch,
+                                          const ValidationConfig &config, bool scope)
 {
+    auto graph = source;
     QMap<QString, qsizetype> indices;
-    for (qsizetype i = 0; i < batch.size(); ++i) {
-        if (indices.contains(batch[i].id)) throw A2uiIntegrityError(QStringLiteral("Duplicate component ID: ") + batch[i].id);
-        indices.insert(batch[i].id, i);
-        graph.insert(batch[i].id, batch[i]);
+    try {
+        for (qsizetype i = 0; i < batch.size(); ++i) {
+            if (indices.contains(batch[i].id)) throw A2uiIntegrityError(QStringLiteral("Duplicate component ID: ") + batch[i].id);
+            indices.insert(batch[i].id, i);
+            graph.insert(batch[i].id, batch[i]);
+        }
+        fullGraphOracle(graph, config, indices);
+        if (scope) indexScope(graph);
+    } catch (const A2uiError &error) {
+        return error.info();
     }
-    fullGraphOracle(graph, config, indices);
-    if (scope) indexScope(graph);
+    return {};
 }
 }
