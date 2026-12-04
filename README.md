@@ -224,10 +224,11 @@ supported.
 | ✅ | CMake package, shared and static builds |
 | ✅ | API reference |
 | ✅ | macOS (Qt 6.11) and Linux on arm64 and x86-64 (Qt 6.8) |
+| ✅ | Raspberry Pi 5 with the official touch display, under Wayland and EGLFS (Qt 6.8) |
 | 🚧 | Optional Qt Graphs backend ([Qt 6.8.2 leaks under sanitizers](docs/dependencies.md#qt-graphs)) |
 | ⬜ | Action context entries evaluated in the order the agent wrote them |
 | ⬜ | Catalog export |
-| ⬜ | Windows, Wayland, embedded boards |
+| ⬜ | Windows |
 | ⬜ | AG-UI, MCP, Qt Widgets |
 
 ✅ works · 🚧 being worked on · ⬜ not yet
