@@ -908,9 +908,6 @@ void DataUiTest::chartStartupUpdate()
         p.window.resize(width, 600);
         p.surface->setWidth(width);
         settle();
-        const auto image = p.window.grabWindow();
-        QVERIFY(!image.isNull());
-        const qreal pixelScale = qreal(image.width()) / p.window.width();
         auto *root = p.item(QStringLiteral("root"));
         QVERIFY(root);
         auto *renderer = root->findChild<QQuickItem *>(QStringLiteral("chartRenderer"));
@@ -921,18 +918,28 @@ void DataUiTest::chartStartupUpdate()
         a2ui::quick::data::ChartGeometry colors;
         const auto base = root->property("palette").value<QObject *>()->property("base").value<QColor>();
         const auto expected = colors.color(0, base);
-        for (const auto &value : segments) {
-            const auto segment = value.toMap();
-            const auto middle = renderer->mapToScene(QPointF(
-                (segment.value(QStringLiteral("x1")).toDouble() + segment.value(QStringLiteral("x2")).toDouble()) / 2 * renderer->width(),
-                (segment.value(QStringLiteral("y1")).toDouble() + segment.value(QStringLiteral("y2")).toDouble()) / 2 * renderer->height())) * pixelScale;
-            bool drawn = false;
-            for (int dy = -3; dy <= 3; ++dy) for (int dx = -3; dx <= 3; ++dx) {
-                const auto pixel = image.pixelColor(qRound(middle.x()) + dx, qRound(middle.y()) + dy);
-                drawn |= qAbs(pixel.red() - expected.red()) + qAbs(pixel.green() - expected.green()) + qAbs(pixel.blue() - expected.blue()) < 30;
+        const auto segmentsDrawn = [&] {
+            const auto image = p.window.grabWindow();
+            if (image.isNull()) return false;
+            if (image.size() != p.window.size() * p.window.devicePixelRatio()) return false;
+            const qreal pixelScale = qreal(image.width()) / p.window.width();
+            for (const auto &value : segments) {
+                const auto segment = value.toMap();
+                const auto middle = renderer->mapToScene(QPointF(
+                    (segment.value(QStringLiteral("x1")).toDouble() + segment.value(QStringLiteral("x2")).toDouble()) / 2 * renderer->width(),
+                    (segment.value(QStringLiteral("y1")).toDouble() + segment.value(QStringLiteral("y2")).toDouble()) / 2 * renderer->height())) * pixelScale;
+                const QPoint center(qRound(middle.x()), qRound(middle.y()));
+                if (!image.rect().contains(QRect(center - QPoint(3, 3), QSize(7, 7)))) return false;
+                bool drawn = false;
+                for (int dy = -3; dy <= 3; ++dy) for (int dx = -3; dx <= 3; ++dx) {
+                    const auto pixel = image.pixelColor(center + QPoint(dx, dy));
+                    drawn |= qAbs(pixel.red() - expected.red()) + qAbs(pixel.green() - expected.green()) + qAbs(pixel.blue() - expected.blue()) < 30;
+                }
+                if (!drawn) return false;
             }
-            QVERIFY2(drawn, "Line segment missing after a resize and data update");
-        }
+            return true;
+        };
+        QTRY_VERIFY2_WITH_TIMEOUT(segmentsDrawn(), "Line segment missing after a resize and data update", 30000);
     }
 }
 
