@@ -4,6 +4,7 @@
 #include "pipeline.h"
 #include <QFontInfo>
 #include <QFontMetricsF>
+#include <QScopedPointer>
 
 using namespace quicktest;
 
@@ -105,7 +106,9 @@ private slots:
             json(R"({"id":"body","component":"Text","text":"Documents"})"),
             json(R"({"id":"other","component":"Text","text":"Collection"})")}));
         QVERIFY(p.errors.isEmpty());
+        QTRY_VERIFY(p.window.isActive());
         size(p, width);
+        QTRY_COMPARE(p.window.width(), width);
         auto *root = p.item(QStringLiteral("root"));
         QVERIFY(root);
         QList<QQuickItem *> buttons;
@@ -124,9 +127,31 @@ private slots:
         QCOMPARE(iface->text(QAccessible::Name), title);
         QVERIFY(iface->state().focusable && iface->state().selected);
         QCOMPARE(QAccessible::queryAccessibleInterface(shortTab)->text(QAccessible::Name), QStringLiteral("Ready"));
-        longTab->forceActiveFocus();
         auto *tip = longTab->findChild<QObject *>(QStringLiteral("tabTitleTip"));
         QVERIFY(tip);
+        QTRY_COMPARE(shortTab->mapToScene(QPointF(shortTab->width(), 0)).x(), qreal(width));
+        const auto longPoint = longTab->mapToScene(longTab->boundingRect().center()).toPoint();
+        const auto shortPoint = shortTab->mapToScene(shortTab->boundingRect().center()).toPoint();
+        QTest::mouseMove(&p.window, QPoint(width / 2, 500));
+        QTRY_VERIFY(!longTab->property("hovered").toBool());
+        QTest::mouseMove(&p.window, longPoint);
+        QTRY_VERIFY(longTab->property("hovered").toBool());
+        if (text->property("truncated").toBool()) QTRY_VERIFY(tip->property("opened").toBool());
+        QTest::mouseClick(&p.window, Qt::LeftButton, Qt::NoModifier, shortPoint);
+        QTRY_VERIFY(QAccessible::queryAccessibleInterface(shortTab)->state().selected);
+        QTRY_VERIFY(!tip->property("visible").toBool());
+        QTest::mouseClick(&p.window, Qt::LeftButton, Qt::NoModifier, longPoint);
+        QTRY_VERIFY(QAccessible::queryAccessibleInterface(longTab)->state().selected);
+        QVERIFY(!tip->property("visible").toBool());
+        // Keep the pointer over the tab beyond the hover delay.
+        QTest::qWait(600);
+        QVERIFY(!tip->property("visible").toBool());
+        QTest::mouseMove(&p.window, QPoint(width / 2, 500));
+        QTRY_VERIFY(!longTab->property("hovered").toBool());
+        shortTab->forceActiveFocus();
+        QTRY_VERIFY(shortTab->hasActiveFocus());
+        longTab->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(longTab->property("visualFocus").toBool());
         QCOMPARE(tip->property("text").toString(), title);
         if (text->property("truncated").toBool()) {
             QTRY_VERIFY(tip->property("opened").toBool());
@@ -147,6 +172,37 @@ private slots:
             shortTab->mapToScene(QPointF(shortTab->width() / 2, shortTab->height() / 2)).toPoint());
         QTRY_VERIFY(QAccessible::queryAccessibleInterface(shortTab)->state().selected);
         QVERIFY(!QAccessible::queryAccessibleInterface(longTab)->state().selected);
+        QCOMPARE(QAccessible::queryAccessibleInterface(longTab)->text(QAccessible::Name), title);
+        QTRY_VERIFY(!tip->property("visible").toBool());
+        QTest::keyClick(&p.window, Qt::Key_Left);
+        QTRY_VERIFY(longTab->hasActiveFocus());
+        if (text->property("truncated").toBool()) QTRY_VERIFY(tip->property("opened").toBool());
+        QTest::keyClick(&p.window, Qt::Key_Right);
+        QTRY_VERIFY(shortTab->hasActiveFocus());
+        QTRY_VERIFY(QAccessible::queryAccessibleInterface(shortTab)->state().selected);
+        QTRY_VERIFY(!tip->property("visible").toBool());
+
+        QScopedPointer<QPointingDevice> touch(QTest::createTouchDevice());
+        const auto tap = [&](const QPoint &point) {
+            QTest::touchEvent(&p.window, touch.data()).press(0, point, &p.window);
+            QTest::touchEvent(&p.window, touch.data()).release(0, point, &p.window);
+        };
+        tap(shortPoint);
+        QTRY_VERIFY(QAccessible::queryAccessibleInterface(shortTab)->state().selected);
+        tap(longPoint);
+        QTRY_VERIFY(QAccessible::queryAccessibleInterface(longTab)->state().selected);
+        QVERIFY(!tip->property("visible").toBool());
+        QTest::qWait(600);
+        QVERIFY(!tip->property("visible").toBool());
+
+        shortTab->forceActiveFocus(Qt::BacktabFocusReason);
+        QTest::keyClick(&p.window, Qt::Key_Backtab, Qt::ShiftModifier);
+        QTRY_VERIFY(longTab->hasActiveFocus());
+        if (text->property("truncated").toBool()) QTRY_VERIFY(tip->property("opened").toBool());
+        tap(shortPoint);
+        QTRY_VERIFY(QAccessible::queryAccessibleInterface(shortTab)->state().selected);
+        QTRY_VERIFY(!tip->property("visible").toBool());
+
         QCOMPARE(QAccessible::queryAccessibleInterface(longTab)->text(QAccessible::Name), title);
         QVERIFY(p.errors.isEmpty());
     }
