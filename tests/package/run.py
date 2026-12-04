@@ -10,10 +10,13 @@ import subprocess
 import tempfile
 
 p = argparse.ArgumentParser()
-for key in ('source', 'build', 'config', 'shared', 'sanitize', 'qt-dir', 'compiler', 'libdir', 'includedir', 'generator'):
+for key in ('source', 'build', 'config', 'shared', 'sanitize', 'qt-dir', 'compiler', 'libdir', 'includedir', 'generator', 'version'):
     p.add_argument('--' + key, required=True)
 a = p.parse_args()
 source, build = Path(a.source), Path(a.build)
+major, minor = map(int, a.version.split('.')[:2])
+request_version = f'{major}.{minor}'
+next_minor_version = f'{major}.{minor + 1}'
 env = os.environ.copy()
 # Do not let a developer's QML/loader paths conceal an incomplete package.
 for key in ('QML_IMPORT_PATH', 'QML2_IMPORT_PATH', 'LD_LIBRARY_PATH', 'DYLD_LIBRARY_PATH'):
@@ -52,7 +55,8 @@ with tempfile.TemporaryDirectory(prefix='a2ui package ') as tmp:
         return tree / a.config / name if multi else tree / name
     def configure(name, *options, expected=0):
         target = work / name
-        output = run('cmake', '-S', consumer, '-B', target, *common, *options, expected=expected)
+        output = run('cmake', '-S', consumer, '-B', target, *common,
+                     f'-DREQUEST_VERSION={request_version}', *options, expected=expected)
         return target, output
     core, _ = configure('core-build', f'-DCMAKE_PREFIX_PATH={moved}')
     run('cmake', '--build', core, '--config', a.config, '-j', '3')
@@ -80,7 +84,7 @@ with tempfile.TemporaryDirectory(prefix='a2ui package ') as tmp:
                            '-DREQUEST_COMPONENTS=Typo', '-DNEGATIVE=ON', expected=1)
     if 'Unknown A2ui component: Typo' not in unknown:
         raise RuntimeError('Unknown component did not have a useful diagnostic')
-    configure('version', f'-DCMAKE_PREFIX_PATH={moved}', '-DREQUEST_VERSION=0.2',
+    configure('version', f'-DCMAKE_PREFIX_PATH={moved}', f'-DREQUEST_VERSION={next_minor_version}',
               '-DNEGATIVE=ON', expected=1)
     _, missing = configure('missing-qt', f'-DCMAKE_PREFIX_PATH={moved}',
                            '-DREQUEST_COMPONENTS=Quick', '-DNEGATIVE=ON',
