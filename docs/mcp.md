@@ -41,3 +41,27 @@ Optional features (Apps, Tasks, sampling, roots, elicitation and subscriptions)
 are not advertised. Modern interaction results fail explicitly; older server
 requests receive method-not-found, except `ping`. No MCP protocol code enters
 Core or customer component implementations.
+
+## Stdio
+
+Construct `StdioTransport` with a host-selected absolute executable, argument
+list and absolute working directory, then give it to `McpClient`. Arguments
+are passed directly to QProcess. No shell is inserted, nothing is installed,
+and a child is never restarted automatically. `inheritEnvironment` copies
+only named host variables; `environment` supplies explicit overrides. All
+other host environment variables are absent.
+
+Stdout is compact JSON-RPC framed by LF, accepting CRLF and split UTF-8 input.
+Non-JSON output, oversized lines and unterminated EOF fail the connection.
+Stderr is a separate bounded tail available through `stderrTail()`; it never
+becomes a protocol message or a local error reason. Writes are queued within
+limits and fed in chunks under backpressure. Cancelling an untouched queued
+frame withdraws it; a partially written frame finishes to preserve framing.
+The matching cancellation notification follows on the ordered channel.
+
+Close drops unwritten work and closes stdin, waits asynchronously for two
+seconds, sends terminate, waits two seconds more, then kills the owned child.
+The cleanup state survives transport destruction without blocking its caller.
+A host must keep its event loop running to finish asynchronous shutdown; on
+application quit any remaining owned child receives kill. The grace interval
+is configurable before opening, primarily for host shutdown policy and tests.

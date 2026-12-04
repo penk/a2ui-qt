@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory(prefix='a2ui-mcp-package-') as directory:
     common = ['-G', 'Ninja', f'-DQt6_DIR={args.qt_dir}', f'-DCMAKE_PREFIX_PATH={prefix}']
     run('cmake', '--install', args.build, '--prefix', prefix)
     headers = list(prefix.rglob('*.h'))
-    for private in ('peerlifetime.h', 'invocationticket.h', 'processoraccess.h', 'codec.h', 'ledger.h'):
+    for private in ('peerlifetime.h', 'invocationticket.h', 'processoraccess.h', 'codec.h', 'ledger.h', 'stdioaccess.h'):
         if any(header.name == private for header in headers):
             raise RuntimeError(f'Internal header installed: {private}')
     (work / 'CMakeLists.txt').write_text('''cmake_minimum_required(VERSION 3.24)
