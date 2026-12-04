@@ -6,6 +6,12 @@
 - `formatNumber` and `formatCurrency` give empty text, and `pluralize` the
   `other` form, when the bound value is missing or not a number, instead of
   treating it as zero.
+- Core functions can return results later with `DeferredFunctionResult` and
+  identify their calling surface with `InvocationOrigin`.
+- `A2ui::Mcp`, an optional MCP client (`A2UI_WITH_MCP=ON`), connects over stdio
+  and Streamable HTTP using MCP 2026-07-28 or 2025-11-25.
+- UI actions can call MCP tools with host grants and display A2UI resources
+  from MCP servers.
 
 ## 0.2.0
 

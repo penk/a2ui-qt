@@ -1,14 +1,15 @@
 # Public API reference
 
-a2ui-qt 0.1 implements the A2UI v1.0 protocol. The installed CMake targets are
+a2ui-qt implements the A2UI v1.0 protocol. The installed CMake targets are
 `A2ui::Core`, `A2ui::Quick`, `A2ui::Contract`, `A2ui::Basic` and
-`A2ui::Transport`, with optional `A2ui::Data` and `A2ui::DataGraphs`. Request their corresponding components with
+`A2ui::Transport`, with optional `A2ui::Data`, `A2ui::DataGraphs`,
+`A2ui::A2a` and `A2ui::Mcp`. Request their corresponding components with
 `find_package(A2ui REQUIRED COMPONENTS Quick Transport)`. Includes use paths
 such as `<core/processing/messageprocessor.h>`, `<quick/surface/a2uisurface.h>`
 and `<transport/transportsession.h>`. Core uses namespace `a2ui`, Quick uses
 `a2ui::quick`, the component contract uses `a2ui::quick::contract`, and transport
-uses `a2ui::transport`. QML imports are `A2UI` and `A2UI.Contract`. `A2UI.Basic`
-contains the bundled implementations. C++20 and Qt 6.8 or later are required.
+uses `a2ui::transport`. MCP uses `a2ui::mcp`. QML imports are `A2UI` and
+`A2UI.Contract`. `A2UI.Basic` contains the bundled implementations. C++20 and Qt 6.8 or later are required.
 
 Processors, models, resolvers and their subscriptions belong to one owner
 thread. Quick objects belong to the GUI thread. Transport objects, devices and
@@ -472,7 +473,8 @@ are `DynamicString`, `DynamicNumber`, `DynamicBoolean`, `DynamicStringList`,
 `FunctionImplementation` is
 `std::function<FunctionResult(const QJsonObject &, FunctionInvocationContext &)>`.
 `FunctionResult` is
-`std::variant<QJsonValue, std::shared_ptr<StateSource<QJsonValue>>>`.
+`std::variant<QJsonValue, std::shared_ptr<StateSource<QJsonValue>>,
+std::shared_ptr<DeferredFunctionResult>>`.
 Callbacks execute synchronously on the invoking owner thread. Evaluation
 catches host exceptions and reports execution errors. The context is valid
 only during the callback. Do not retain its address or a method bound to it.
@@ -483,6 +485,7 @@ It cannot be copied or moved.
 | Member | Description |
 | --- | --- |
 | `data` | A copyable `DataContext` whose retained copy keeps weak model access. |
+| `origin` | Copyable `InvocationOrigin` identifying the calling surface without keeping it alive. |
 | `evaluation` | `EvaluationOptions` for this invocation. |
 | `resolvedCatalogId` | An owned optional catalog ID snapshot. |
 | `read(QStringView path) const` | Reads an owned JSON snapshot and records actual dependencies. |
@@ -493,6 +496,26 @@ It cannot be copied or moved.
 Reads and interpolation can throw `A2uiError` and reenter host code.
 `openUrl()` throws `A2uiExpressionError` for an invalid URL, missing activation
 or disabled handler. Host handler exceptions propagate to the evaluator.
+
+`core/catalog/deferredfunctionresult.h` provides a one-time result for
+asynchronous functions. Return a fresh `std::shared_ptr<DeferredFunctionResult>`
+and complete it on the invoking thread. Bindings show null while pending;
+actions wait for the outcome. Releasing a binding or disposing its
+surface cancels pending work. Later action invocations execute again.
+
+| Member | Description |
+| --- | --- |
+| `DeferredFunctionResult(std::function<void()> onCancel = {})` | Creates a pending result with an optional cancellation callback. |
+| `outcome() const` | Returns `DeferredFunctionOutcome { status, value, error }`; status is Pending, Value, Error or Cancelled. |
+| `resolve(QJsonValue)`, `reject(QString safeMessage)`, `cancel()` | Settle once; return false after settlement. |
+| `cancellationHandle() const` | Returns a weak, copyable cancellation callback. |
+| `subscribe(callback, overflow = {}) const` | Returns `StateSubscription<DeferredFunctionOutcome>` and immediately reports the current outcome. |
+
+`InvocationOrigin`, in `core/datamodel/datacontext.h`, exposes `surfaceId()`,
+`active()` and `sameSurface(const InvocationOrigin &)`. Copy `context.origin`
+for later work and check it before applying results. Reusing an ID for a new
+surface does not make an old origin active. Never retain the invocation
+context itself.
 
 `PayloadValidator` owns a catalog copy. Validation never invokes its callbacks.
 
@@ -618,6 +641,7 @@ Its `set() const` changes the referenced model while preserving the context's sc
 | `path()`, `resolvePath(QStringView text) const` | Read the scope or resolve a pointer within it. |
 | `nested(QStringView, std::optional<qsizetype> index = {}) const` | Creates a nested weak context. |
 | `templateIndex()` | Returns the optional collection index. |
+| `invocationOrigin() const` | Returns the weak calling-surface identity. |
 | `get(QStringView) const`, `set(QStringView, QJsonValue) const` | Access scoped data; floating-point `set()` also checks finite numbers. |
 | `resolveDynamicValue(QJsonValue, EvaluationOptions = {}) const` | Returns an `Evaluation` snapshot. |
 | `subscribeDynamicValue(QJsonValue, EvaluationOptions, std::function<void(const Evaluation &)>) const` | Returns an owning reactive evaluation subscription. |
@@ -810,8 +834,9 @@ function in their respective namespaces. These are typical application
 diagnostic includes. The returned version is independent of the protocol.
 
 The generated installed headers `a2uicore_export.h`, `a2uiquick_export.h`,
-`a2uicontract_export.h`, `a2uibasic_export.h` and `a2uitransport_export.h`
-provide visibility macros for their libraries. Public declaration headers
+`a2uicontract_export.h`, `a2uibasic_export.h`, `a2uitransport_export.h` and
+optional `a2uimcp_export.h` provide visibility macros for their libraries.
+Public declaration headers
 include the needed export header. Include the class header in applications.
 
 ### RPC handles
@@ -1382,6 +1407,38 @@ stays after a message completes normally. Closing, an interruption and
 `open()` remove it. `observeInterruptedTask()` keeps the old conversation and
 task but doesn't bring their UI back. The session never retries a request that
 has side effects.
+
+## MCP
+
+Headers: `mcp/mcpclient.h`, `mcp/mcptransport.h`, `mcp/types.h`,
+`mcp/stdiotransport.h`, `mcp/httptransport.h` and `mcp/mcpuibinding.h`.
+Request the optional `Mcp` component and link `A2ui::Mcp`. See [MCP](mcp.md)
+for connection examples, grants and supported features.
+
+| Type/member | Description |
+| --- | --- |
+| `McpClient(std::unique_ptr<McpTransport>, ClientOptions = {}, QObject *parent = nullptr)` | Owns an unparented transport on the same thread. |
+| `open()`, `close()`, `state()` | Start discovery, cancel outstanding calls or read Closed/Opening/Discovering/Ready/Failed. |
+| `tools()`, `serverInfo()`, `refreshTools()` | Read metadata or request a new complete tool list. |
+| `callTool(QString, QJsonObject, Completion, beforeDispatch = {})` | Returns a `RequestHandle`; completion receives `Reply { result, error }`. |
+| `readResource(QString, Completion, beforeDispatch = {})` | Returns a cancellable raw resource reply. |
+| `McpClient::decodeResources(const Reply &, Version, QList<ResourceContent> &, Limits = {})` | Validates and decodes resource contents, returning an `Error`. |
+| `RequestHandle::cancel()` | Cancels local waiting; destruction also cancels. |
+| `stateChanged(State)`, `toolsChanged()`, `resourceUpdated(QString)`, `errorOccurred(Error)` | Report client state, metadata updates and failures. |
+| `StdioTransport(StdioOptions, QObject *parent = nullptr)` | Configures a host-selected program with explicit arguments, working directory and environment. |
+| `HttpTransport(HttpOptions, QObject *parent = nullptr)` | Uses a host-selected endpoint, optional loopback HTTP and bearer provider. |
+| `McpUiBinding(MessageProcessor &, BindingOptions = {}, QObject *parent = nullptr)` | Borrows a processor; destroy the binding before its dependencies. |
+| `createCatalog()`, `McpUiBinding::catalogId()` | Return the native function catalog and its ID. |
+| `addClient(QString hostId, McpClient &)`, `removeClient(QStringView hostId)` | Add or remove a borrowed client. |
+| `setGrants(QList<ToolGrant>)` | Replaces permissions, preserving matching grants and cancelling calls for changed or removed grants. |
+| `revokeSurface(const InvocationOrigin &)` | Withdraws that surface's grants and pending work. |
+| `invalidateTemplates()`, `close()`, `pendingOperations()` | Clear cached resources, detach and remove owned UI, or count pending work. |
+| `surfaceAvailable(QString)`, `textReceived(QString)`, `unsupportedUi(QString)` | Report produced surfaces, plain text and the fixed HTML-app notice. |
+
+Client methods, handles and completions use the client thread. Wait for Ready
+before calling tools. Keep returned handles until completion. Callbacks may
+close or destroy owners and must not throw. Direct client calls use host
+authority; `ToolGrant` applies to calls through the catalog function.
 
 ## Compatibility
 

@@ -3,118 +3,178 @@
 
 # MCP
 
-Build the optional `A2ui::Mcp` target with `-DA2UI_WITH_MCP=ON` and discover
-it with `find_package(A2ui REQUIRED COMPONENTS Core Mcp)`. It uses Qt Core
-and Network and runs with a `QCoreApplication`. Core itself remains QtCore-only.
-The whole source project's configure still requires the Quick development kit.
+`A2ui::Mcp` connects to MCP servers over stdio or Streamable HTTP, using
+MCP 2026-07-28 or 2025-11-25. Applications can call tools directly or let
+A2UI buttons call host-approved tools and display A2UI resources.
 
-`mcp/mcpclient.h` provides discovery, a complete tools snapshot, `callTool`,
-`readResource`, and cancellation handles. It supports exactly `2026-07-28`
-and `2025-11-25`. A client owns one unparented `McpTransport` on its thread.
-All methods, handles, callbacks and signal handlers belong to that thread.
-Handlers may close or delete the client and must not throw. Retain the
-move-only `RequestHandle` until completion; dropping it cancels local waiting.
-Destroying the client drops callbacks. Explicit `close()` settles outstanding
-calls as cancelled before releasing their payloads.
+Build with `-DA2UI_WITH_MCP=ON`; the default is OFF. It needs Qt Core and
+Network and runs with a `QCoreApplication`.
 
-Modern clients use `server/discover`, per-request version/client metadata,
-and mandatory `resultType` validation. Older clients initialize once and send
-`notifications/initialized`. Automatic selection permits a single older
-opening only when the discovery transport establishes a permitted fallback.
-A modern peer that advertises only older versions does not establish that it
-accepts initialization. Select the older revision explicitly in that case.
-
-Tool descriptors retain their raw JSON, schemas, annotations and metadata.
-Schemas outside Core's closed 2020-12 profile disable the individual tool.
-Arguments and supplied structured results are validated. Resources are owned
-JSON/text/blob values; resource identifiers are never fetched as network URLs.
-The low-level host API performs no rendering, catalog registration, grants,
-resource hydration or data-model writes. Discovery supplies no authority.
-
-Requests have fresh string IDs and settle once. Queue, frame, JSON structure,
-result, pagination, deadline and cancellation-identity limits are set before
-opening. A cancelled dispatched request keeps a tombstone until that client
-generation closes; exhaustion closes the generation. Late cancelled replies
-are discarded. Other unknown, duplicate or mismatched IDs fail the protocol.
-There is no automatic replay or process restart. Cancellation cannot prove a
-remote effect did not happen. Errors contain local reasons and numeric remote
-codes, without remote stack traces or request arguments.
-
-Optional features (Apps, Tasks, sampling, roots, elicitation and subscriptions)
-are not advertised. Modern interaction results fail explicitly; older server
-requests receive method-not-found, except `ping`. No MCP protocol code enters
-Core or customer component implementations.
+```cmake
+find_package(A2ui REQUIRED COMPONENTS Core Mcp)
+target_link_libraries(app PRIVATE A2ui::Core A2ui::Mcp)
+```
 
 ## Stdio
 
-Construct `StdioTransport` with a host-selected absolute executable, argument
-list and absolute working directory, then give it to `McpClient`. Arguments
-are passed directly to QProcess. No shell is inserted, nothing is installed,
-and a child is never restarted automatically. `inheritEnvironment` copies
-only named host variables; `environment` supplies explicit overrides. All
-other host environment variables are absent.
+Choose the executable and arguments in host code. Replace these paths with
+your server's; QProcess passes arguments directly, without a shell.
 
-Stdout is compact JSON-RPC framed by LF, accepting CRLF and split UTF-8 input.
-Non-JSON output, oversized lines and unterminated EOF fail the connection.
-Stderr is a separate bounded tail available through `stderrTail()`; it never
-becomes a protocol message or a local error reason. Writes are queued within
-limits and fed in chunks under backpressure. Cancelling an untouched queued
-frame withdraws it; a partially written frame finishes to preserve framing.
-The matching cancellation notification follows on the ordered channel.
+```cpp
+#include <mcp/mcpclient.h>
+#include <mcp/stdiotransport.h>
+#include <QCoreApplication>
+#include <QDebug>
+using namespace a2ui::mcp;
 
-Close drops unwritten work and closes stdin, waits asynchronously for two
-seconds, sends terminate, waits two seconds more, then kills the owned child.
-The cleanup state survives transport destruction without blocking its caller.
-A host must keep its event loop running to finish asynchronous shutdown; on
-application quit any remaining owned child receives kill. The grace interval
-is configurable before opening, primarily for host shutdown policy and tests.
+int main(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    StdioOptions server;
+    server.program = QStringLiteral("/usr/bin/python3");
+    server.arguments = {QStringLiteral("/opt/myapp/server.py")};
+    server.workingDirectory = QStringLiteral("/opt/myapp");
+    server.inheritEnvironment = {QStringLiteral("PATH")};
+    McpClient client(std::make_unique<StdioTransport>(server));
+    QObject::connect(&client, &McpClient::stateChanged, &client,
+        [&](McpClient::State state) {
+            if (state == McpClient::Ready)
+                qInfo() << client.tools().size() << "tools";
+        });
+    client.open();
+    return app.exec();
+}
+```
+
+Only named environment variables and explicit `server.environment` entries
+reach the child. Keep the event loop running during asynchronous shutdown.
 
 ## Streamable HTTP
 
-Construct `HttpTransport` with a host-selected `HttpOptions::endpoint` and
-pass it to `McpClient`. HTTPS uses normal certificate and hostname checks.
-Redirects, URL credentials, configured queries and fragments are refused.
-Plain HTTP requires `allowLoopbackHttp`, accepts only loopback, and refuses a
-bearer provider. HTTP `localhost` dials 127.0.0.1 with the original Host field.
+Use HTTPS for bearer authentication. Set `MCP_TOKEN` in the host environment.
 
-The bearer provider receives only the exact endpoint origin. Its output is
-validated and its identity must stay unchanged throughout a generation;
-close and reopen to change credentials. Anonymous access is supported. There
-is no OAuth, credential prompt, cookie sharing, cache, browser Origin, or
-HTTP authentication reuse. An explicit proxy is optional; otherwise Qt's
-application proxy is used. Proxy authentication fails without a prompt.
+```cpp
+#include <mcp/httptransport.h>
+#include <mcp/mcpclient.h>
+#include <QCoreApplication>
+using namespace a2ui::mcp;
 
-Each POST advertises JSON and SSE. Modern requests carry version/client
-metadata plus `MCP-Protocol-Version`, `Mcp-Method`, applicable `Mcp-Name`,
-and all statically reachable `x-mcp-header` parameter headers. Header names
-and primitive types are checked when listing tools. Unsafe values use the
-`=?base64?...?=` UTF-8 encoding, including sentinel-shaped strings. A header
-mismatch invalidates discovery and fails the call without resubmitting it.
+int main(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    HttpOptions server;
+    server.endpoint = QUrl(QStringLiteral("https://mcp.example/mcp"));
+    server.bearerToken = [](const QUrl &) { return qgetenv("MCP_TOKEN"); };
+    McpClient client(std::make_unique<HttpTransport>(server));
+    client.open();
+    return app.exec();
+}
+```
 
-Automatic discovery accepts one older initialization only after a bounded
-JSON-RPC InvalidRequest-style HTTP 400. Session headers on that failed probe
-are discarded; initialization obtains its own session. Recognized modern
-errors, method/parameter errors, empty/text errors, 404/405, authentication,
-TLS, redirects and network timeouts do not trigger this fallback. Legacy
-HTTP+SSE remains unavailable. Hosts can select 2025-11-25 explicitly.
+For local servers, set an `http://127.0.0.1` endpoint and
+`allowLoopbackHttp = true`, and leave `bearerToken` unset.
 
-The older Streamable HTTP revision preserves a validated `Mcp-Session-Id`
-after initialization, including notifications and optional termination.
-Session 404 invalidates that client generation. Explicit close can send a
-best-effort DELETE on the same endpoint, with a two-second cleanup bound;
-405 is accepted. Owner destruction aborts pending cleanup immediately.
-Modern requests have no session, GET stream, DELETE or resumption.
+HTTP replies can use JSON or SSE. Redirects and URL credentials are refused;
+cookies and credential reuse are off.
+Connect `errorOccurred(Error)` to report failures.
 
-SSE supports LF/CRLF/CR, UTF-8 fragments, comments and multiline data. Empty
-priming events and unknown event types are ignored. Partial EOF fails the
-request. The decoder is private to Mcp: MCP's request-scoped notifications,
-terminal settlement and EOF rules differ from A2A's task stream. Keeping it
-separate avoids changing A2A behavior or coupling the optional modules. Its
-URL policy follows the same restrictions as A2A without changing that module.
+## A button that calls a tool
 
-Modern HTTP cancellation aborts that response stream and sends no
-cancellation POST. Older HTTP sends `notifications/cancelled` before aborting
-local waiting. A peer can continue its work after cancellation; local
-continuations still settle once and cannot accept a late result. Sequential,
-non-rewindable POST uploads prevent Qt from replaying a dispatched body;
-there is no retry, automatic reinitialization or stream resumption.
+Call this helper once when the client is Ready, with a processor containing
+the Basic Catalog. Keep its returned binding until the UI closes. Show the
+`mcp-button` surface with `A2uiSurface`, as in [examples/hello](../examples/hello),
+and link `A2ui::Quick` as well.
+
+```cpp
+#include <mcp/mcpuibinding.h>
+using namespace a2ui;
+using namespace a2ui::mcp;
+
+std::unique_ptr<McpUiBinding> addMcpButton(MessageProcessor &processor,
+                                        McpClient &client)
+{
+    auto binding = std::make_unique<McpUiBinding>(processor);
+    processor.addCatalog(binding->createCatalog());
+    binding->addClient(QStringLiteral("local"), client);
+    processor.processBytes(R"([
+      {"version":"1.0","createSurface":{
+        "surfaceId":"mcp-button",
+        "catalogId":"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+        "components":[
+          {"id":"root","component":"Button","child":"label",
+           "action":{"functionCall":{"@call":"callMcpTool",
+             "catalogId":"https://github.com/penk/a2ui-qt/catalogs/mcp/native/v1/catalog.json",
+             "args":{"name":"echo","arguments":{"value":"hello"},
+                     "targetDataPath":"/answer"}}}},
+          {"id":"label","component":"Text","text":"Call echo"}]}}
+    ])");
+    ToolGrant grant;
+    grant.clientId = QStringLiteral("local");
+    grant.toolName = QStringLiteral("echo");
+    grant.surface = processor.model().surface(u"mcp-button");
+    grant.arguments = [](const QJsonObject &args) {
+        return args == QJsonObject{{QStringLiteral("value"), QStringLiteral("hello")}};
+    };
+    grant.allowTargetWrite = true;
+    binding->setGrants({grant});
+    return binding;
+}
+```
+
+The native button supplies activation. `/answer` receives a result object;
+its `text` member contains joined text output, alongside `structuredContent`
+when supplied. Keep the processor and client alive longer than the binding,
+on the same thread. Use a separate processor for an outer A2A connection.
+
+For direct host calls, use `callTool()` or `readResource()` after Ready.
+Keep the returned `RequestHandle` until completion; dropping it cancels waiting.
+`decodeResources()` validates and decodes a raw resource reply.
+
+## Tool grants
+
+Access starts denied. A grant names a client, tool and actual surface object,
+and requires an argument predicate. The default `ActivatedAction` mode
+requires an action under a user gesture. Explicit `ReadOnlyBackground`
+grants allow bindings; tool annotations alone grant nothing.
+
+`setGrants()` replaces the list, retaining matching grants and cancelling
+calls whose grant changed or disappeared. Queued calls check the current
+predicate before dispatch. Deleting or replacing the caller surface cancels
+pending work; late results cannot write into its replacement.
+
+## A2UI resources
+
+Set `allowHydration` and approve exact `resourceUris` or `resourcePrefixes`
+for `a2ui://` resources with MIME type `application/a2ui+json`. The binding
+reads them through MCP and applies A2UI 1.0 to its processor. It caches
+templates within limits; `invalidateTemplates()` clears the cache.
+Closing the binding removes its owned surfaces.
+
+HTML MCP Apps show the fixed notice: “This tool provides a web app that this
+client cannot display”. HTML never runs.
+
+## Native functions
+
+`McpUiBinding::catalogId()` returns
+`https://github.com/penk/a2ui-qt/catalogs/mcp/native/v1/catalog.json`.
+This profile has four renderer functions:
+
+| Function | Arguments and behavior |
+| --- | --- |
+| `callMcpTool` | `name`, optional `arguments` and `targetDataPath`; calls a granted tool. |
+| `updateDataModel` | `updates`, an object mapping paths to values; action-only. |
+| `split` | `value`, `separator`; pure literal splitting. |
+| `regexCapture` | `value`, `pattern`; pure capture groups, or null without a match. |
+
+Text bounds: 1 MiB JSON input/output, 256 items, 4096 subject code points; regex: 256 pattern code points, 16384 expansion units, 10000 match steps, depth 10000, 4 MiB engine heap; 50 ms checked between/after matches.
+
+## Limits and unsupported features
+
+Set `Limits` and transport options before opening; `BindingOptions` controls
+UI work. Oversized input fails. Requests time out and never retry after
+sending; stdio children never restart automatically.
+
+OAuth and legacy HTTP+SSE are unavailable, as are tasks, sampling and
+elicitation. HTML apps cannot render. There is no `transformData` or published
+upstream functions profile. Cancellation stops local waiting and rejects late
+results; it does not undo remote effects.
