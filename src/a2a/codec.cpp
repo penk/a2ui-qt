@@ -257,31 +257,63 @@ static QUrl endpoint(QJsonValue value)
         && url.userInfo().isEmpty() && !url.hasQuery() && !url.hasFragment());
     return url;
 }
-AgentCard decodeCard(QByteArrayView bytes, Limits limits)
+static std::optional<WireVersion> wireVersion(QStringView version)
+{
+    if (version == u"0.3" || version == u"0.3.0") return WireVersion::V03;
+    if (version == u"1.0" || version == u"1.0.1") return WireVersion::V10;
+    return {};
+}
+AgentCard decodeCard(QByteArrayView bytes, Limits limits,
+    const std::function<bool(const QUrl &)> &acceptEndpoint)
 {
     const auto card = parse(bytes, limits.cardBytes, limits);
-    require(card.value(QStringLiteral("protocolVersion")).isString());
-    const auto version = card.value(QStringLiteral("protocolVersion")).toString();
-    if (card.contains(QStringLiteral("preferredTransport"))) require(card.value(QStringLiteral("preferredTransport")).isString());
-    const auto transport = card.value(QStringLiteral("preferredTransport")).toString(QStringLiteral("JSONRPC"));
-    AgentCard result; bool versionSupported = version == QLatin1String("0.3.0");
-    if (versionSupported && transport == QLatin1String("JSONRPC")) result.endpoint = endpoint(card.value(QStringLiteral("url")));
-    if (card.contains(QStringLiteral("additionalInterfaces"))) {
-        const auto interfaces = card.value(QStringLiteral("additionalInterfaces")); require(interfaces.isArray());
+    // Card schema and selected service dialect are independent (including hybrid cards).
+    const auto topVersion = card.value(QStringLiteral("protocolVersion"));
+    if (!topVersion.isUndefined()) require(topVersion.isString());
+    const bool legacy = wireVersion(topVersion.toString()) == WireVersion::V03;
+    AgentCard result;
+    bool versionSupported = false, selected = false;
+    const auto consider = [&](QJsonObject interface, bool modern, QString fallback = {}) {
+        const auto binding = interface.value(modern ? QStringLiteral("protocolBinding") : QStringLiteral("transport"));
+        require(binding.isString() && !binding.toString().isEmpty());
+        auto version = interface.value(QStringLiteral("protocolVersion"));
+        if (!modern && version.isUndefined()) version = fallback;
+        require(version.isString() && !version.toString().isEmpty());
+        const auto url = interface.value(QStringLiteral("url"));
+        require(url.isString() && !url.toString().isEmpty());
+        const auto tenant = interface.value(QStringLiteral("tenant"));
+        if (!tenant.isUndefined()) { require(tenant.isString()); require(tenant.toString().toUtf8().size() <= limits.idBytes, Error::Limit); }
+        const auto wire = wireVersion(version.toString());
+        versionSupported = versionSupported || wire.has_value();
+        if (!wire || binding != QLatin1String("JSONRPC")) return;
+        const auto candidate = endpoint(url);
+        if (selected || (acceptEndpoint && !acceptEndpoint(candidate))) return;
+        result.endpoint = candidate; result.wireVersion = *wire;
+        if (*wire == WireVersion::V10) result.tenant = tenant.toString();
+        selected = true;
+    };
+    if (card.contains(QStringLiteral("supportedInterfaces"))) {
+        const auto interfaces = card.value(QStringLiteral("supportedInterfaces"));
+        require(interfaces.isArray() && !interfaces.toArray().isEmpty());
         require(interfaces.toArray().size() <= limits.listItems, Error::Limit);
         for (const auto &entry : interfaces.toArray()) {
-            require(entry.isObject()); const auto interface = entry.toObject();
-            require(interface.value(QStringLiteral("transport")).isString());
-            if (interface.contains(QStringLiteral("protocolVersion"))) require(interface.value(QStringLiteral("protocolVersion")).isString());
-            const auto wireVersion = interface.value(QStringLiteral("protocolVersion")).toString(version);
-            versionSupported = versionSupported || wireVersion == QLatin1String("0.3.0");
-            if (result.endpoint.isEmpty() && wireVersion == QLatin1String("0.3.0")
-                && interface.value(QStringLiteral("transport")) == QLatin1String("JSONRPC"))
-                result.endpoint = endpoint(interface.value(QStringLiteral("url")));
+            require(entry.isObject()); consider(entry.toObject(), true);
+        }
+    } else {
+        require(legacy, Error::UnsupportedVersion);
+        if (card.contains(QStringLiteral("preferredTransport"))) require(card.value(QStringLiteral("preferredTransport")).isString());
+        consider({{QStringLiteral("transport"), card.value(QStringLiteral("preferredTransport")).toString(QStringLiteral("JSONRPC"))},
+            {QStringLiteral("url"), card.value(QStringLiteral("url"))}}, false, topVersion.toString());
+        if (card.contains(QStringLiteral("additionalInterfaces"))) {
+            const auto interfaces = card.value(QStringLiteral("additionalInterfaces")); require(interfaces.isArray());
+            require(interfaces.toArray().size() <= limits.listItems, Error::Limit);
+            for (const auto &entry : interfaces.toArray()) {
+                require(entry.isObject()); consider(entry.toObject(), false, topVersion.toString());
+            }
         }
     }
     require(versionSupported, Error::UnsupportedVersion);
-    require(!result.endpoint.isEmpty(), Error::UnsupportedBinding);
+    require(selected, Error::UnsupportedBinding);
     const auto capabilities = card.value(QStringLiteral("capabilities")); require(capabilities.isObject());
     const auto caps = capabilities.toObject();
     require(caps.value(QStringLiteral("streaming")) == QJsonValue(true), Error::UnsupportedBinding);
@@ -298,6 +330,7 @@ AgentCard decodeCard(QByteArrayView bytes, Limits limits)
                 require(!extension.value(QStringLiteral("required")).toBool(), Error::UnsupportedExtension); continue;
             }
             result.a2ui = true;
+            if (extension.value(QStringLiteral("required")).toBool()) result.requiredExtensions.append(uri.toString());
             const auto params = extension.value(QStringLiteral("params"));
             if (params.isUndefined() || params.isNull()) continue;
             require(params.isObject()); const auto inner = params.toObject();
@@ -309,28 +342,75 @@ AgentCard decodeCard(QByteArrayView bytes, Limits limits)
             if (inner.contains(QStringLiteral("supportedCatalogIds"))) result.supportedCatalogIds = strings(inner.value(QStringLiteral("supportedCatalogIds")), limits);
         }
     }
-    if (card.contains(QStringLiteral("security"))) {
-        const auto security = card.value(QStringLiteral("security"));
-        require(security.isArray());
-        const auto alternatives = security.toArray();
-        require(alternatives.size() <= limits.listItems, Error::Limit);
-        bool supported = alternatives.isEmpty();
-        const auto schemes = card.value(QStringLiteral("securitySchemes")).toObject();
-        for (const auto &alternative : alternatives) {
-            require(alternative.isObject());
-            if (alternative.toObject().isEmpty()) { supported = true; result.requiresBearer = false; break; }
-            bool bearer = true;
-            const auto requirements = alternative.toObject();
-            for (auto it = requirements.begin(); it != requirements.end(); ++it) {
-                const auto scheme = schemes.value(it.key()).toObject();
-                require(it.value().isArray());
-                bearer = bearer && scheme.value(QStringLiteral("type")) == QLatin1String("http")
-                    && scheme.value(QStringLiteral("scheme")).toString().compare(QLatin1String("bearer"), Qt::CaseInsensitive) == 0
-                    && it.value().toArray().isEmpty();
+    // Refuse ambiguous dual declarations; never hide a malformed alternative behind
+    // an anonymous or supported one. The card's top-level legacy version is the
+    // schema discriminator even when supportedInterfaces selects a 1.0 service.
+    require(!(card.contains(QStringLiteral("security")) && card.contains(QStringLiteral("securityRequirements"))));
+    require(!card.contains(legacy ? QStringLiteral("securityRequirements") : QStringLiteral("security")));
+    const auto schemesValue = card.value(QStringLiteral("securitySchemes"));
+    if (!schemesValue.isUndefined()) require(schemesValue.isObject());
+    const auto schemes = schemesValue.toObject();
+    require(schemes.size() <= limits.listItems, Error::Limit);
+    QSet<QString> bearerSchemes;
+    for (auto it = schemes.begin(); it != schemes.end(); ++it) {
+        require(!it.key().isEmpty() && it.value().isObject());
+        const auto scheme = it.value().toObject();
+        if (legacy) {
+            require(scheme.value(QStringLiteral("type")).isString());
+            if (scheme.value(QStringLiteral("type")) == QLatin1String("http")) {
+                require(scheme.value(QStringLiteral("scheme")).isString());
+                if (scheme.value(QStringLiteral("scheme")).toString().compare(QLatin1String("bearer"), Qt::CaseInsensitive) == 0)
+                    bearerSchemes.insert(it.key());
             }
-            if (bearer) { supported = true; result.requiresBearer = true; }
+        } else {
+            int choices = 0;
+            for (const auto *key : {"httpAuthSecurityScheme", "apiKeySecurityScheme", "oauth2SecurityScheme", "openIdConnectSecurityScheme", "mtlsSecurityScheme"}) {
+                if (!scheme.contains(QLatin1String(key))) continue;
+                ++choices; require(scheme.value(QLatin1String(key)).isObject());
+            }
+            require(choices == 1 && !scheme.contains(QStringLiteral("type")));
+            if (scheme.contains(QStringLiteral("httpAuthSecurityScheme"))) {
+                const auto http = scheme.value(QStringLiteral("httpAuthSecurityScheme")).toObject();
+                require(http.value(QStringLiteral("scheme")).isString());
+                if (http.value(QStringLiteral("scheme")).toString().compare(QLatin1String("bearer"), Qt::CaseInsensitive) == 0)
+                    bearerSchemes.insert(it.key());
+            }
         }
-        require(supported, Error::UnsupportedBinding);
+    }
+    const auto security = card.value(legacy ? QStringLiteral("security") : QStringLiteral("securityRequirements"));
+    if (!security.isUndefined()) {
+        require(security.isArray());
+        require(security.toArray().size() <= limits.listItems, Error::Limit);
+        bool anonymous = security.toArray().isEmpty(), bearer = false;
+        for (const auto &alternative : security.toArray()) {
+            require(alternative.isObject());
+            auto requirements = alternative.toObject();
+            if (!legacy) {
+                const auto value = requirements.value(QStringLiteral("schemes"));
+                require(value.isUndefined() || value.isObject());
+                require(requirements.isEmpty() || requirements.size() == 1);
+                requirements = value.toObject();
+            }
+            require(requirements.size() <= limits.listItems, Error::Limit);
+            if (requirements.isEmpty()) anonymous = true;
+            bool supported = !requirements.isEmpty();
+            for (auto it = requirements.begin(); it != requirements.end(); ++it) {
+                require(schemes.contains(it.key()));
+                QJsonValue scopes = it.value();
+                if (!legacy) {
+                    require(scopes.isObject());
+                    const auto wrapper = scopes.toObject();
+                    require(wrapper.isEmpty() || (wrapper.size() == 1 && wrapper.contains(QStringLiteral("list"))));
+                    scopes = wrapper.value(QStringLiteral("list"));
+                    if (scopes.isUndefined()) scopes = QJsonArray{};
+                }
+                const auto names = strings(scopes, limits);
+                supported = supported && bearerSchemes.contains(it.key()) && names.isEmpty();
+            }
+            bearer = bearer || supported;
+        }
+        require(anonymous || bearer, Error::UnsupportedBinding);
+        result.requiresBearer = !anonymous;
     }
     return result;
 }

@@ -83,12 +83,17 @@ struct RpcReply {
 A2UIA2A_EXPORT RpcReply decodeReply(QByteArrayView, QStringView expectedId, bool streamed, Limits = {});
 A2UIA2A_EXPORT QString extensionUri();
 A2UIA2A_EXPORT bool isA2uiPart(const QJsonObject &);
+enum class WireVersion { V03, V10 };
 struct AgentCard {
     QUrl endpoint;
+    WireVersion wireVersion = WireVersion::V03;
+    QString tenant;
+    QStringList requiredExtensions;
     bool a2ui = false, acceptsInlineCatalogs = false, requiresBearer = false;
     QStringList supportedCatalogIds;
 };
-A2UIA2A_EXPORT AgentCard decodeCard(QByteArrayView, Limits = {});
+A2UIA2A_EXPORT AgentCard decodeCard(QByteArrayView, Limits = {},
+    const std::function<bool(const QUrl &)> &acceptEndpoint = {});
 A2UIA2A_EXPORT bool activate(const AgentCard &, const QStringList &requested);
 struct Offer {
     bool ui = false;

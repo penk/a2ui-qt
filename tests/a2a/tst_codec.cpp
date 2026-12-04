@@ -57,6 +57,8 @@ private slots:
     void captures();
     void rpcValidation();
     void cardNegotiation();
+    void modernCards();
+    void cardSecurity();
     void outgoingMetadata();
     void orderedParts();
     void identities();
@@ -182,6 +184,8 @@ void CodecTest::cardNegotiation()
     QVERIFY(activate(card, {extensionUri()})); QVERIFY(!activate(card, {}));
     auto json = object(bytes); json.insert(QStringLiteral("protocolVersion"), QStringLiteral("1.0"));
     QVERIFY(fails([&] { decodeCard(QJsonDocument(json).toJson()); }, Error::UnsupportedVersion));
+    json.insert(QStringLiteral("protocolVersion"), QStringLiteral("0.3.0"));
+    json.insert(QStringLiteral("preferredTransport"), QStringLiteral("HTTP+JSON"));
     json.insert(QStringLiteral("additionalInterfaces"), QJsonArray{object(R"({"transport":"JSONRPC","url":"https://[::1]/alt","protocolVersion":"0.3.0"})")});
     QCOMPARE(decodeCard(QJsonDocument(json).toJson()).endpoint.path(), QStringLiteral("/alt"));
     json = object(bytes); auto caps = json.value(QStringLiteral("capabilities")).toObject();
@@ -193,6 +197,60 @@ void CodecTest::cardNegotiation()
     QVERIFY(!decodeCard(QJsonDocument(json).toJson()).a2ui);
     caps.insert(QStringLiteral("streaming"), false); json.insert(QStringLiteral("capabilities"), caps);
     QVERIFY(fails([&] { decodeCard(QJsonDocument(json).toJson()); }, Error::UnsupportedBinding));
+}
+void CodecTest::modernCards()
+{
+    const auto base = object(R"({"version":"99.0","capabilities":{"streaming":true},"supportedInterfaces":[{"protocolVersion":"1.0.1","protocolBinding":"JSONRPC","url":"https://agent.test/v1","tenant":"acme"},{"protocolVersion":"0.3.0","protocolBinding":"JSONRPC","url":"https://agent.test/v03"}]})");
+    const auto decode = [](QJsonObject card) { return decodeCard(QJsonDocument(card).toJson()); };
+    auto selected = decode(base);
+    QCOMPARE(selected.wireVersion, WireVersion::V10); QCOMPARE(selected.tenant, QStringLiteral("acme"));
+    auto card = base; auto interfaces = card.value(QStringLiteral("supportedInterfaces")).toArray();
+    auto reversed = QJsonArray{interfaces[1], interfaces[0]}; card.insert(QStringLiteral("supportedInterfaces"), reversed);
+    QCOMPARE(decode(card).wireVersion, WireVersion::V03); QVERIFY(decode(card).tenant.isEmpty());
+    auto rest = interfaces[0].toObject(); rest.insert(QStringLiteral("protocolBinding"), QStringLiteral("HTTP+JSON"));
+    card.insert(QStringLiteral("supportedInterfaces"), QJsonArray{rest, interfaces[1]});
+    QCOMPARE(decode(card).wireVersion, WireVersion::V03);
+    for (const auto *binding : {"HTTP+JSON", "GRPC"}) {
+        rest.insert(QStringLiteral("protocolBinding"), QString::fromUtf8(binding));
+        card.insert(QStringLiteral("supportedInterfaces"), QJsonArray{rest});
+        QVERIFY(fails([&] { decode(card); }, Error::UnsupportedBinding));
+    }
+    auto bad = interfaces[0].toObject(); bad.insert(QStringLiteral("protocolVersion"), QStringLiteral("2.0"));
+    card.insert(QStringLiteral("supportedInterfaces"), QJsonArray{bad});
+    QVERIFY(fails([&] { decode(card); }, Error::UnsupportedVersion));
+    bad.remove(QStringLiteral("protocolVersion")); card.insert(QStringLiteral("supportedInterfaces"), QJsonArray{bad});
+    QVERIFY(fails([&] { decode(card); }));
+    card.insert(QStringLiteral("supportedInterfaces"), QJsonArray{}); QVERIFY(fails([&] { decode(card); }));
+    card.remove(QStringLiteral("supportedInterfaces")); QVERIFY(fails([&] { decode(card); }, Error::UnsupportedVersion));
+    selected = decodeCard(QJsonDocument(base).toJson(), {}, [](const QUrl &url) { return url.path() == QLatin1String("/v03"); });
+    QCOMPARE(selected.wireVersion, WireVersion::V03);
+    card = base; card.insert(QStringLiteral("protocolVersion"), QStringLiteral("0.3.0"));
+    QCOMPARE(decode(card).wireVersion, WireVersion::V10); // JS hybrid card
+    card = object(fixture("card.json")); card.insert(QStringLiteral("protocolVersion"), QStringLiteral("0.3"));
+    QCOMPARE(decode(card).wireVersion, WireVersion::V03);
+}
+void CodecTest::cardSecurity()
+{
+    const auto base = object(R"({"capabilities":{"streaming":true},"supportedInterfaces":[{"protocolVersion":"1.0","protocolBinding":"JSONRPC","url":"https://agent.test/rpc"}],"securitySchemes":{"token":{"httpAuthSecurityScheme":{"scheme":"Bearer"}},"key":{"apiKeySecurityScheme":{"name":"x-key","in":"header"}}},"securityRequirements":[{"schemes":{"token":{}}}]})");
+    const auto decode = [](QJsonObject card) { return decodeCard(QJsonDocument(card).toJson()); };
+    QVERIFY(decode(base).requiresBearer);
+    auto card = base; card.insert(QStringLiteral("securityRequirements"), QJsonArray{object(R"({"schemes":{"token":{"list":[]}}})")});
+    QVERIFY(decode(card).requiresBearer);
+    card.insert(QStringLiteral("securityRequirements"), QJsonArray{object(R"({"schemes":{"token":{},"key":{}}})")});
+    QVERIFY(fails([&] { decode(card); }, Error::UnsupportedBinding));
+    card.insert(QStringLiteral("securityRequirements"), QJsonArray{QJsonObject{}, object(R"({"schemes":{"key":{}}})")});
+    QVERIFY(!decode(card).requiresBearer);
+    card.insert(QStringLiteral("securityRequirements"), QJsonArray{QJsonObject{}, object(R"({"schemes":{"token":[]}})")});
+    QVERIFY(fails([&] { decode(card); })); // don't skip malformed after anonymous
+    card = base; card.insert(QStringLiteral("security"), QJsonArray{}); QVERIFY(fails([&] { decode(card); }));
+    card = base; card.remove(QStringLiteral("securityRequirements"));
+    card.insert(QStringLiteral("securitySchemes"), object(R"({"token":{"type":"http","scheme":"bearer"}})"));
+    QVERIFY(fails([&] { decode(card); })); // don't ignore malformed unused schemes
+    card.insert(QStringLiteral("protocolVersion"), QStringLiteral("0.3.0"));
+    card.insert(QStringLiteral("security"), QJsonArray{object(R"({"token":[]})")});
+    QVERIFY(decode(card).requiresBearer); QCOMPARE(decode(card).wireVersion, WireVersion::V10);
+    card.insert(QStringLiteral("security"), QJsonArray{QJsonObject{}, object(R"({"token":{}})")});
+    QVERIFY(fails([&] { decode(card); }));
 }
 void CodecTest::outgoingMetadata()
 {

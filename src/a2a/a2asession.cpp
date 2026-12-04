@@ -607,7 +607,9 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
     }
     void discovered(std::shared_ptr<Request> r)
     {
-        auto decoded = decodeCard(r->body, limits);
+        auto decoded = decodeCard(r->body, limits, [this](const QUrl &url) {
+            return allowedUrl(url, options.allowLoopbackHttp) && origin(url) == origin(options.cardUrl);
+        });
         if (!allowedUrl(decoded.endpoint, options.allowLoopbackHttp) || origin(decoded.endpoint) != origin(options.cardUrl))
             throw CodecError(Error::UnsupportedBinding);
         if (decoded.requiresBearer && (!options.bearerToken || decoded.endpoint.scheme() != QLatin1String("https")))
