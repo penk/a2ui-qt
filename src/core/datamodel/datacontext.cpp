@@ -525,7 +525,8 @@ public:
                 throw EvaluationRefusal(error.info().message);
             }
         }
-        if (declared) args = written(api->arguments, args, *catalog).toObject();
+        const auto *argumentPlan = declared ? &(implementation ? catalog->argumentPlan(*api) : api->arguments) : nullptr;
+        if (declared) args = written(*argumentPlan, args, *catalog).toObject();
         QJsonObject resolved;
         const auto oldArgumentFunction = std::exchange(agentArgumentFunction, implementation ? QString{} : name);
         struct ArgumentScope {
@@ -537,7 +538,7 @@ public:
             // The AST retains declaration order; QJsonObject deliberately does
             // not. Evaluate explicit template arguments before schema defaults.
             for (const auto &[key, expression] : *arguments) {
-                auto p = api->arguments.properties.value(key);
+                auto p = argumentPlan->properties.value(key);
                 if (!p.dynamicUnion)
                     for (const auto &branch : p.alternatives) if (catalog->api().matches(branch.schema, args.value(key))) { p = branch; break; }
                 resolved.insert(key, at(QStringLiteral("args/") + key, [&] {
@@ -550,9 +551,9 @@ public:
             for (auto it = args.begin(); it != args.end(); ++it) {
                 bool explicitArgument = false;
                 for (const auto &entry : *arguments) if (entry.first == it.key()) explicitArgument = true;
-                if (!explicitArgument) resolved.insert(it.key(), at(QStringLiteral("args/") + it.key(), [&] { return planned(api->arguments.properties.value(it.key()), it.value(), depth + 1, *catalog); }));
+                if (!explicitArgument) resolved.insert(it.key(), at(QStringLiteral("args/") + it.key(), [&] { return planned(argumentPlan->properties.value(it.key()), it.value(), depth + 1, *catalog); }));
             }
-        } else if (declared) resolved = at(u"args", [&] { return planned(api->arguments, args, depth + 1, *catalog); }).toObject();
+        } else if (declared) resolved = at(u"args", [&] { return planned(*argumentPlan, args, depth + 1, *catalog); }).toObject();
         else resolved = at(u"args", [&] {
             const auto old = std::exchange(agentArgumentFunction, name);
             struct Restore { QString &name; QString old; ~Restore() { name = std::move(old); } } restore{agentArgumentFunction, old};

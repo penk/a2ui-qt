@@ -84,12 +84,15 @@ public:
                      QMap<QString, QString> defaultValidationMessages = {});
     const CatalogApi &api() const { return m_api; }
     const FunctionImplementation *implementation(QStringView) const;
+    /// Local evaluation plan; authored schemas and wire validation stay unchanged.
+    const PropertyPlan &argumentPlan(const FunctionApi &) const;
     QString defaultValidationMessage(QStringView name) const { return m_validationMessages.value(name.toString()); }
     static Catalog basic(QString id = {});
 private:
     CatalogApi m_api;
     QMap<QString, FunctionImplementation> m_functions;
     QMap<QString, QString> m_validationMessages;
+    QMap<QString, PropertyPlan> m_argumentPlans;
 };
 class A2UICORE_EXPORT PayloadValidator {
 public:

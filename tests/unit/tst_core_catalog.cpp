@@ -92,7 +92,75 @@ private slots:
     void authoredNames();
     void missingRoot();
     void fragmentChecks();
+    void numericBindingArguments();
 };
+
+void CoreCatalogTest::numericBindingArguments()
+{
+    const auto catalog = Catalog::basic();
+    const auto original = catalog.api().document();
+    const PayloadValidator validator(catalog);
+    const QJsonObject binding{{QStringLiteral("@path"), QStringLiteral("/amount")}};
+    MessageProcessor processor({catalog});
+    processor.processMessages(create(catalog.api().id()));
+    auto *surface = processor.model().surface(u"s");
+    QVERIFY(surface);
+    DataContext context(surface->dataModel(), {}, *surface);
+    const auto evaluate = [&](const QString &name, QJsonObject args) {
+        return context.resolveDynamicValue(QJsonObject{{QStringLiteral("@call"), name},
+            {QStringLiteral("args"), args}});
+    };
+    for (const auto &name : {QStringLiteral("numeric"), QStringLiteral("formatNumber"),
+                            QStringLiteral("formatCurrency"), QStringLiteral("pluralize")}) {
+        QJsonObject args{{QStringLiteral("value"), binding}};
+        if (name == QLatin1String("numeric")) args.insert(QStringLiteral("min"), 0);
+        if (name == QLatin1String("formatCurrency")) args.insert(QStringLiteral("currency"), QStringLiteral("USD"));
+        if (name == QLatin1String("pluralize")) {
+            args.insert(QStringLiteral("zero"), QStringLiteral("zero"));
+            args.insert(QStringLiteral("one"), QStringLiteral("one"));
+            args.insert(QStringLiteral("other"), QStringLiteral("other"));
+        }
+        auto literal = args;
+        literal.insert(QStringLiteral("value"), QStringLiteral("3"));
+        QVERIFY_THROWS_EXCEPTION(A2uiValidationError, validator.validateFunction(name, literal));
+        for (const auto &input : {QJsonValue(QStringLiteral("")), QJsonValue(QStringLiteral("abc")),
+                                 QJsonValue(QStringLiteral("0x1p4")), QJsonValue(QJsonValue::Null),
+                                 QJsonValue(QJsonValue::Undefined)}) {
+            surface->dataModel().set(JsonPointer::parse(u"/amount"), input);
+            const auto result = evaluate(name, args);
+            QVERIFY2(!result.failure, result.failure ? qPrintable(result.failure->message) : "");
+            const QJsonValue expected = name == QLatin1String("numeric")
+                ? QJsonValue(QJsonObject{{QStringLiteral("valid"), false}})
+                : name == QLatin1String("pluralize") ? QJsonValue(QStringLiteral("other")) : QJsonValue(QString{});
+            QCOMPARE(result.value, expected);
+        }
+    }
+    surface->dataModel().set(JsonPointer::parse(u"/amount"), QStringLiteral(" 3 "));
+    QCOMPARE(evaluate(QStringLiteral("formatString"), {{QStringLiteral("value"),
+        QStringLiteral("${formatNumber(value: /amount, decimals: 2)}")}}).value, QJsonValue(QStringLiteral("3.00")));
+    surface->dataModel().set(JsonPointer::parse(u"/amount"), QStringLiteral("bad"));
+    QCOMPARE(evaluate(QStringLiteral("formatString"), {{QStringLiteral("value"),
+        QStringLiteral("${formatNumber(value: /amount, decimals: 2)}")}}).value, QJsonValue(QString{}));
+    QCOMPARE(catalog.api().document(), original);
+
+    // A custom implementation with the same name and schema keeps its declared
+    // DynamicNumber coercion, even when it uses the Basic Catalog's id.
+    QJsonValue observed;
+    const Catalog custom(catalog.api(), {{QStringLiteral("formatNumber"),
+        [&](const QJsonObject &args, FunctionInvocationContext &) -> FunctionResult {
+            observed = args.value(QStringLiteral("value"));
+            return observed;
+        }}});
+    MessageProcessor customProcessor({custom});
+    customProcessor.processMessages(create(custom.api().id()));
+    auto *customSurface = customProcessor.model().surface(u"s");
+    customSurface->dataModel().set(JsonPointer::parse(u"/amount"), QStringLiteral("bad"));
+    DataContext customContext(customSurface->dataModel(), {}, *customSurface);
+    const auto result = customContext.resolveDynamicValue(QJsonObject{{QStringLiteral("@call"), QStringLiteral("formatNumber")},
+        {QStringLiteral("args"), QJsonObject{{QStringLiteral("value"), binding}}}});
+    QVERIFY(!result.failure);
+    QCOMPARE(observed, QJsonValue(0));
+}
 
 void CoreCatalogTest::dynamicUnion_data()
 {

@@ -5,14 +5,15 @@
 #include <core/common/errors.h>
 #include <QLocale>
 #include <cmath>
+#include <optional>
 
 namespace a2ui {
-static double number(const QJsonObject &args)
+static std::optional<double> number(const QJsonObject &args)
 {
     auto v = args.value(QStringLiteral("value"));
     bool ok = v.isDouble();
     double n = v.isString() ? v.toString().toDouble(&ok) : v.toDouble();
-    if (!ok || !std::isfinite(n)) throw A2uiExpressionError(QStringLiteral("Expected finite number"));
+    if (!ok || !std::isfinite(n)) return std::nullopt;
     return n == 0 ? 0 : n;
 }
 static int decimals(const QJsonObject &args, int fallback)
@@ -38,9 +39,11 @@ static QLocale withGrouping(QStringView name, const QJsonObject &args)
 }
 QJsonValue formatNumber(const QJsonObject &args, QStringView name)
 {
+    const auto value = number(args);
+    if (!value) return QString{};
     const auto locale = withGrouping(name, args);
     const bool fixed = args.contains(QStringLiteral("decimals"));
-    QString result = locale.toString(number(args), 'f', decimals(args, 3));
+    QString result = locale.toString(*value, 'f', decimals(args, 3));
     if (!fixed && result.contains(locale.decimalPoint())) {
         while (result.endsWith(locale.zeroDigit())) result.chop(locale.zeroDigit().size());
         if (result.endsWith(locale.decimalPoint())) result.chop(locale.decimalPoint().size());
@@ -49,6 +52,8 @@ QJsonValue formatNumber(const QJsonObject &args, QStringView name)
 }
 QJsonValue formatCurrency(const QJsonObject &args, QStringView name)
 {
+    const auto value = number(args);
+    if (!value) return QString{};
     auto locale = withGrouping(name, args);
     const auto code = args.value(QStringLiteral("currency")).toString().toUpper();
     QString symbol = code;
@@ -66,6 +71,6 @@ QJsonValue formatCurrency(const QJsonObject &args, QStringView name)
         break;
     }
     if (code.size() != 3) throw A2uiExpressionError(QStringLiteral("Expected ISO 4217 currency code"));
-    return locale.toCurrencyString(number(args), symbol, decimals(args, precision));
+    return locale.toCurrencyString(*value, symbol, decimals(args, precision));
 }
 }

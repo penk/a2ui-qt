@@ -47,7 +47,7 @@ private slots:
         }
         QCOMPARE(passes.value(QStringLiteral("core/data_model.yaml")), 52);
         QCOMPARE(passes.value(QStringLiteral("core/data_context.yaml")), 11);
-        QCOMPARE(passes.value(QStringLiteral("core/expressions.yaml")), 92);
+        QCOMPARE(passes.value(QStringLiteral("core/expressions.yaml")), 105);
         QCOMPARE(skips.value(QStringLiteral("core/data_model_pointers.yaml")), 7);
         QCOMPARE(skips.value(QStringLiteral("core/data_deletion.yaml")), 7);
         QCOMPARE(skips.value(QStringLiteral("core/expressions.yaml")), 6);

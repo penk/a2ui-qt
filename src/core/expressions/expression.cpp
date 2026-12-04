@@ -127,13 +127,17 @@ class Parser {
             if (name.startsWith(QLatin1Char('@'))) fail(QStringLiteral("Expected '(' after function name"));
             return Expr{PathExpr{name}};
         }
+        if (!name.startsWith(QLatin1Char('@')) && !isIdentifier(name))
+            fail(QStringLiteral("Invalid function name: ") + name);
         auto call = std::make_shared<CallExpr>(); call->name = name;
         space();
         QHash<QString, qsizetype> positions;
         while (peek() != QLatin1Char(')')) {
             if (m_pos == m_text.size() || peek() == QLatin1Char('}')) fail(QStringLiteral("Expected ')' after function arguments"));
             const auto arg = token(false); space();
-            if (arg.isEmpty() || !take(':')) fail(QStringLiteral("Expected ':' after argument name"));
+            if (arg.isEmpty() && peek() == QLatin1Char(':'))
+                fail(QStringLiteral("Expected argument name before ':'"));
+            if (!isIdentifier(arg) || !take(':')) fail(QStringLiteral("Expected ':' after argument name"));
             auto value = expression(depth + 1);
             // Duplicate named arguments replace the earlier value, retaining
             // its declared position, as the upstream map representation does.

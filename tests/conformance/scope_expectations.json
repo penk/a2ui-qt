@@ -34,7 +34,7 @@
     },
     "core/expressions.yaml": {},
     "core/functions.yaml": {
-      "out-of-scope.version": 6,
+      "out-of-scope.version": 10,
       "out-of-scope.legacy-syntax": 21
     },
     "core/index_function.yaml": {},

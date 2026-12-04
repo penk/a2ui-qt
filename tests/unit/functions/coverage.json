@@ -1,9 +1,9 @@
 {
-  "sourceSha256": "311e5c3bac1d7d6ebab853769cc372cbe2463fe1cbe074541d1caf0c8fa2552d",
+  "sourceSha256": "285a72e80676778fb1d781b3f4f8df6b08901b2ce3f6e87cb7cdc765bb80a70c",
   "note": "Unit tests only; not a list of executed upstream cases",
   "summary": {
     "passed": 67,
-    "skipped": 44,
+    "skipped": 80,
     "not-run": 5
   },
   "cases": [
@@ -991,6 +991,294 @@
     },
     {
       "name": "test_evaluate_function_v10_agent_only_function_errors",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_numeric_string_binding_valid",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_numeric_string_binding_out_of_range",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_numeric_string_binding_empty",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_numeric_string_binding_unparseable",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_pluralize_string_binding_one",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_pluralize_string_binding_other",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_format_number_string_binding",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_format_currency_string_binding",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v09_numeric_string_binding_valid",
+      "action": "evaluate_function",
+      "protocolVersion": "v0.9",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v09_pluralize_string_binding",
+      "action": "evaluate_function",
+      "protocolVersion": "v0.9",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v09_format_number_string_binding",
+      "action": "evaluate_function",
+      "protocolVersion": "v0.9",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v09_format_currency_string_binding",
+      "action": "evaluate_function",
+      "protocolVersion": "v0.9",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_numeric_string_binding_whitespace",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_numeric_string_binding_infinity",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_numeric_string_binding_neg_infinity",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_numeric_string_binding_nan",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_numeric_string_binding_hex",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_numeric_string_binding_underscores",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_numeric_null_binding",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_numeric_unset_binding",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_format_number_string_binding_empty",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_format_number_string_binding_unparseable",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_format_number_string_binding_infinity",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_format_number_string_binding_hex",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_format_number_string_binding_underscores",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_format_number_null_binding",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_format_number_unset_binding",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_format_number_rejects_string_decimals",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_format_currency_string_binding_empty",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_format_currency_string_binding_unparseable",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_format_currency_string_binding_neg_infinity",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_format_currency_null_binding",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_pluralize_string_binding_empty",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_pluralize_string_binding_unparseable",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_pluralize_null_binding",
+      "action": "evaluate_function",
+      "protocolVersion": "1.0",
+      "unitStatus": "skipped",
+      "unitSlot": "pureCorpus",
+      "reason": "Surface/catalog dispatch and recursive argument resolution belong to the context layer, outside M2A"
+    },
+    {
+      "name": "test_evaluate_function_v10_pluralize_unset_binding",
       "action": "evaluate_function",
       "protocolVersion": "1.0",
       "unitStatus": "skipped",

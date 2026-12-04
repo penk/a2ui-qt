@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Expressions reject function and argument names that are not identifiers.
+- `formatNumber` and `formatCurrency` give empty text, and `pluralize` the
+  `other` form, when the bound value is missing or not a number, instead of
+  treating it as zero.
+
 ## 0.2.0
 
 - `A2ui::A2a`, an optional A2A 0.3 and 1.0 JSON-RPC/SSE client. It picks the

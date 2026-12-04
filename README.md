@@ -202,7 +202,7 @@ there. See [host control](docs/host-control.md).
 ## Conformance
 
 The upstream [conformance suites](https://github.com/a2ui-project/a2ui/tree/main/conformance)
-run unmodified. Of the A2UI v1.0 cases we run, the core passes 603 of 612 and the
+run unmodified. Of the A2UI v1.0 cases we run, the core passes 650 of 659 and the
 renderer all 40. [known_failures.json](tests/conformance/known_failures.json)
 explains the nine failures. Catalog export and the scaling suites are not run.
 

@@ -542,6 +542,11 @@ const FunctionImplementation *Catalog::implementation(QStringView name) const
 {
     auto it = m_functions.constFind(name.toString()); return it == m_functions.cend() ? nullptr : &it.value();
 }
+const PropertyPlan &Catalog::argumentPlan(const FunctionApi &api) const
+{
+    const auto it = m_argumentPlans.constFind(api.name);
+    return it == m_argumentPlans.cend() ? api.arguments : it.value();
+}
 Catalog Catalog::basic(QString id)
 {
     static thread_local QMap<QString, std::shared_ptr<const Catalog>> cached;
@@ -566,8 +571,18 @@ Catalog Catalog::basic(QString id)
             return value;
         });
     }
-    auto result = std::make_shared<const Catalog>(api, std::move(implementations),
+    auto result = std::make_shared<Catalog>(api, std::move(implementations),
         QMap<QString, QString>{{QStringLiteral("email"), QStringLiteral("Please enter a valid email address (e.g. user@example.com).")}});
+    // Number fields write strings. These implementations must see the resolved
+    // value before DynamicNumber turns an invalid or absent value into zero.
+    // Keep this on the local catalog, so custom and schema-only functions keep
+    // their declared coercion, and written arguments still validate as authored.
+    for (const auto &name : {QStringLiteral("numeric"), QStringLiteral("pluralize"),
+                            QStringLiteral("formatNumber"), QStringLiteral("formatCurrency")}) {
+        auto arguments = api.functions().value(name).arguments;
+        arguments.properties[QStringLiteral("value")].kind = PropertyKind::DynamicValue;
+        result->m_argumentPlans.insert(name, std::move(arguments));
+    }
     cached.insert(id, result); return *result;
 }
 PayloadValidator::PayloadValidator(Catalog catalog) : m_catalog(std::move(catalog)) {}

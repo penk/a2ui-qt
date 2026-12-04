@@ -37,7 +37,7 @@ for case in json.loads(a.corpus.read_text()):
         assert case['action'] == 'validate', name
         row.update(unitStatus='not-run', reason='Covered by the processing and conformance tests')
     rows.append(row)
-assert len(rows) == 116 and len(measured) == 111
+assert len(rows) == 152 and len(measured) == 147
 summary = {status: sum(r['unitStatus'] == status for r in rows) for status in ['passed', 'skipped', 'not-run']}
 root = Path(__file__).resolve().parents[3]
 source = root / 'third_party/a2ui/conformance/core/functions.yaml'

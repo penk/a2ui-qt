@@ -4,16 +4,22 @@ The conformance cases of the pinned A2UI checkout run unchanged, in two runners:
 `qt-core` without a UI, and `qt-quick` with mounted Qt Quick views, including the
 upstream end-to-end scenarios.
 
+The upstream pin is `a2ui-project/a2ui@53a931343970b374ee4a213ef036282afd5f27b4`
+(2026-12-04). The v1.0 specification and Basic Catalog are unchanged from the
+previous pin, `36725eee042da90c526f469f94246f96e16fdc35`.
+
 | Runner | Passed | Known failures | Skipped |
 |---|---:|---:|---:|
-| `qt-core` | 603 | 9 | 267 |
+| `qt-core` | 650 | 9 | 271 |
 | `qt-quick` | 40 | 0 | 20 |
 
 These are the default counts. Skipped cases are for older protocol versions,
 for catalog export, for the three timing cases, or belong to the other runner.
 The timing cases are recorded as skipped with a reason, so the checker still
-sees all 879 Core cases. With timing enabled they run separately, and the Core
-counts become 606 passed, 9 known failures and 264 skipped.
+sees all 930 Core cases. With timing enabled they run separately, and the Core
+counts become 653 passed, 9 known failures and 268 skipped. Quick records 52
+adapter-corpus cases (36 passed, 16 skipped) and 8 e2e-corpus cases (4 passed,
+4 skipped).
 
 ## Known failures
 
@@ -39,6 +45,13 @@ qt-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build build
 QT_QPA_PLATFORM=offscreen QT_QUICK_CONTROLS_STYLE=Basic ctest --test-dir build
 ./scripts/check-conformance.sh build
+```
+
+To check the Quick runner's e2e records as well as its adapter records:
+
+```sh
+build/uv/checker-venv/bin/python third_party/a2ui/conformance/scripts/check_executed_cases.py \
+  --manifest-dir build/manifest --harness qt-quick --corpus e2e
 ```
 
 `check-conformance.sh` also runs upstream's coverage checker on the result. The
