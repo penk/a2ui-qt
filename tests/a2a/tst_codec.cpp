@@ -58,6 +58,10 @@ private slots:
     void rpcValidation();
     void cardNegotiation();
     void modernCards();
+    void nativeRequestsAndReplies();
+    void nativeEvents();
+    void nativeParts();
+    void nativeLimits();
     void cardSecurity();
     void outgoingMetadata();
     void orderedParts();
@@ -251,6 +255,122 @@ void CodecTest::cardSecurity()
     QVERIFY(decode(card).requiresBearer); QCOMPARE(decode(card).wireVersion, WireVersion::V10);
     card.insert(QStringLiteral("security"), QJsonArray{QJsonObject{}, object(R"({"token":{}})")});
     QVERIFY(fails([&] { decode(card); }));
+}
+void CodecTest::nativeRequestsAndReplies()
+{
+    const auto wire = WireVersion::V10;
+    const auto offer = makeOffer(AgentCard{}, object(R"({"1.0":{"supportedCatalogIds":[]}})"), {}, true, true);
+    const auto request = object(makeRequest(QStringLiteral("r"), QStringLiteral("m"), QStringLiteral("c"),
+        {textPart(QStringLiteral("hello")), dataPart(object(R"({"version":"1.0","rendererFunctionResponse":{"functionCallId":"f","value":null}})"))},
+        offer, {}, QStringLiteral("t"), {}, wire, QStringLiteral("tenant")));
+    QCOMPARE(request.value(QStringLiteral("method")), QJsonValue(QStringLiteral("SendStreamingMessage")));
+    const auto params = request.value(QStringLiteral("params")).toObject(); QCOMPARE(params.value(QStringLiteral("tenant")), QJsonValue(QStringLiteral("tenant")));
+    QVERIFY(!params.contains(QStringLiteral("configuration")));
+    const auto msg = params.value(QStringLiteral("message")).toObject(); QVERIFY(!msg.contains(QStringLiteral("kind")));
+    QCOMPARE(msg.value(QStringLiteral("role")), QJsonValue(QStringLiteral("ROLE_USER")));
+    QCOMPARE(msg.value(QStringLiteral("taskId")), QJsonValue(QStringLiteral("t")));
+    const auto parts = msg.value(QStringLiteral("parts")).toArray();
+    QVERIFY(!parts[0].toObject().contains(QStringLiteral("kind")));
+    QVERIFY(parts[1].toObject().value(QStringLiteral("data")).isObject());
+    QCOMPARE(parts[1].toObject().value(QStringLiteral("mediaType")), QJsonValue(QStringLiteral("application/a2ui+json")));
+    QVERIFY(isA2uiPart(parts[1].toObject(), wire));
+    const auto decode = [&](QJsonObject result, ReplyShape shape = ReplyShape::Stream) {
+        return decodeReply(QJsonDocument(QJsonObject{{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
+            {QStringLiteral("id"), QStringLiteral("r")}, {QStringLiteral("result"), result}}).toJson(), u"r", true, {}, wire, shape);
+    };
+    const auto task = object(R"({"id":"t","contextId":"c","status":{"state":"TASK_STATE_COMPLETED"}})");
+    QCOMPARE(decode({{QStringLiteral("task"), task}}).result.value(QStringLiteral("task")).toObject(), task);
+    QCOMPARE(decode(task, ReplyShape::Task).result, task);
+    QVERIFY(fails([&] { decode(task); }));
+    QVERIFY(fails([&] { decode({{QStringLiteral("task"), task}}, ReplyShape::Task); }));
+    QVERIFY(fails([&] { decode({{QStringLiteral("task"), task}, {QStringLiteral("message"), QJsonObject{}}}); }));
+    QVERIFY(fails([&] { decode({{QStringLiteral("message"), QJsonValue::Null}}); }));
+    const auto error = decodeReply(R"({"jsonrpc":"2.0","id":"r","error":{"code":-32009,"message":"remote secret","data":[{"@type":"type.googleapis.com/a2a.VersionNotSupportedError","supportedVersions":["1.0"]}]}})", u"r", true, {}, wire);
+    QCOMPARE(error.errorCode.value(), -32009); QVERIFY(error.errorData.isArray());
+}
+void CodecTest::nativeEvents()
+{
+    const auto wire = WireVersion::V10;
+    const auto initial = object(R"({"task":{"id":"t","contextId":"c","status":{"state":"TASK_STATE_WORKING"}}})");
+    const auto status = [](QString state) {
+        QJsonObject content{{QStringLiteral("taskId"), QStringLiteral("t")}, {QStringLiteral("contextId"), QStringLiteral("c")},
+            {QStringLiteral("status"), QJsonObject{{QStringLiteral("state"), state}}}};
+        return QJsonObject{{QStringLiteral("statusUpdate"), content}};
+    };
+    for (const auto *name : {"COMPLETED", "FAILED", "CANCELED", "REJECTED", "INPUT_REQUIRED", "AUTH_REQUIRED"}) {
+        IdentityLedger identities; EventDecoder decoder(QStringLiteral("c"), true, identities, {}, wire);
+        QCOMPARE(decoder.decode(initial).state, QStringLiteral("working")); QVERIFY(!decoder.completeAtEof());
+        const auto state = QStringLiteral("TASK_STATE_") + QString::fromUtf8(name);
+        const auto event = decoder.decode(status(state)); QCOMPARE(event.wireState, state); QVERIFY(decoder.completeAtEof());
+        QCOMPARE(event.finishesTurn, state != QLatin1String("TASK_STATE_INPUT_REQUIRED")); QVERIFY(!event.final);
+    }
+    IdentityLedger identities; EventDecoder decoder(QStringLiteral("c"), true, identities, {}, wire);
+    QVERIFY(fails([&] { decoder.decode(status(QStringLiteral("TASK_STATE_WORKING"))); })); // no initial task
+    EventDecoder bare(QStringLiteral("c"), false, identities, {}, wire);
+    QCOMPARE(bare.decode(initial.value(QStringLiteral("task")).toObject(), true).kind, Event::Task);
+    EventDecoder omitted(QStringLiteral("c"), false, identities, {}, wire);
+    const auto unknown = omitted.decode(object(R"({"task":{"id":"t","contextId":"c","status":{}}})"));
+    QCOMPARE(unknown.state, QStringLiteral("unknown")); QCOMPARE(unknown.wireState, QStringLiteral("TASK_STATE_UNSPECIFIED")); QVERIFY(!omitted.completeAtEof());
+    for (const auto *bad : {R"({"message":{"messageId":"m","role":"ROLE_AGENT","parts":[{"text":"hello"}]}})",
+        R"({"message":{"messageId":"m","contextId":"wrong","role":"ROLE_AGENT","parts":[{"text":"hello"}]}})",
+        R"({"message":{"messageId":"m","contextId":"c","role":"agent","parts":[{"text":"hello"}]}})",
+        R"({"task":{"id":"t","contextId":"c","status":{"state":"working"}}})",
+        R"({"task":{"kind":"task","id":"t","contextId":"c","status":{"state":"TASK_STATE_WORKING"}}})",
+        R"({"task":{"id":"t","contextId":"c","final":false,"status":{"state":"TASK_STATE_WORKING"}}})"}) {
+        IdentityLedger ledger; EventDecoder invalid(QStringLiteral("c"), true, ledger, {}, wire);
+        QVERIFY2(fails([&] { invalid.decode(object(bad)); }), bad);
+    }
+    EventDecoder direct(QStringLiteral("c"), false, identities, {}, wire);
+    const auto msg = object(R"({"message":{"messageId":"direct","contextId":"c","role":"ROLE_AGENT","parts":[{"text":"hello"}]}})");
+    QCOMPARE(direct.decode(msg).items[0].text, QStringLiteral("hello")); QVERIFY(direct.completeAtEof());
+    QVERIFY(fails([&] { direct.decode(msg); }));
+    EventDecoder bound(QStringLiteral("c"), false, identities, {}, wire); bound.decode(initial);
+    auto wrong = status(QStringLiteral("TASK_STATE_WORKING")); auto content = wrong.value(QStringLiteral("statusUpdate")).toObject();
+    content.insert(QStringLiteral("taskId"), QStringLiteral("other")); wrong.insert(QStringLiteral("statusUpdate"), content);
+    QVERIFY(fails([&] { bound.decode(wrong); }));
+}
+void CodecTest::nativeParts()
+{
+    const auto wire = WireVersion::V10;
+    const auto decode = [&](QJsonArray parts) {
+        IdentityLedger identities; EventDecoder decoder(QStringLiteral("c"), true, identities, {}, wire);
+        auto msg = message(parts); msg.remove(QStringLiteral("kind")); msg.insert(QStringLiteral("role"), QStringLiteral("ROLE_AGENT"));
+        return decoder.decode({{QStringLiteral("message"), msg}});
+    };
+    for (int mime = 0; mime < 3; ++mime) {
+        auto part = dataPart(ui(), wire);
+        if (mime == 0) part.remove(QStringLiteral("metadata"));
+        if (mime == 1) part.remove(QStringLiteral("mediaType"));
+        QCOMPARE(decode({part}).items.size(), 1);
+        part.insert(QStringLiteral("data"), QJsonArray{ui(), ui()}); QCOMPARE(decode({part}).items.size(), 2);
+    }
+    auto part = dataPart(ui(), wire); part.insert(QStringLiteral("mediaType"), QStringLiteral("application/json"));
+    QVERIFY(fails([&] { decode({part}); }));
+    for (const auto *bad : {R"({"text":"x","data":null})", R"({"raw":"eA==","url":"https://example.test/x"})",
+        R"({})", R"({"kind":"text","text":"x"})", R"({"content":{"text":"x"}})", R"({"text":"x","metadata":null})"})
+        QVERIFY2(fails([&] { decode({object(bad)}); }), bad);
+    for (const auto &value : {QJsonValue(QJsonValue::Null), QJsonValue(true), QJsonValue(1.0), QJsonValue(QStringLiteral("x"))}) {
+        QCOMPARE(decode({QJsonObject{{QStringLiteral("data"), value}}}).items.size(), 0); // broader A2A Value
+        part = dataPart(ui(), wire); part.insert(QStringLiteral("data"), value);
+        QVERIFY(fails([&] { decode({part}); })); // invalid A2UI payload
+    }
+    const QJsonArray files{object(R"({"url":"https://example.test/file"})"), object(R"({"raw":"eA=="})")};
+    const auto ignoredFiles = decode(files);
+    QCOMPARE(ignoredFiles.items.size(), 0);
+    const auto numbers = decode({dataPart(object(R"({"version":"1.0","updateDataModel":{"surfaceId":"s","value":[9007199254740991,9007199254740992,9007199254740993]}})"), wire)});
+    QCOMPARE(numbers.items.size(), 1);
+    const auto array = numbers.items[0].envelope.value(QStringLiteral("updateDataModel")).toObject().value(QStringLiteral("value")).toArray();
+    QCOMPARE(array[0].toInteger(), qint64(9007199254740991)); QCOMPARE(array[2].toInteger(), qint64(9007199254740993));
+}
+void CodecTest::nativeLimits()
+{
+    const auto wrapper = object(R"({"task":{"id":"t","contextId":"c","status":{"state":"TASK_STATE_WORKING"},"metadata":{"padding":"xxxxxxxx"}}})");
+    const auto bytes = QJsonDocument(wrapper).toJson(QJsonDocument::Compact).size();
+    for (int delta : {-1, 0, 1}) {
+        Limits limits; limits.eventBytes = bytes + delta; IdentityLedger ledger;
+        EventDecoder decoder(QStringLiteral("c"), false, ledger, limits, WireVersion::V10);
+        QCOMPARE(fails([&] { decoder.decode(wrapper); }, Error::Limit), delta < 0);
+    }
 }
 void CodecTest::outgoingMetadata()
 {

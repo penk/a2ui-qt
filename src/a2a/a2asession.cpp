@@ -114,6 +114,7 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
     QString context, task;
     AgentCard card;
     QByteArray principal;
+    bool discoveryLegacy = false;
     bool conversationUi = false, scheduled = false, stopping = false, opening = false, reopen = false;
     std::shared_ptr<IdentityLedger> ledger;
     std::deque<Output> queue;
@@ -279,6 +280,7 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
             if (!self->current(epoch)) return;
             emit self->owner->taskChanged();
             if (!self->current(epoch)) return;
+            self->discoveryLegacy = false;
             Output out; out.lane = Discovery;
             self->start(std::move(out));
         });
@@ -408,6 +410,11 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
             request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
             request.setAttribute(QNetworkRequest::CacheSaveControlAttribute, false);
             request.setAttribute(QNetworkRequest::Http2AllowedAttribute, true);
+            const bool modern = card.wireVersion == WireVersion::V10;
+            request.setRawHeader("A2A-Version", r->output.lane == Discovery
+                ? (discoveryLegacy ? "0.3" : "1.0") : (modern ? "1.0" : "0.3"));
+            if (r->output.lane != Discovery && modern && !card.requiredExtensions.isEmpty())
+                request.setRawHeader("A2A-Extensions", card.requiredExtensions.join(QLatin1Char(',')).toUtf8());
             request.setRawHeader("Accept-Encoding", "identity");
             request.setRawHeader("Accept", "text/event-stream, application/json");
             request.setTransferTimeout(options.idleTimeoutMs);
@@ -439,19 +446,21 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
             if (r->output.lane == Control) {
                 QJsonObject params{{QStringLiteral("id"), r->output.task}};
                 if (state == Observing) params.insert(QStringLiteral("historyLength"), 0);
+                if (modern && !card.tenant.isEmpty()) params.insert(QStringLiteral("tenant"), card.tenant);
                 body = encode({{QStringLiteral("jsonrpc"), QStringLiteral("2.0")}, {QStringLiteral("id"), r->id},
-                    {QStringLiteral("method"), state == Observing ? QStringLiteral("tasks/get") : QStringLiteral("tasks/cancel")},
+                    {QStringLiteral("method"), state == Observing ? (modern ? QStringLiteral("GetTask") : QStringLiteral("tasks/get"))
+                        : (modern ? QStringLiteral("CancelTask") : QStringLiteral("tasks/cancel"))},
                     {QStringLiteral("params"), params}});
             } else if (r->output.lane != Discovery) {
                 auto offer = makeOffer(card, processor.getRendererCapabilities(true), options.approvedInlineCatalogs,
                     r->output.ui, options.offerUnadvertisedA2ui, limits);
                 conversationUi = conversationUi || offer.ui;
                 offer.conversationUi = conversationUi;
-                if (offer.advertised && offer.ui) request.setRawHeader("X-A2A-Extensions", extensionUri().toUtf8());
+                if (offer.advertised && offer.ui) request.setRawHeader(modern ? "A2A-Extensions" : "X-A2A-Extensions", extensionUri().toUtf8());
                 body = makeRequest(r->id, r->output.messageId, context, r->output.parts, offer,
-                    conversationUi ? peer->rendererDataModel() : std::nullopt, r->output.task, limits);
+                    conversationUi ? peer->rendererDataModel() : std::nullopt, r->output.task, limits, card.wireVersion, card.tenant);
                 r->ledger = ledger;
-                r->decoder = std::make_unique<EventDecoder>(context, offer.ui, *r->ledger, limits);
+                r->decoder = std::make_unique<EventDecoder>(context, offer.ui, *r->ledger, limits, card.wireVersion);
             }
             if (body.size() > limits.outgoingBytes || body.size() + 256 > limits.pendingBytes - pending())
                 throw CodecError(Error::Limit);
@@ -507,7 +516,8 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
         const auto status = value.toInt(); r->httpStatus = status;
         const auto contentEncoding = r->reply->rawHeader("Content-Encoding").trimmed().toLower();
         const auto mime = r->reply->rawHeader("Content-Type").split(';').first().trimmed().toLower();
-        const bool errorBody = r->output.lane != Discovery && status >= 400 && mime == "application/json";
+        const bool errorBody = mime == "application/json" && (r->output.lane == Discovery
+            ? status == 400 : status >= 400);
         if ((status < 200 || status >= 300) && !errorBody) {
             fault(r, Http, status, QStringLiteral("HTTP request refused")); return false;
         }
@@ -545,7 +555,8 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
                 }
                 if (!r->event.isEmpty()) {
                     auto bytes = std::exchange(r->event, {}); ++items; r->parsed = true;
-                    auto reply = decodeReply(bytes, r->id, r->sse, limits);
+                    auto reply = decodeReply(bytes, r->id, r->sse, limits, card.wireVersion,
+                        r->output.lane == Control ? ReplyShape::Task : ReplyShape::Stream);
                     if (reply.errorCode) { fault(r, JsonRpc, *reply.errorCode, QStringLiteral("JSON-RPC request failed")); return; }
                     if (r->httpStatus >= 400) { fault(r, Http, r->httpStatus, QStringLiteral("HTTP request refused")); return; }
                     if (r->output.lane == Control) { controlReply(r, std::move(reply.result)); return; }
@@ -607,6 +618,18 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
     }
     void discovered(std::shared_ptr<Request> r)
     {
+        // Only an explicit protocol-version error permits a single read-only retry.
+        // TLS, HTTP authentication, malformed cards and endpoint refusals never do.
+        const auto value = QJsonDocument::fromJson(r->body).object();
+        if (value.contains(QStringLiteral("error"))) {
+            const auto reply = decodeReply(r->body, {}, false, limits);
+            if (reply.errorCode == -32009 && !discoveryLegacy) {
+                detach(r); discoveryLegacy = true;
+                Output out; out.lane = Discovery; start(std::move(out)); return;
+            }
+            fault(r, JsonRpc, reply.errorCode.value_or(-32600), QStringLiteral("Agent card version refused")); return;
+        }
+        if (r->httpStatus >= 400) { fault(r, Http, r->httpStatus, QStringLiteral("HTTP discovery refused")); return; }
         auto decoded = decodeCard(r->body, limits, [this](const QUrl &url) {
             return allowedUrl(url, options.allowLoopbackHttp) && origin(url) == origin(options.cardUrl);
         });
@@ -660,15 +683,15 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
     }
     void status(std::shared_ptr<Request> r, const Event &event)
     {
-        if (r->output.lane != Primary) { r->final = event.final || (!event.state.isEmpty() && r->decoder->completeAtEof()); return; }
+        if (r->output.lane != Primary) { r->final = event.finishesTurn; return; }
         if (!event.taskId.isEmpty() && event.taskId != task) {
             if (!r->output.task.isEmpty() && event.taskId != r->output.task) throw CodecError(Error::IdentityConflict);
             setTask(event.taskId); emit owner->taskChanged(); if (!current(r)) return;
         }
         if (!event.state.isEmpty()) {
-            r->final = event.final || (!event.state.isEmpty() && r->decoder->completeAtEof());
+            r->final = event.finishesTurn;
             r->output.state = event.state;
-            emit owner->taskStatus(task, event.state);
+            emit owner->taskStatus(task, event.wireState);
             if (!current(r)) return;
             if (event.state == QLatin1String("unknown")) { end(Interrupted, Task, 0, QStringLiteral("Task state is unknown")); return; }
         }
@@ -743,12 +766,12 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
     {
         // Control responses are status-only; their history and message bodies never enter Core.
         IdentityLedger controlLedger(limits);
-        EventDecoder decoder(context, false, controlLedger, limits);
-        const auto event = decoder.decode(std::move(value));
+        EventDecoder decoder(context, false, controlLedger, limits, card.wireVersion);
+        const auto event = decoder.decode(std::move(value), true);
         if (event.kind != Event::Task || event.taskId != r->output.task) throw CodecError(Error::IdentityConflict);
         const bool observation = state == Observing;
         detach(r);
-        emit owner->taskStatus(event.taskId, event.state);
+        emit owner->taskStatus(event.taskId, event.wireState);
         if (!current(r->epoch)) return;
         if (observation) {
             if (event.state == QLatin1String("completed") || event.state == QLatin1String("failed")

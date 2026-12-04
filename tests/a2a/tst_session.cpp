@@ -24,6 +24,13 @@
 using namespace a2ui;
 using namespace a2ui::a2a;
 namespace {
+bool modernWire = false;
+QString wireState(QString state)
+{
+    if (!modernWire) return state;
+    state.replace(QLatin1Char('-'), QLatin1Char('_'));
+    return QStringLiteral("TASK_STATE_") + state.toUpper();
+}
 QByteArray json(QJsonObject value) { return QJsonDocument(value).toJson(QJsonDocument::Compact); }
 QJsonObject object(const char *bytes) { return QJsonDocument::fromJson(bytes).object(); }
 QJsonObject message(QJsonArray parts, QString id = QStringLiteral("m"))
@@ -43,7 +50,7 @@ QJsonArray promptParts(QString surface)
 }
 class Server : public QTcpServer {
 public:
-    struct Request { QByteArray method, path, headers, body; QPointer<QTcpSocket> socket; };
+    struct Request { QByteArray method, path, headers, body; QPointer<QTcpSocket> socket; QByteArray wireBody; };
     QSslCertificate certificate;
     QSslKey key;
     void incomingConnection(qintptr descriptor) override {
@@ -76,8 +83,34 @@ public:
                         if (line.toLower().startsWith("content-length:")) length = line.sliced(15).trimmed().toLongLong();
                     if (bytes->size() < end + 4 + length) return;
                     const auto first = headers.first(headers.indexOf('\r')).split(' ');
-                    Request request{first.value(0), first.value(1), headers, bytes->sliced(end + 4, length), socket};
+                    Request request{first.value(0), first.value(1), headers, bytes->sliced(end + 4, length), socket, {}};
                     disconnect(socket, &QTcpSocket::readyRead, this, nullptr);
+                    request.wireBody = request.body;
+                    if (modernWire && request.method == "POST") {
+                        auto body = QJsonDocument::fromJson(request.body).object();
+                        const auto method = body.value(QStringLiteral("method")).toString();
+                        const QMap<QString, QString> methods{{QStringLiteral("SendStreamingMessage"), QStringLiteral("message/stream")},
+                            {QStringLiteral("GetTask"), QStringLiteral("tasks/get")}, {QStringLiteral("CancelTask"), QStringLiteral("tasks/cancel")}};
+                        QVERIFY(methods.contains(method));
+                        QVERIFY(request.headers.toLower().contains("a2a-version: 1.0"));
+                        body.insert(QStringLiteral("method"), methods.value(method));
+                        auto params = body.value(QStringLiteral("params")).toObject();
+                        if (params.contains(QStringLiteral("message"))) {
+                            auto msg = params.value(QStringLiteral("message")).toObject();
+                            QCOMPARE(msg.value(QStringLiteral("role")), QJsonValue(QStringLiteral("ROLE_USER")));
+                            QVERIFY(!msg.contains(QStringLiteral("kind")));
+                            msg.insert(QStringLiteral("kind"), QStringLiteral("message")); msg.insert(QStringLiteral("role"), QStringLiteral("user"));
+                            QJsonArray parts;
+                            for (const auto &entry : msg.value(QStringLiteral("parts")).toArray()) {
+                                auto part = entry.toObject(); QVERIFY(!part.contains(QStringLiteral("kind")));
+                                part.insert(QStringLiteral("kind"), part.contains(QStringLiteral("data")) ? QStringLiteral("data") : QStringLiteral("text"));
+                                if (part.contains(QStringLiteral("data"))) QCOMPARE(part.value(QStringLiteral("mediaType")), QJsonValue(QStringLiteral("application/a2ui+json")));
+                                part.remove(QStringLiteral("mediaType")); parts.append(part);
+                            }
+                            msg.insert(QStringLiteral("parts"), parts); params.insert(QStringLiteral("message"), msg);
+                        }
+                        params.remove(QStringLiteral("tenant")); body.insert(QStringLiteral("params"), params); request.body = json(body);
+                    }
                     requests.append(request);
                     if (request.method == "GET" && request.path == "/.well-known/agent-card.json") {
                         auto card = object("{\"protocolVersion\":\"0.3.0\",\"preferredTransport\":\"JSONRPC\",\"capabilities\":{\"streaming\":true,\"extensions\":[{\"uri\":\"https://a2ui.org/a2a-extension/a2ui/v1.0\"}]}}");
@@ -101,15 +134,63 @@ public:
     static void respond(const Request &r, QByteArray body, QByteArray mime = "application/json", int code = 200)
     {
         if (!r.socket) return;
+        if (modernWire && r.method == "GET" && mime == "application/json") {
+            auto card = QJsonDocument::fromJson(body).object();
+            if (card.contains(QStringLiteral("protocolVersion"))) {
+                card.insert(QStringLiteral("supportedInterfaces"), QJsonArray{QJsonObject{
+                    {QStringLiteral("protocolVersion"), QStringLiteral("1.0")}, {QStringLiteral("protocolBinding"), QStringLiteral("JSONRPC")},
+                    {QStringLiteral("url"), card.take(QStringLiteral("url"))}}});
+                card.remove(QStringLiteral("protocolVersion")); card.remove(QStringLiteral("preferredTransport")); body = json(card);
+            }
+        }
         r.socket->write("HTTP/1.1 " + QByteArray::number(code) + " Response\r\nContent-Type: " + mime
             + "\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
         r.socket->disconnectFromHost();
     }
+    static QJsonObject nativeMessage(QJsonObject msg, QJsonValue context)
+    {
+        msg.remove(QStringLiteral("kind"));
+        msg.insert(QStringLiteral("role"), msg.value(QStringLiteral("role")) == QLatin1String("user") ? QStringLiteral("ROLE_USER") : QStringLiteral("ROLE_AGENT"));
+        if (!msg.contains(QStringLiteral("contextId"))) msg.insert(QStringLiteral("contextId"), context);
+        QJsonArray parts;
+        for (const auto &entry : msg.value(QStringLiteral("parts")).toArray()) {
+            auto part = entry.toObject(); part.remove(QStringLiteral("kind"));
+            if (part.contains(QStringLiteral("data"))) part.insert(QStringLiteral("mediaType"), part.value(QStringLiteral("metadata")).toObject().value(QStringLiteral("mimeType")));
+            parts.append(part);
+        }
+        msg.insert(QStringLiteral("parts"), parts); return msg;
+    }
     static QByteArray rpc(const Request &r, QJsonObject result)
     {
+        const auto request = QJsonDocument::fromJson(r.body).object();
+        if (modernWire) {
+            const auto context = request.value(QStringLiteral("params")).toObject().value(QStringLiteral("message")).toObject().value(QStringLiteral("contextId"));
+            auto kind = result.take(QStringLiteral("kind")).toString(); result.remove(QStringLiteral("final"));
+            if (kind == QLatin1String("message")) result = nativeMessage(result, context);
+            else {
+                auto status = result.value(QStringLiteral("status")).toObject();
+                if (!status.isEmpty()) {
+                    status.insert(QStringLiteral("state"), wireState(status.value(QStringLiteral("state")).toString()));
+                    if (status.contains(QStringLiteral("message"))) status.insert(QStringLiteral("message"), nativeMessage(status.value(QStringLiteral("message")).toObject(), result.value(QStringLiteral("contextId"))));
+                    result.insert(QStringLiteral("status"), status);
+                }
+            }
+            const auto method = request.value(QStringLiteral("method"));
+            if (method == QLatin1String("message/stream")) {
+                const bool first = r.socket && !r.socket->property("eventStarted").toBool();
+                if (r.socket) r.socket->setProperty("eventStarted", true);
+                // A native task stream begins with a snapshot. Preserve the same
+                // status/message as the old fixture's first status event.
+                if (first && kind == QLatin1String("status-update")) {
+                    result.insert(QStringLiteral("id"), result.take(QStringLiteral("taskId"))); kind = QStringLiteral("task");
+                }
+                const auto key = kind == QLatin1String("status-update") ? QStringLiteral("statusUpdate")
+                    : kind == QLatin1String("artifact-update") ? QStringLiteral("artifactUpdate") : kind;
+                result = {{key, result}};
+            }
+        }
         return json({{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
-            {QStringLiteral("id"), QJsonDocument::fromJson(r.body).object().value(QStringLiteral("id"))},
-            {QStringLiteral("result"), result}});
+            {QStringLiteral("id"), request.value(QStringLiteral("id"))}, {QStringLiteral("result"), result}});
     }
     static QByteArray event(const Request &r, QJsonObject result) { return "data: " + rpc(r, result) + "\n\n"; }
     static QJsonObject status(const Request &r, QString state, bool final = false, QJsonObject msg = {})
@@ -127,6 +208,13 @@ class SessionTest : public QObject {
     Q_OBJECT
     QTemporaryDir tlsDirectory;
 private slots:
+    void initTestCase_data()
+    {
+        QTest::addColumn<bool>("modern");
+        QTest::newRow("a2a-0.3") << false;
+        QTest::newRow("a2a-1.0") << true;
+    }
+    void init() { QFETCH_GLOBAL(bool, modern); modernWire = modern; }
     void initTestCase()
     {
         QVERIFY(tlsDirectory.isValid());
@@ -552,7 +640,7 @@ private slots:
         const auto turn = session.replyToInput(QStringLiteral("t"), QStringLiteral("answer")); QVERIFY(!turn.isEmpty());
         QTRY_VERIFY(stream.socket); QCOMPARE(posts, 2);
         QVERIFY(session.cancelTask()); QVERIFY(!session.cancelTask());
-        QTRY_COMPARE(status.size(), 2); QCOMPARE(status[1][1].toString(), QStringLiteral("canceled"));
+        QTRY_COMPARE(status.size(), 2); QCOMPARE(status[1][1].toString(), wireState(QStringLiteral("canceled")));
         QTRY_COMPARE(session.state(), A2aSession::Ready);
         QCOMPARE(done.size(), 2); QCOMPARE(done[1][0].toString(), turn);
         QCOMPARE(done[1][1].value<A2aSession::Outcome>(), A2aSession::Cancelled);
@@ -956,7 +1044,17 @@ private slots:
             auto last = Server::status(r, QStringLiteral("completed"), true,
                 message({part, dataPart(object(R"({"version":"1.0","createSurface":{"surfaceId":"accepted","catalogId":"basic"}})")), textPart(QStringLiteral("last"))}, id + QStringLiteral("-last")));
             first.insert(QStringLiteral("taskId"), id); last.insert(QStringLiteral("taskId"), id);
-            Server::respond(r, Server::event(r, echo) + Server::event(r, first) + Server::event(r, last), "text/event-stream");
+            // rpc() marks the first encoded status as the task snapshot. Encode
+            // in wire order; '+' operands need not be evaluated in that order.
+            QByteArray events;
+            if (modernWire) {
+                auto snapshot = Server::status(r, QStringLiteral("working"), false, echo);
+                snapshot.insert(QStringLiteral("taskId"), id);
+                events = Server::event(r, snapshot);
+            } else events = Server::event(r, echo);
+            events += Server::event(r, first);
+            events += Server::event(r, last);
+            Server::respond(r, std::move(events), "text/event-stream");
         };
         MessageProcessor p({Catalog::basic(QStringLiteral("basic"))}); A2aSession session(p, server.options());
         QSignalSpy failures(&session, &A2aSession::failure), done(&session, &A2aSession::turnFinished), text(&session, &A2aSession::textReceived);

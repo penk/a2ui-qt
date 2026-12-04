@@ -74,16 +74,18 @@ private:
     qsizetype m_received = 0, m_eventBytes = 0;
     bool m_first = true, m_skipLf = false, m_hasData = false, m_finished = false, m_failed = false;
 };
+enum class WireVersion { V03, V10 };
+enum class ReplyShape { Stream, Task };
 struct RpcReply {
     QJsonObject result;
     std::optional<qint32> errorCode;
     QString errorMessage;
     QJsonValue errorData;
 };
-A2UIA2A_EXPORT RpcReply decodeReply(QByteArrayView, QStringView expectedId, bool streamed, Limits = {});
+A2UIA2A_EXPORT RpcReply decodeReply(QByteArrayView, QStringView expectedId, bool streamed, Limits = {},
+    WireVersion = WireVersion::V03, ReplyShape = ReplyShape::Stream);
 A2UIA2A_EXPORT QString extensionUri();
-A2UIA2A_EXPORT bool isA2uiPart(const QJsonObject &);
-enum class WireVersion { V03, V10 };
+A2UIA2A_EXPORT bool isA2uiPart(const QJsonObject &, WireVersion = WireVersion::V03);
 struct AgentCard {
     QUrl endpoint;
     WireVersion wireVersion = WireVersion::V03;
@@ -103,11 +105,12 @@ struct Offer {
 };
 A2UIA2A_EXPORT Offer makeOffer(const AgentCard &, QJsonObject rendererCapabilities,
     const QStringList &approvedInlineCatalogs, bool offerUi = true, bool allowUnadvertised = false, Limits = {});
-A2UIA2A_EXPORT QJsonObject textPart(QString);
-// The pinned 0.3 peers require one envelope object per DataPart.
-A2UIA2A_EXPORT QJsonObject dataPart(QJsonObject);
+A2UIA2A_EXPORT QJsonObject textPart(QString, WireVersion = WireVersion::V03);
+// Both wires send one envelope object per data part.
+A2UIA2A_EXPORT QJsonObject dataPart(QJsonObject, WireVersion = WireVersion::V03);
 A2UIA2A_EXPORT QByteArray makeRequest(QString rpcId, QString messageId, QString contextId,
-    QJsonArray parts, const Offer &, std::optional<QJsonObject> dataModel = {}, QString taskId = {}, Limits = {});
+    QJsonArray parts, const Offer &, std::optional<QJsonObject> dataModel = {}, QString taskId = {}, Limits = {},
+    WireVersion = WireVersion::V03, QString tenant = {});
 
 struct Item {
     enum Kind { Text, Envelope, InvalidItem, UnrequestedUi } kind = InvalidItem;
@@ -116,8 +119,8 @@ struct Item {
 };
 struct Event {
     enum Kind { Message, Task, Status, Artifact } kind = Message;
-    QString contextId, taskId, state, timestamp;
-    bool final = false, append = false, lastChunk = false;
+    QString contextId, taskId, state, wireState, timestamp;
+    bool final = false, finishesTurn = false, append = false, lastChunk = false;
     QString artifactId;
     QList<Item> items;
 };
@@ -141,14 +144,16 @@ private:
 // One decoder per RPC response, with the immutable offer for that request.
 class A2UIA2A_EXPORT EventDecoder {
 public:
-    EventDecoder(QString contextId, bool offeredUi, IdentityLedger &, Limits = {});
-    Event decode(QJsonObject);
+    EventDecoder(QString contextId, bool offeredUi, IdentityLedger &, Limits = {}, WireVersion = WireVersion::V03);
+    Event decode(QJsonObject, bool controlTask = false);
     bool completeAtEof() const { return m_complete; }
     QString taskId() const { return m_task; }
 private:
     QList<Item> message(QJsonObject, QString task);
     void bind(QString context, QString task);
     Limits m_limits;
+    WireVersion m_wire = WireVersion::V03;
+    bool m_started = false, m_messageOnly = false;
     QString m_context, m_task;
     bool m_ui = false, m_complete = false, m_finalSeen = false, m_indeterminate = false;
     IdentityLedger &m_identities;
