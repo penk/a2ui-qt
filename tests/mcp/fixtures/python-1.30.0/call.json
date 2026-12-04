@@ -1,0 +1,16 @@
+{
+  "id": "fixture",
+  "jsonrpc": "2.0",
+  "result": {
+    "content": [
+      {
+        "text": "echo: ✓ live ",
+        "type": "text"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "result": "echo: ✓ live "
+    }
+  }
+}

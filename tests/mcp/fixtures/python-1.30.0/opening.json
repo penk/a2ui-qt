@@ -1,0 +1,24 @@
+{
+  "id": "fixture",
+  "jsonrpc": "2.0",
+  "result": {
+    "capabilities": {
+      "experimental": {},
+      "prompts": {
+        "listChanged": false
+      },
+      "resources": {
+        "listChanged": false,
+        "subscribe": false
+      },
+      "tools": {
+        "listChanged": false
+      }
+    },
+    "protocolVersion": "2025-11-25",
+    "serverInfo": {
+      "name": "qt-phase2-smoke",
+      "version": "1.30.0"
+    }
+  }
+}

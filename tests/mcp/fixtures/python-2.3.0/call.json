@@ -1,0 +1,23 @@
+{
+  "id": "fixture",
+  "jsonrpc": "2.0",
+  "result": {
+    "_meta": {
+      "io.modelcontextprotocol/serverInfo": {
+        "name": "qt-phase2-smoke",
+        "version": "1"
+      }
+    },
+    "content": [
+      {
+        "text": "echo: ✓ live ",
+        "type": "text"
+      }
+    ],
+    "isError": false,
+    "resultType": "complete",
+    "structuredContent": {
+      "result": "echo: ✓ live "
+    }
+  }
+}

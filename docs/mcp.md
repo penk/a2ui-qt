@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io> -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # MCP
 
 Build the optional `A2ui::Mcp` target with `-DA2UI_WITH_MCP=ON` and discover
@@ -65,3 +68,53 @@ The cleanup state survives transport destruction without blocking its caller.
 A host must keep its event loop running to finish asynchronous shutdown; on
 application quit any remaining owned child receives kill. The grace interval
 is configurable before opening, primarily for host shutdown policy and tests.
+
+## Streamable HTTP
+
+Construct `HttpTransport` with a host-selected `HttpOptions::endpoint` and
+pass it to `McpClient`. HTTPS uses normal certificate and hostname checks.
+Redirects, URL credentials, configured queries and fragments are refused.
+Plain HTTP requires `allowLoopbackHttp`, accepts only loopback, and refuses a
+bearer provider. HTTP `localhost` dials 127.0.0.1 with the original Host field.
+
+The bearer provider receives only the exact endpoint origin. Its output is
+validated and its identity must stay unchanged throughout a generation;
+close and reopen to change credentials. Anonymous access is supported. There
+is no OAuth, credential prompt, cookie sharing, cache, browser Origin, or
+HTTP authentication reuse. An explicit proxy is optional; otherwise Qt's
+application proxy is used. Proxy authentication fails without a prompt.
+
+Each POST advertises JSON and SSE. Modern requests carry version/client
+metadata plus `MCP-Protocol-Version`, `Mcp-Method`, applicable `Mcp-Name`,
+and all statically reachable `x-mcp-header` parameter headers. Header names
+and primitive types are checked when listing tools. Unsafe values use the
+`=?base64?...?=` UTF-8 encoding, including sentinel-shaped strings. A header
+mismatch invalidates discovery and fails the call without resubmitting it.
+
+Automatic discovery accepts one older initialization only after a bounded
+JSON-RPC InvalidRequest-style HTTP 400. Session headers on that failed probe
+are discarded; initialization obtains its own session. Recognized modern
+errors, method/parameter errors, empty/text errors, 404/405, authentication,
+TLS, redirects and network timeouts do not trigger this fallback. Legacy
+HTTP+SSE remains unavailable. Hosts can select 2025-11-25 explicitly.
+
+The older Streamable HTTP revision preserves a validated `Mcp-Session-Id`
+after initialization, including notifications and optional termination.
+Session 404 invalidates that client generation. Explicit close can send a
+best-effort DELETE on the same endpoint, with a two-second cleanup bound;
+405 is accepted. Owner destruction aborts pending cleanup immediately.
+Modern requests have no session, GET stream, DELETE or resumption.
+
+SSE supports LF/CRLF/CR, UTF-8 fragments, comments and multiline data. Empty
+priming events and unknown event types are ignored. Partial EOF fails the
+request. The decoder is private to Mcp: MCP's request-scoped notifications,
+terminal settlement and EOF rules differ from A2A's task stream. Keeping it
+separate avoids changing A2A behavior or coupling the optional modules. Its
+URL policy follows the same restrictions as A2A without changing that module.
+
+Modern HTTP cancellation aborts that response stream and sends no
+cancellation POST. Older HTTP sends `notifications/cancelled` before aborting
+local waiting. A peer can continue its work after cancellation; local
+continuations still settle once and cannot accept a late result. Sequential,
+non-rewindable POST uploads prevent Qt from replaying a dispatched body;
+there is no retry, automatic reinitialization or stream resumption.

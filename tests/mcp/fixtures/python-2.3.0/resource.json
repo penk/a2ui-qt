@@ -1,0 +1,22 @@
+{
+  "id": "fixture",
+  "jsonrpc": "2.0",
+  "result": {
+    "_meta": {
+      "io.modelcontextprotocol/serverInfo": {
+        "name": "qt-phase2-smoke",
+        "version": "1"
+      }
+    },
+    "cacheScope": "private",
+    "contents": [
+      {
+        "mimeType": "text/plain",
+        "text": "resource-value",
+        "uri": "test://fixture/plain"
+      }
+    ],
+    "resultType": "complete",
+    "ttlMs": 0
+  }
+}

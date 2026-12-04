@@ -16,12 +16,13 @@ QString versionString(Version version)
 }
 RequestHandle::RequestHandle(std::function<void()> cancel) : m_cancel(std::move(cancel)) {}
 RequestHandle::~RequestHandle() { cancel(); }
-RequestHandle::RequestHandle(RequestHandle &&other) noexcept : m_cancel(std::move(other.m_cancel)) {}
+RequestHandle::RequestHandle(RequestHandle &&other) noexcept
+    : m_cancel(std::exchange(other.m_cancel, {})) {}
 RequestHandle &RequestHandle::operator=(RequestHandle &&other) noexcept
 {
     if (this != &other) {
-        cancel();
-        m_cancel = std::move(other.m_cancel);
+        auto previous = std::exchange(m_cancel, std::exchange(other.m_cancel, {}));
+        if (previous) previous();
     }
     return *this;
 }

@@ -19,6 +19,8 @@ private slots:
     void unsupportedSchemas();
     void headerEncoding_data();
     void headerEncoding();
+    void officialSdkFixtures_data();
+    void officialSdkFixtures();
     void ledgerAccounting();
 };
 
@@ -148,6 +150,36 @@ void CodecTest::headerEncoding_data()
 
 void CodecTest::headerEncoding() { QFETCH(QString,value); QFETCH(QByteArray,expected); QCOMPARE(headerValue(value),expected); }
 
+void CodecTest::officialSdkFixtures_data()
+{
+    QTest::addColumn<QString>("prefix"); QTest::addColumn<bool>("legacy");
+    QTest::newRow("python-2.3.0") << QStringLiteral("python-2.3.0/") << false;
+    QTest::newRow("python-1.30.0") << QStringLiteral("python-1.30.0/") << true;
+}
+void CodecTest::officialSdkFixtures()
+{
+    QFETCH(QString,prefix); QFETCH(bool,legacy);
+    const auto version = legacy ? Version::V20251125 : Version::V20260728;
+    auto load = [&](const char *name) {
+        const auto path = (prefix + QString::fromUtf8(name)).toUtf8();
+        Message message;
+        if (auto error = parse(json(fixture(path.constData())),{},message)) qFatal("Invalid captured SDK envelope: %s",qPrintable(error.message));
+        return message.result;
+    };
+    ServerInfo info; QVERIFY(!discovery(load("opening"),version,info)); QCOMPARE(info.version,version);
+    const auto listing = load("tools"); QVERIFY(!resultType(listing,version)); QVERIFY(!cacheable(listing,version));
+    CompiledTool echo;
+    for (auto value : listing.value(QStringLiteral("tools")).toArray()) {
+        CompiledTool compiled; QVERIFY(!tool(value,version,{},compiled)); QVERIFY2(compiled.tool.enabled,qPrintable(compiled.tool.disabledReason));
+        if (compiled.tool.name == QLatin1String("echo")) echo = compiled;
+    }
+    QVERIFY(echo.tool.enabled);
+    QMap<QByteArray,QByteArray> headers;
+    QVERIFY(!arguments(echo,{{QStringLiteral("value"),QStringLiteral(" ✓ live ")}}, {},headers));
+    QVERIFY(!toolResult(echo,load("call"),version,{}));
+    QList<ResourceContent> contents; QVERIFY(!resources(load("resource"),version,{},contents));
+    QCOMPARE(contents.size(),1); QCOMPARE(contents[0].text,QStringLiteral("resource-value"));
+}
 void CodecTest::ledgerAccounting()
 {
     Limits limits; limits.inFlight = 1; limits.queued = 1; limits.tombstones = 1;

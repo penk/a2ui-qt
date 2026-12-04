@@ -145,8 +145,9 @@ struct McpClient::Private : std::enable_shared_from_this<Private> {
             queue.removeAll(id);
             if (transport->kind() != McpTransport::StreamableHttp || info.version == Version::V20251125)
                 notification(QStringLiteral("notifications/cancelled"), {{QStringLiteral("requestId"), id}});
-            if (!alive(epoch)) return;
-            transport->cancel(id);
+            if (alive(epoch)) transport->cancel(id);
+            // Notification dispatch may reenter close/fail. This request was
+            // already removed, so it still owns its one local settlement.
             if (owner && terminal->completion) terminal->completion({{}, error});
             if (alive(epoch)) pump();
         } else {

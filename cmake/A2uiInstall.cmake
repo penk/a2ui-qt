@@ -109,7 +109,7 @@ if(A2UI_WITH_A2A)
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/a2ui-qt" COMPONENT Development)
 endif()
 if(A2UI_WITH_MCP)
-    list(APPEND A2UI_PUBLIC_HEADERS mcp/types.h mcp/mcptransport.h mcp/mcpclient.h mcp/stdiotransport.h)
+    list(APPEND A2UI_PUBLIC_HEADERS mcp/types.h mcp/mcptransport.h mcp/mcpclient.h mcp/stdiotransport.h mcp/httptransport.h)
     install(FILES "${PROJECT_BINARY_DIR}/src/mcp/a2uimcp_export.h"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/a2ui-qt" COMPONENT Development)
 endif()

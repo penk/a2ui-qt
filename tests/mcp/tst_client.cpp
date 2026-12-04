@@ -10,9 +10,14 @@ public:
     QStringList finished, cancelled;
     Kind mode = Custom;
     bool shut = false;
+    bool failCancellation = false;
     Kind kind() const override { return mode; }
     void open() override { shut = false; emit opened(); }
-    void send(const OutboundMessage &message) override { sent.append(message); }
+    void send(const OutboundMessage &message) override {
+        sent.append(message);
+        if (failCancellation && message.method == QLatin1String("notifications/cancelled"))
+            emit failed({Error::AuthenticationError,QStringLiteral("fixture identity change")});
+    }
     void finish(const QString &id) override { finished.append(id); }
     void cancel(const QString &id) override { cancelled.append(id); }
     void close() override { shut = true; }
@@ -188,6 +193,16 @@ private slots:
         wire->answer(resultEnvelope(id, fixture(legacy ? "legacy-call" : "modern-call")));
         QCOMPARE(callbacks, 1); QCOMPARE(client.state(), McpClient::Ready);
     }
+    void cancellationNotificationFailureStillSettles()
+    {
+        auto transport = std::make_unique<FakeTransport>(); auto wire = transport.get();
+        McpClient client(std::move(transport)); ready(client,*wire); wire->failCancellation = true;
+        int count = 0;
+        auto handle = client.callTool(QStringLiteral("echo"),{{QStringLiteral("value"),QStringLiteral("hello")}},[&](Reply reply) {
+            ++count; QCOMPARE(reply.error.code,Error::Cancelled);
+        });
+        handle.cancel(); QCOMPARE(count,1); QCOMPARE(client.state(),McpClient::Failed); QCOMPARE(client.pendingRequests(),0);
+    }
     void queueCancellationAndLimit()
     {
         auto transport = std::make_unique<FakeTransport>(); auto wire = transport.get(); ClientOptions options; options.limits.inFlight = 1; options.limits.queued = 1;
@@ -258,6 +273,15 @@ private slots:
         ready(*client,*wire);
         auto third = client->callTool(QStringLiteral("echo"), {{QStringLiteral("value"), QStringLiteral("hello")}}, [&](Reply r) { QVERIFY(r.ok()); ++callbacks; client.reset(); });
         wire->result(fixture("modern-call")); QVERIFY(!client); third.cancel(); QCOMPARE(callbacks,3);
+    }
+    void handleMoveTransfersCancellationOwnership()
+    {
+        int first = 0, second = 0;
+        RequestHandle original([&] { ++first; });
+        RequestHandle moved(std::move(original)); original.cancel(); QCOMPARE(first,0);
+        RequestHandle assigned([&] { ++second; });
+        assigned = std::move(moved); moved.cancel(); QCOMPARE(first,0); QCOMPARE(second,1);
+        assigned.cancel(); assigned.cancel(); QCOMPARE(first,1);
     }
     void rejectedCallStillSettlesAfterClose()
     {

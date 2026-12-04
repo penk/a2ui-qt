@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory(prefix='a2ui-mcp-package-') as directory:
     common = ['-G', 'Ninja', f'-DQt6_DIR={args.qt_dir}', f'-DCMAKE_PREFIX_PATH={prefix}']
     run('cmake', '--install', args.build, '--prefix', prefix)
     headers = list(prefix.rglob('*.h'))
-    for private in ('peerlifetime.h', 'invocationticket.h', 'processoraccess.h', 'codec.h', 'ledger.h', 'stdioaccess.h'):
+    for private in ('peerlifetime.h', 'invocationticket.h', 'processoraccess.h', 'codec.h', 'ledger.h', 'framing.h', 'stdioaccess.h', 'sse.h'):
         if any(header.name == private for header in headers):
             raise RuntimeError(f'Internal header installed: {private}')
     (work / 'CMakeLists.txt').write_text('''cmake_minimum_required(VERSION 3.24)
@@ -62,17 +62,29 @@ endif()
         (work / 'CMakeLists.txt').write_text('''cmake_minimum_required(VERSION 3.24)
 project(McpConsumer LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
-find_package(A2ui REQUIRED COMPONENTS Mcp)
+find_package(A2ui REQUIRED COMPONENTS Core Mcp)
+if(TARGET Qt6::Gui OR TARGET Qt6::Quick)
+    message(FATAL_ERROR "Mcp consumer loaded a GUI module")
+endif()
 add_executable(consumer main.cpp)
-target_link_libraries(consumer PRIVATE A2ui::Mcp)
+target_link_libraries(consumer PRIVATE A2ui::Core A2ui::Mcp)
 ''')
         (work / 'main.cpp').write_text('''#include <QCoreApplication>
 #include <mcp/mcpclient.h>
+#include <mcp/stdiotransport.h>
+#include <mcp/httptransport.h>
+#include <QJsonDocument>
 class Transport : public a2ui::mcp::McpTransport {
 public:
     Kind kind() const override { return Custom; }
     void open() override { emit opened(); }
-    void send(const a2ui::mcp::OutboundMessage &) override {}
+    void send(const a2ui::mcp::OutboundMessage &message) override {
+        QJsonObject result{{QStringLiteral("supportedVersions"),QJsonArray{QStringLiteral("2026-07-28")}},
+            {QStringLiteral("capabilities"),QJsonObject{}},{QStringLiteral("ttlMs"),0},
+            {QStringLiteral("cacheScope"),QStringLiteral("private")},{QStringLiteral("resultType"),QStringLiteral("complete")}};
+        emit received(QJsonDocument(QJsonObject{{QStringLiteral("jsonrpc"),QStringLiteral("2.0")},
+            {QStringLiteral("id"),message.id},{QStringLiteral("result"),result}}).toJson(),{});
+    }
     void finish(const QString &) override {}
     void cancel(const QString &) override {}
     void close() override {}
@@ -80,6 +92,10 @@ public:
 int main(int argc, char **argv) {
     QCoreApplication app(argc, argv);
     a2ui::mcp::McpClient client(std::make_unique<Transport>());
+    client.open();
+    if (client.state() != a2ui::mcp::McpClient::Ready) return 2;
+    a2ui::mcp::StdioTransport process(a2ui::mcp::StdioOptions{});
+    a2ui::mcp::HttpTransport http(a2ui::mcp::HttpOptions{});
     client.close();
     return client.state() == a2ui::mcp::McpClient::Closed ? 0 : 1;
 }

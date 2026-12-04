@@ -1,0 +1,10 @@
+: SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
+: SPDX-License-Identifier: Apache-2.0
+
+: keepalive
+id: ignored
+retry: 1000
+event: message
+data: {"jsonrpc":"2.0","id":"fixture",
+data: "result":{"content":[{"type":"text","text":"✓"}],"resultType":"complete"}}
+

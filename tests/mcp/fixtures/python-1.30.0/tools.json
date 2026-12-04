@@ -1,0 +1,61 @@
+{
+  "id": "fixture",
+  "jsonrpc": "2.0",
+  "result": {
+    "tools": [
+      {
+        "description": "",
+        "inputSchema": {
+          "properties": {
+            "value": {
+              "title": "Value",
+              "type": "string",
+              "x-mcp-header": "Value"
+            }
+          },
+          "required": [
+            "value"
+          ],
+          "title": "echoArguments",
+          "type": "object"
+        },
+        "name": "echo",
+        "outputSchema": {
+          "properties": {
+            "result": {
+              "title": "Result",
+              "type": "string"
+            }
+          },
+          "required": [
+            "result"
+          ],
+          "title": "echoOutput",
+          "type": "object"
+        }
+      },
+      {
+        "description": "",
+        "inputSchema": {
+          "properties": {},
+          "title": "slowArguments",
+          "type": "object"
+        },
+        "name": "slow",
+        "outputSchema": {
+          "properties": {
+            "result": {
+              "title": "Result",
+              "type": "string"
+            }
+          },
+          "required": [
+            "result"
+          ],
+          "title": "slowOutput",
+          "type": "object"
+        }
+      }
+    ]
+  }
+}
