@@ -155,7 +155,7 @@ struct McpClient::Private : std::enable_shared_from_this<Private> {
         }
     }
     QString enqueue(QString method, QJsonObject parameters, Completion completion,
-                    QMap<QByteArray, QByteArray> headers = {}, int timeout = 0)
+                    QMap<QByteArray, QByteArray> headers = {}, int timeout = 0, std::function<bool()> admission = {})
     {
         OutboundMessage message;
         message.id = ledger.freshId();
@@ -165,6 +165,15 @@ struct McpClient::Private : std::enable_shared_from_this<Private> {
                             ? QStringLiteral("uri") : QStringLiteral("name")).toString();
         message.object = request(message.id, method, params(info.version, parameters, options.clientInfo));
         message.parameterHeaders = std::move(headers);
+        if (admission) {
+            const auto weak = weak_from_this(); const auto epoch = generation; const auto id = message.id;
+            message.beforeDispatch = [weak,epoch,id,admission = std::move(admission)] {
+                auto self = weak.lock();
+                if (!self || !self->alive(epoch) || !self->ledger.find(id)) return false;
+                const bool allowed = admission();
+                return allowed && self->alive(epoch) && self->ledger.find(id);
+            };
+        }
         if (auto error = checkValue(message.object, options.limits, options.limits.outgoingBytes)) {
             deferredFailure(std::move(completion), error);
             return {};
@@ -189,6 +198,15 @@ struct McpClient::Private : std::enable_shared_from_this<Private> {
             auto id = queue.takeFirst();
             auto entry = ledger.find(id);
             if (!entry) continue;
+            const auto admission = entry->message.beforeDispatch;
+            if (admission) {
+                bool allowed = false;
+                try { allowed = admission(); } catch (...) {}
+                if (!alive(epoch)) break;
+                entry = ledger.find(id);
+                if (!entry) continue;
+                if (!allowed) { settle(id,{{},cancelledError()}); continue; }
+            }
             entry->dispatched = true;
             entry->idleDeadline = clock.elapsed() + options.limits.idleTimeoutMs;
             // Copy before send: a synchronous transport error can remove entry.
@@ -310,6 +328,12 @@ struct McpClient::Private : std::enable_shared_from_this<Private> {
         }
         if (message.kind == Message::Notification) {
             // Notifications never execute code, satisfy a request or mutate UI.
+            if (info.version == Version::V20251125 && message.method == QLatin1String("notifications/resources/updated")) {
+                const auto uri = message.params.value(QStringLiteral("uri"));
+                if (uri.isString() && uri.toString().toUtf8().size() <= options.limits.identifierBytes)
+                    emit owner->resourceUpdated(uri.toString());
+                return;
+            }
             if (message.method == QLatin1String("notifications/tools/list_changed") && state == Ready && !listing) {
                 tools.clear();
                 const auto epoch = generation;
@@ -420,7 +444,7 @@ QList<Tool> McpClient::tools() const
 }
 qsizetype McpClient::pendingRequests() const { return d->ledger.pending(); }
 bool McpClient::refreshTools() { auto self = d; return self->state == Ready && self->startListing(false); }
-RequestHandle McpClient::callTool(QString name, QJsonObject args, Completion completion)
+RequestHandle McpClient::callTool(QString name, QJsonObject args, Completion completion, std::function<bool()> admission)
 {
     auto self = d;
     if (self->state != Ready || !self->info.capabilities.contains(QStringLiteral("tools"))) {
@@ -444,13 +468,13 @@ RequestHandle McpClient::callTool(QString name, QJsonObject args, Completion com
             // stop() also settles outstanding calls after advancing generation.
             if (reply.ok() && self->alive(epoch)) reply.error = toolResult(tool, reply.result, self->info.version, self->options.limits);
             if (completion) completion(std::move(reply));
-        }, headers);
+        }, headers, 0, std::move(admission));
     self->pump();
     return RequestHandle([weak, epoch, id] {
         if (auto self = weak.lock(); self && self->alive(epoch)) self->cancel(id);
     });
 }
-RequestHandle McpClient::readResource(QString uri, Completion completion)
+RequestHandle McpClient::readResource(QString uri, Completion completion, std::function<bool()> admission)
 {
     auto self = d;
     if (self->state != Ready || !self->info.capabilities.contains(QStringLiteral("resources"))) {
@@ -461,7 +485,7 @@ RequestHandle McpClient::readResource(QString uri, Completion completion)
     }
     const auto epoch = self->generation;
     auto weak = std::weak_ptr<Private>(self);
-    auto id = self->enqueue(QStringLiteral("resources/read"), {{QStringLiteral("uri"), uri}}, std::move(completion));
+    auto id = self->enqueue(QStringLiteral("resources/read"), {{QStringLiteral("uri"), uri}}, std::move(completion), {}, 0, std::move(admission));
     self->pump();
     return RequestHandle([weak, epoch, id] {
         if (auto self = weak.lock(); self && self->alive(epoch)) self->cancel(id);

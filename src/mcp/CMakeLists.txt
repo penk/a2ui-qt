@@ -4,6 +4,7 @@
 find_package(Qt6 6.8 REQUIRED COMPONENTS Network)
 add_library(A2uiMcp types.cpp types.h codec.cpp codec.h ledger.cpp ledger.h
     mcptransport.h mcpclient.cpp mcpclient.h
+    mcpuibinding.cpp mcpuibinding.h bindingaccess.h nativefunctions.cpp nativefunctions.h
     framing.cpp framing.h stdiotransport.cpp stdiotransport.h stdioaccess.h
     sse.cpp sse.h httptransport.cpp httptransport.h)
 target_compile_definitions(A2uiMcp PRIVATE A2UI_MCP_VERSION="${PROJECT_VERSION}")

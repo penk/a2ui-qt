@@ -490,6 +490,12 @@ void HttpTransport::send(const OutboundMessage &message)
     if (self->exchanges.contains(exchange->key)) { self->fail({Error::InvalidMessage,QStringLiteral("Duplicate HTTP exchange id")}); return; }
     exchange->method = message.method; exchange->version = message.version; exchange->bytes = bytes;
     request.setAttribute(QNetworkRequest::DoNotBufferUploadDataAttribute,true);
+    if (message.beforeDispatch) {
+        bool allowed = false;
+        try { allowed = message.beforeDispatch(); } catch (...) {}
+        if (!self->alive(epoch)) return;
+        if (!allowed) { reject({Error::Cancelled,QStringLiteral("Admission revoked before HTTP dispatch")}); return; }
+    }
     auto upload = new Upload(std::move(body),self->network);
     exchange->reply = self->network->post(request,upload); upload->setParent(exchange->reply);
     exchange->reply->setReadBufferSize(64 * 1024);

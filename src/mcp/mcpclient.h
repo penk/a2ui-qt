@@ -30,13 +30,14 @@ public:
     QList<Tool> tools() const;
     qsizetype pendingRequests() const;
     bool refreshTools();
-    RequestHandle callTool(QString name, QJsonObject arguments, Completion);
+    RequestHandle callTool(QString name, QJsonObject arguments, Completion, std::function<bool()> beforeDispatch = {});
     // Returns a raw result; decodeResources validates and decodes it once.
-    RequestHandle readResource(QString uri, Completion);
+    RequestHandle readResource(QString uri, Completion, std::function<bool()> beforeDispatch = {});
     static Error decodeResources(const Reply &, Version, QList<ResourceContent> &, Limits = {});
 signals:
     void stateChanged(a2ui::mcp::McpClient::State state);
     void toolsChanged();
+    void resourceUpdated(QString uri);
     void errorOccurred(a2ui::mcp::Error error);
 private:
     struct Private;

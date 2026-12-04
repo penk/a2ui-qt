@@ -54,6 +54,7 @@ int main(int argc, char **argv)
     };
     QJsonValue pending(QJsonValue::Undefined);
     std::string inputLine;
+    int calls = 0;
     while (std::getline(std::cin, inputLine)) {
         const auto line = QByteArray::fromStdString(inputLine);
         auto object = QJsonDocument::fromJson(line).object();
@@ -90,10 +91,11 @@ int main(int argc, char **argv)
                 {QStringLiteral("inputSchema"), QJsonObject{{QStringLiteral("type"), QStringLiteral("object")}}}}}},
                 {QStringLiteral("ttlMs"), 0}, {QStringLiteral("cacheScope"), QStringLiteral("private")}};
         } else if (method == QLatin1String("tools/call")) {
+            ++calls;
             const auto arguments = params.value(QStringLiteral("arguments")).toObject();
             if (arguments.value(QStringLiteral("slow")).toBool()) { pending = id; continue; }
             result = {{QStringLiteral("content"), QJsonArray{QJsonObject{{QStringLiteral("type"), QStringLiteral("text")}, {QStringLiteral("text"), QStringLiteral("✓ 日本語")}}}},
-                {QStringLiteral("structuredContent"), QJsonObject{{QStringLiteral("arguments"), arguments},
+                {QStringLiteral("structuredContent"), QJsonObject{{QStringLiteral("arguments"), arguments},{QStringLiteral("calls"),calls},
                     {QStringLiteral("cwd"), QDir::currentPath()},
                     {QStringLiteral("secret"), qEnvironmentVariable("MCP_TEST_SECRET")},
                     {QStringLiteral("allowed"), qEnvironmentVariable("MCP_TEST_ALLOWED")},

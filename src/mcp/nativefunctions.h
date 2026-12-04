@@ -1,0 +1,13 @@
+// SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
+// SPDX-License-Identifier: Apache-2.0
+
+#pragma once
+// Private catalog construction shared by the binding and native data functions.
+#include <core/catalog/catalog.h>
+namespace a2ui::mcp::detail {
+QJsonObject nativeFunctionSchemas();
+QMap<QString, FunctionImplementation> nativeFunctionImplementations();
+QJsonObject functionSchema(QJsonObject properties, QStringList required);
+QJsonObject dynamicValueSchema();
+QJsonObject dynamicStringSchema();
+}

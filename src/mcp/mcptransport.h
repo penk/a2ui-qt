@@ -14,6 +14,7 @@ struct OutboundMessage {
     Version version = Version::Auto;
     QJsonObject object;
     QMap<QByteArray, QByteArray> parameterHeaders;
+    std::function<bool()> beforeDispatch; // Local admission receipt, never serialized.
 };
 
 // Owner-thread interface. Implementations emit complete JSON envelopes, never

@@ -13,6 +13,7 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QTimer>
+#include <QScopeGuard>
 #include <algorithm>
 
 namespace a2ui::mcp {
@@ -60,12 +61,13 @@ struct StdioTransport::Private : std::enable_shared_from_this<Private> {
     QPointer<QProcess> process;
     detail::JsonLines lines;
     QByteArray stderrTail;
-    struct Write { QString id; QByteArray bytes; qsizetype offset = 0; };
+    struct Write { QString id; QByteArray bytes; qsizetype offset = 0; std::function<bool()> admission; bool checked = false; };
     QList<Write> writes;
     qsizetype writeBytes = 0;
     bool active = false;
     bool closing = false;
     bool reported = false;
+    bool pumping = false;
     bool ioPending = false;
     quint64 generation = 0;
     Private(StdioTransport *o, StdioOptions opts)
@@ -178,9 +180,26 @@ struct StdioTransport::Private : std::enable_shared_from_this<Private> {
     }
     void pump()
     {
-        if (!active || closing || ioPending || !process) return;
+        if (!active || closing || ioPending || !process || pumping) return;
+        pumping = true;
+        const auto resetPump = qScopeGuard([&] { pumping = false; });
         while (!writes.isEmpty() && process->bytesToWrite() < 64 * 1024) {
+            if (!writes.front().checked && writes.front().admission) {
+                const auto id = writes.front().id;
+                const auto admission = writes.front().admission;
+                const auto epoch = generation;
+                bool allowed = false;
+                try { allowed = admission(); } catch (...) {}
+                if (!owner || closing || generation != epoch || !process) return;
+                if (writes.isEmpty() || writes.front().id != id) continue;
+                if (!allowed) {
+                    writeBytes -= writes.front().bytes.size(); writes.removeFirst();
+                    emit owner->requestFailed(id,{Error::Cancelled,QStringLiteral("Admission revoked before stdio dispatch")});
+                    continue;
+                }
+            }
             auto &front = writes.front();
+            front.checked = true;
             const auto count = std::min(qsizetype(16 * 1024), front.bytes.size() - front.offset);
             const auto written = process->write(front.bytes.constData() + front.offset, count);
             if (written < 0) { awaitExit(); return; }
@@ -285,7 +304,7 @@ void StdioTransport::send(const OutboundMessage &message)
         reject({Error::LimitExceeded, QStringLiteral("Stdio write queue exceeded")}); return;
     }
     self->writeBytes += bytes.size();
-    self->writes.append({message.id, std::move(bytes)});
+    self->writes.append({message.id, std::move(bytes), 0, message.beforeDispatch, false});
     self->pump();
 }
 void StdioTransport::finish(const QString &) {}

@@ -1,0 +1,542 @@
+// SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
+// SPDX-License-Identifier: Apache-2.0
+
+#include "bindinghelpers.h"
+#include <mcp/bindingaccess.h>
+#include <QTimer>
+class BindingTest : public QObject {
+    Q_OBJECT
+private slots:
+    void ownProfile()
+    {
+        BindingFixture f; auto catalog = f.binding->createCatalog();
+        QVERIFY(catalog.api().id() != QStringLiteral("https://a2ui.org/specification/v1_0/catalogs/mcp/catalog.json"));
+        QCOMPARE(catalog.api().functions().keys(),QStringList{QStringLiteral("callMcpTool")});
+        QVERIFY(catalog.api().components().isEmpty());
+        QVERIFY(!f.processor.hasOutboundListener());
+    }
+    void defaultDenyAndActivation()
+    {
+        BindingFixture f; f.action(); QCOMPARE(f.wire->calls.size(),0); QVERIFY(!f.errors.isEmpty());
+        f.allow(); f.action({},ActivationIntent::Passive); QCOMPARE(f.wire->calls.size(),0);
+        auto binding = f.bind(); QVERIFY(binding.value().failure); QCOMPARE(f.wire->calls.size(),0);
+        binding.handle.reset();
+        f.action(); f.action(); QCOMPARE(f.wire->calls.size(),2);
+        QVERIFY(f.wire->calls[0].id != f.wire->calls[1].id);
+        f.wire->answerCall(0); f.wire->answerCall(1);
+        QCOMPARE(f.binding->pendingOperations(),0); QCOMPARE(f.surface()->subscriptionStats().total(),0);
+    }
+    void explicitReadOnlyBinding()
+    {
+        BindingFixture f; f.allow(ToolGrant::ReadOnlyBackground);
+        auto binding = f.bind(); QVERIFY(binding.value().pending); QVERIFY(binding.value().value.isNull());
+        QCOMPARE(f.wire->calls.size(),1);
+        f.wire->answerCall(0); QVERIFY(!binding.value().pending);
+        QCOMPARE(binding.value().value.toObject().value(QStringLiteral("text")),QJsonValue(QStringLiteral("hello")));
+        QCOMPARE(f.wire->calls.size(),1); binding.handle.reset();
+        QCOMPARE(f.surface()->subscriptionStats().total(),0);
+    }
+    void annotationCannotGrantOrOverrideEffects()
+    {
+        BindingFixture f;
+        f.wire->descriptor.insert(QStringLiteral("annotations"),QJsonObject{{QStringLiteral("readOnlyHint"),true}});
+        QVERIFY(f.client->refreshTools());
+        auto denied = f.bind(); QVERIFY(denied.value().failure); denied.handle.reset();
+        f.allow(ToolGrant::ReadOnlyBackground);
+        f.wire->descriptor.insert(QStringLiteral("annotations"),QJsonObject{{QStringLiteral("destructiveHint"),true}});
+        QVERIFY(f.client->refreshTools());
+        auto effect = f.bind(); QVERIFY(effect.value().failure); QCOMPARE(f.wire->calls.size(),0); effect.handle.reset();
+    }
+    void argumentsAndTargets()
+    {
+        BindingFixture f; auto grant = f.grant(); grant.arguments = [](const QJsonObject &args) { return args.value(QStringLiteral("ok")).toBool(); };
+        f.binding->setGrants({grant}); f.action(); QCOMPARE(f.wire->calls.size(),0);
+        const QJsonObject args{{QStringLiteral("ok"),true}};
+        f.action({{QStringLiteral("arguments"),args},{QStringLiteral("targetDataPath"),QStringLiteral("answer")}},ActivationIntent::UserGesture,QStringLiteral("/scope"));
+        QCOMPARE(f.wire->calls.size(),1); f.wire->answerCall(0);
+        QCOMPARE(f.data().get(u"/scope/answer").toObject().value(QStringLiteral("toolInput")),QJsonValue(args));
+        f.action({{QStringLiteral("arguments"),42}}); QCOMPARE(f.wire->calls.size(),1);
+        f.action({{QStringLiteral("arguments"),args},{QStringLiteral("targetDataPath"),QStringLiteral("/__proto__/x")}}); QCOMPARE(f.wire->calls.size(),1);
+        grant.allowTargetWrite = false; f.binding->setGrants({grant});
+        f.action({{QStringLiteral("arguments"),args},{QStringLiteral("targetDataPath"),QStringLiteral("/x")}}); QCOMPARE(f.wire->calls.size(),1);
+    }
+    void latestWrite_data()
+    {
+        QTest::addColumn<bool>("newestFails"); QTest::newRow("success") << false; QTest::newRow("failure") << true;
+    }
+    void latestWrite()
+    {
+        QFETCH(bool,newestFails); BindingFixture f; f.allow();
+        const QJsonObject args{{QStringLiteral("targetDataPath"),QStringLiteral("/answer")}};
+        f.action(args); f.action(args);
+        auto newest = toolReply(QStringLiteral("new")); if (newestFails) newest.insert(QStringLiteral("isError"),true);
+        f.wire->answerCall(1,newest); f.wire->answerCall(0,toolReply(QStringLiteral("old")));
+        if (newestFails) QVERIFY(f.data().get(u"/answer").isUndefined());
+        else QCOMPARE(f.data().get(u"/answer").toObject().value(QStringLiteral("text")),QJsonValue(QStringLiteral("new")));
+        QCOMPARE(f.binding->pendingOperations(),0);
+    }
+    void releaseAndLateResult()
+    {
+        BindingFixture f; f.allow(ToolGrant::ReadOnlyBackground);
+        auto binding = f.bind({{QStringLiteral("targetDataPath"),QStringLiteral("/answer")}});
+        QCOMPARE(f.binding->pendingOperations(),1); binding.handle.reset();
+        QCOMPARE(f.binding->pendingOperations(),0); QCOMPARE(f.client->pendingRequests(),0);
+        QCOMPARE(f.wire->cancelled.size(),1); QCOMPARE(f.surface()->subscriptionStats().total(),0);
+        f.wire->answerCall(0,uiReply({uiCreate(QStringLiteral("late"))}));
+        QVERIFY(!f.processor.model().surface(u"late")); QVERIFY(f.data().get(u"/answer").isUndefined());
+    }
+    void disposalAndReplacement()
+    {
+        BindingFixture f; f.allow(); f.action({{QStringLiteral("targetDataPath"),QStringLiteral("/answer")}});
+        f.remove(); f.processor.processMessages(uiCreate(QStringLiteral("s")));
+        f.wire->answerCall(0,uiReply({uiCreate(QStringLiteral("late"))}));
+        QVERIFY(!f.processor.model().surface(u"late")); QVERIFY(f.data().get(u"/answer").isUndefined());
+        QCOMPARE(f.binding->pendingOperations(),0); QCOMPARE(f.client->pendingRequests(),0);
+        f.action(); QCOMPARE(f.wire->calls.size(),1);
+    }
+    void revokedPolicyAtDispatch()
+    {
+        BindingFixture f; auto grant = f.grant(); int checks = 0;
+        grant.arguments = [&](const QJsonObject &) { if (++checks == 2) f.binding->setGrants({}); return true; };
+        f.binding->setGrants({grant}); f.action();
+        QCOMPARE(checks,2); QCOMPARE(f.wire->calls.size(),0); QCOMPARE(f.binding->pendingOperations(),0);
+    }
+    void resultShaping()
+    {
+        BindingFixture f; f.allow(); f.action();
+        auto result = toolReply(QStringLiteral("{\"a\":1}"));
+        auto content = result.value(QStringLiteral("content")).toArray();
+        content.append(QJsonObject{{QStringLiteral("type"),QStringLiteral("text")},{QStringLiteral("text"),QStringLiteral("prose")}});
+        content.append(QJsonObject{{QStringLiteral("type"),QStringLiteral("text")},{QStringLiteral("text"),QStringLiteral("[2]")}});
+        result.insert(QStringLiteral("content"),content); result.insert(QStringLiteral("structuredContent"),42);
+        f.wire->answerCall(0,result); QCOMPARE(f.completions.size(),1);
+        auto value = f.completions[0].toObject(); QCOMPARE(value.value(QStringLiteral("toolResult")),QJsonValue(result));
+        QVERIFY(!value.contains(QStringLiteral("structuredContent")));
+        QCOMPARE(value.value(QStringLiteral("json")),valueJson("[{\"a\":1},[2]]"));
+        QCOMPARE(value.value(QStringLiteral("text")),QJsonValue(QStringLiteral("{\"a\":1}\nprose\n[2]")));
+    }
+    void inlineHydrationAndForeignCollision()
+    {
+        BindingFixture f; f.allow(); f.action();
+        f.wire->answerCall(0,uiReply({uiCreate(QStringLiteral("native")),uiData(QStringLiteral("native"),7)}));
+        auto surface = f.processor.model().surface(u"native"); QVERIFY(surface); QCOMPARE(surface->dataModel().get(JsonPointer::parse(u"/value")),QJsonValue(7));
+        f.action(); f.wire->answerCall(1,uiReply({uiCreate(QStringLiteral("s")),uiData(QStringLiteral("native"),8)}));
+        QCOMPARE(surface->dataModel().get(JsonPointer::parse(u"/value")),QJsonValue(7)); QVERIFY(!f.errors.isEmpty());
+        f.binding->close(); QVERIFY(!f.processor.model().surface(u"native")); QVERIFY(f.surface());
+    }
+    void templateBeforeInlineAndCache()
+    {
+        BindingFixture f; f.allow(); f.action();
+        f.wire->answerCall(0,withReference(uiReply({uiData(QStringLiteral("native"),7)})));
+        QVERIFY(!f.processor.model().surface(u"native")); QCOMPARE(f.wire->reads.size(),1);
+        f.wire->answerRead(0,resourceReply({uiCreate(QStringLiteral("native"))}));
+        auto surface = f.processor.model().surface(u"native"); QVERIFY(surface); QCOMPARE(surface->dataModel().get(JsonPointer::parse(u"/value")),QJsonValue(7));
+        f.action(); f.wire->answerCall(1,withReference(uiReply({uiData(QStringLiteral("native"),8)})));
+        QCOMPARE(f.wire->reads.size(),1); QCOMPARE(f.processor.model().surface(u"native"),surface);
+        QCOMPARE(surface->dataModel().get(JsonPointer::parse(u"/value")),QJsonValue(8));
+        f.processor.model().deleteSurface(u"native");
+        f.action(); f.wire->answerCall(2,withReference(uiReply({uiData(QStringLiteral("native"),9)})));
+        QCOMPARE(f.wire->reads.size(),1); QVERIFY(f.processor.model().surface(u"native"));
+        QCOMPARE(f.processor.model().surface(u"native")->dataModel().get(JsonPointer::parse(u"/value")),QJsonValue(9));
+    }
+    void htmlNotice()
+    {
+        BindingFixture f; f.allow(); QSignalSpy notices(f.binding.get(),&McpUiBinding::unsupportedUi);
+        f.action(); f.wire->answerCall(0,withReference(toolReply(),QStringLiteral("ui://web/secret")));
+        QCOMPARE(f.wire->reads.size(),0); QCOMPARE(notices.size(),1);
+        QCOMPARE(notices[0][0].toString(),QStringLiteral("This tool provides a web app that this client cannot display"));
+        QCOMPARE(f.processor.model().surfaceIds().size(),2);
+        for (const auto &id : f.processor.model().surfaceIds()) if (id != QLatin1String("s")) {
+            auto component = f.processor.model().surface(id)->componentsModel().get(u"root"); QVERIFY(component);
+            QCOMPARE(component->type,QStringLiteral("Text")); QCOMPARE(component->properties.value(QStringLiteral("text")),QJsonValue(notices[0][0].toString()));
+        }
+        QVERIFY(!f.completions[0].toObject().contains(QStringLiteral("html")));
+    }
+    void sidecarKeepsOuterListener()
+    {
+        BindingFixture f; MessageProcessor outer({Catalog::basic(QStringLiteral("basic")),f.binding->createCatalog()});
+        QJsonArray outbound; outer.setOutboundListener([&](QJsonObject message) { outbound.append(message); });
+        outer.processMessages(uiCreate(QStringLiteral("s"))); auto caller = outer.model().surface(u"s");
+        auto grant = f.grant(); grant.surface = caller; f.binding->setGrants({grant});
+        caller->dispatchAction({{QStringLiteral("functionCall"),f.call({{QStringLiteral("targetDataPath"),QStringLiteral("/answer")}})}},QStringLiteral("button"),{},QStringLiteral("/"),{},ActivationIntent::UserGesture);
+        QCOMPARE(f.wire->calls.size(),1);
+        f.wire->answerCall(0,uiReply({uiCreate(QStringLiteral("native")),uiData(QStringLiteral("native"),7)}));
+        QVERIFY(f.processor.model().surface(u"native")); QVERIFY(!outer.model().surface(u"native"));
+        QVERIFY(DataContext(caller->dataModel(),{},*caller).get(u"/answer").isObject());
+        QVERIFY(f.data().get(u"/answer").isUndefined()); QVERIFY(outbound.isEmpty());
+        caller->dispatchAction(valueJson("{\"event\":{\"name\":\"outer-event\",\"context\":{}}}").toObject(),QStringLiteral("button"));
+        QCOMPARE(outbound.size(),1); QVERIFY(outbound[0].toObject().contains(QStringLiteral("action")));
+        QVERIFY(outer.hasOutboundListener()); QVERIFY(!f.processor.hasOutboundListener());
+    }
+    void ambiguousRoutes()
+    {
+        BindingFixture f; auto transport = std::make_unique<BindingTransport>(); auto wire = transport.get();
+        McpClient second(std::move(transport)); second.open(); f.binding->addClient(QStringLiteral("second"),second);
+        auto a = f.grant(),b = a; b.clientId = QStringLiteral("second"); f.binding->setGrants({a,b});
+        f.action(); QCOMPARE(f.wire->calls.size(),0); QCOMPARE(wire->calls.size(),0);
+        f.binding->setGrants({b}); f.action(); QCOMPARE(wire->calls.size(),1); QCOMPARE(f.wire->calls.size(),0);
+        wire->answerCall(0); f.binding->removeClient(u"second"); f.action(); QCOMPARE(wire->calls.size(),1);
+    }
+    void pendingArgumentsCannotCarryActivation()
+    {
+        BindingFixture f; auto deferred = std::make_shared<DeferredFunctionResult>();
+        auto doc = Catalog::basic(QStringLiteral("argument")).api().document();
+        auto defs = doc.value(QStringLiteral("$defs")).toObject(); defs.remove(QStringLiteral("anyFunction")); doc.insert(QStringLiteral("$defs"),defs);
+        doc.insert(QStringLiteral("functions"),valueJson("{\"defer\":{\"returnType\":\"any\",\"parameters\":{\"type\":\"object\"}}}"));
+        f.processor.addCatalog(Catalog(CatalogApi::fromJson(doc),{{QStringLiteral("defer"),[deferred](const QJsonObject &,FunctionInvocationContext &) -> FunctionResult { return deferred; }}}));
+        // Catalog availability is a creation-time snapshot.
+        f.remove(); f.processor.processMessages(uiCreate(QStringLiteral("s"))); f.allow();
+        auto argument = valueJson("{\"@call\":\"defer\",\"catalogId\":\"argument\",\"args\":{}}").toObject();
+        f.action({{QStringLiteral("arguments"),argument}}); QCOMPARE(f.wire->calls.size(),0);
+        QVERIFY(deferred->resolve(QJsonObject{})); QCOMPARE(f.wire->calls.size(),0);
+        QCOMPARE(f.binding->pendingOperations(),0); QCOMPARE(f.surface()->subscriptionStats().total(),0);
+    }
+    void concurrentTemplateReadAndCancellation()
+    {
+        BindingFixture f; f.allow(ToolGrant::ReadOnlyBackground);
+        auto a = f.bind({{QStringLiteral("arguments"),QJsonObject{{QStringLiteral("n"),1}}}});
+        auto b = f.bind({{QStringLiteral("arguments"),QJsonObject{{QStringLiteral("n"),2}}}});
+        f.wire->answerCall(0,withReference(uiReply({uiData(QStringLiteral("native"),1)})));
+        f.wire->answerCall(1,withReference(uiReply({uiData(QStringLiteral("native"),2)})));
+        QCOMPARE(f.wire->reads.size(),1); a.handle.reset(); QCOMPARE(f.client->pendingRequests(),1);
+        f.wire->answerRead(0,resourceReply({uiCreate(QStringLiteral("native"))}));
+        QVERIFY(!b.value().pending); QVERIFY(!b.value().failure);
+        QCOMPARE(f.processor.model().surface(u"native")->dataModel().get(JsonPointer::parse(u"/value")),QJsonValue(2));
+        b.handle.reset(); QCOMPARE(f.surface()->subscriptionStats().total(),0); QCOMPARE(f.binding->pendingOperations(),0);
+    }
+    void ttlZeroAndInvalidation_data()
+    {
+        QTest::addColumn<bool>("legacy"); QTest::newRow("modern") << false; QTest::newRow("legacy") << true;
+    }
+    void ttlZeroAndInvalidation()
+    {
+        QFETCH(bool,legacy); BindingFixture f(legacy); f.allow();
+        f.action(); f.wire->answerCall(0,withReference(toolReply()));
+        f.wire->answerRead(0,resourceReply({uiCreate(QStringLiteral("native"))},0));
+        f.action(); f.wire->answerCall(1,withReference(toolReply()));
+        QCOMPARE(f.wire->reads.size(),legacy ? 1 : 2);
+        if (!legacy) f.wire->answerRead(1,resourceReply({uiCreate(QStringLiteral("native"))}));
+        f.binding->invalidateTemplates(); QVERIFY(f.processor.model().surface(u"native"));
+        f.action(); f.wire->answerCall(2,withReference(toolReply())); QCOMPARE(f.wire->reads.size(),legacy ? 2 : 3);
+        f.binding->invalidateTemplates(); QCOMPARE(f.client->pendingRequests(),0); QCOMPARE(f.binding->pendingOperations(),0);
+        f.wire->answerRead(f.wire->reads.size()-1,resourceReply({uiCreate(QStringLiteral("stale"))}));
+        QVERIFY(!f.processor.model().surface(u"stale"));
+    }
+    void partialInstallationIsRefused()
+    {
+        BindingFixture f; f.allow(); f.action(); f.wire->answerCall(0,withReference(toolReply()));
+        f.wire->answerRead(0,resourceReply({uiCreate(QStringLiteral("one")),uiCreate(QStringLiteral("two"))}));
+        QVERIFY(f.processor.model().surface(u"one")); QVERIFY(f.processor.model().surface(u"two"));
+        f.processor.model().deleteSurface(u"one"); f.action();
+        f.wire->answerCall(1,withReference(uiReply({uiData(QStringLiteral("two"),8)})));
+        QVERIFY(!f.processor.model().surface(u"one"));
+        QVERIFY(f.processor.model().surface(u"two")->dataModel().get(JsonPointer::parse(u"/value")).isUndefined());
+        QVERIFY(!f.errors.isEmpty()); QCOMPARE(f.binding->pendingOperations(),0);
+    }
+    void audienceAndUntypedJson()
+    {
+        BindingFixture f; f.allow(); f.action();
+        auto resource = typed({uiCreate(QStringLiteral("hidden"))}); resource.insert(QStringLiteral("annotations"),valueJson("{\"audience\":[\"assistant\"]}"));
+        auto result = toolReply(QString::fromUtf8(QJsonDocument(QJsonArray{uiCreate(QStringLiteral("untyped"))}).toJson()));
+        auto content = result.value(QStringLiteral("content")).toArray(); content.append(resource); result.insert(QStringLiteral("content"),content);
+        f.wire->answerCall(0,result); QVERIFY(!f.processor.model().surface(u"hidden")); QVERIFY(!f.processor.model().surface(u"untyped"));
+        QCOMPARE(f.completions.size(),1); QVERIFY(f.completions[0].toObject().contains(QStringLiteral("json")));
+    }
+    void invalidTypedDocuments_data()
+    {
+        QTest::addColumn<int>("which");
+        const char *names[]{"missing-version","wrong-version","renderer-rpc","agent-response","blob","external-uri","malformed-json","foreign-update","mime-conflict"};
+        for (int i=0;i<9;++i) QTest::newRow(names[i]) << i;
+    }
+    void invalidTypedDocuments()
+    {
+        QFETCH(int,which); BindingFixture f; f.allow(); f.action({{QStringLiteral("targetDataPath"),QStringLiteral("/answer")}});
+        auto bad = uiCreate(QStringLiteral("bad"));
+        if (which == 0) bad.remove(QStringLiteral("version"));
+        if (which == 1) bad.insert(QStringLiteral("version"),QStringLiteral("0.9"));
+        if (which == 2) bad = uiMessage(QStringLiteral("callRendererFunction"),valueJson("{\"surfaceId\":\"s\",\"functionCallId\":\"poison\",\"callFunction\":{\"@call\":\"openUrl\",\"catalogId\":\"basic\",\"args\":{\"url\":\"https://example.test/\"}}}").toObject());
+        if (which == 3) bad = uiMessage(QStringLiteral("agentFunctionResponse"),valueJson("{\"functionCallId\":\"poison\",\"value\":42}").toObject());
+        if (which == 7) bad = uiData(QStringLiteral("s"),42);
+        auto block = typed({uiCreate(QStringLiteral("first")),bad}); auto resource = block.value(QStringLiteral("resource")).toObject();
+        if (which == 4) { resource.remove(QStringLiteral("text")); resource.insert(QStringLiteral("blob"),QStringLiteral("e30=")); }
+        if (which == 5) resource.insert(QStringLiteral("uri"),QStringLiteral("file:///private/resource"));
+        if (which == 6) resource.insert(QStringLiteral("text"),QStringLiteral("{"));
+        block.insert(QStringLiteral("resource"),resource);
+        if (which == 8) block.insert(QStringLiteral("mimeType"),QStringLiteral("text/html"));
+        auto result = toolReply(); result.insert(QStringLiteral("content"),QJsonArray{block});
+        f.wire->answerCall(0,result); QVERIFY(!f.processor.model().surface(u"first")); QVERIFY(!f.processor.model().surface(u"bad"));
+        QVERIFY(f.data().get(u"/answer").isUndefined()); QVERIFY(!f.errors.isEmpty()); QCOMPARE(f.binding->pendingOperations(),0);
+    }
+    void cacheReturnedUrisRemainGranted()
+    {
+        BindingFixture f; auto grant = f.grant(); grant.resourcePrefixes.clear();
+        grant.resourceUris = {QStringLiteral("a2ui://test/layout"),QStringLiteral("a2ui://test/other")}; f.binding->setGrants({grant});
+        f.action(); f.wire->answerCall(0,withReference(toolReply())); f.wire->answerRead(0,resourceReply({uiCreate(QStringLiteral("native"))},60000,QStringLiteral("a2ui://test/other")));
+        QVERIFY(f.processor.model().surface(u"native"));
+        grant.resourceUris.removeLast(); f.binding->setGrants({grant}); f.action(); f.wire->answerCall(1,withReference(uiReply({uiData(QStringLiteral("native"),8)})));
+        QCOMPARE(f.wire->reads.size(),1); QVERIFY(!f.errors.isEmpty());
+        QVERIFY(f.processor.model().surface(u"native")->dataModel().get(JsonPointer::parse(u"/value")).isUndefined());
+    }
+    void reentrantSurfaceReplacementIsNeverOwned()
+    {
+        MessageProcessor ui({Catalog::basic(QStringLiteral("basic"))}); bool replace = true;
+        connect(&ui.model(),&SurfaceGroupModel::surfaceAdded,&ui.model(),[&](SurfaceModel *surface) {
+            if (replace && surface->id() == QLatin1String("native")) { replace = false; ui.model().deleteSurface(u"native"); ui.processMessages(uiCreate(QStringLiteral("native"))); }
+        });
+        McpUiBinding binding(ui); BindingFixture caller; ui.addCatalog(binding.createCatalog());
+        binding.addClient(QStringLiteral("peer"),*caller.client); auto grant = caller.grant(); binding.setGrants({grant});
+        // The caller's catalog must point at this binding, not its fixture binding.
+        MessageProcessor outer({Catalog::basic(QStringLiteral("basic")),binding.createCatalog()}); outer.processMessages(uiCreate(QStringLiteral("s")));
+        grant.surface = outer.model().surface(u"s"); binding.setGrants({grant});
+        grant.surface->dispatchAction({{QStringLiteral("functionCall"),caller.call()}},QStringLiteral("button"),{},QStringLiteral("/"),{},ActivationIntent::UserGesture);
+        caller.wire->answerCall(0,uiReply({uiCreate(QStringLiteral("native")),uiData(QStringLiteral("native"),42)}));
+        auto replacement = ui.model().surface(u"native"); QVERIFY(replacement);
+        QVERIFY(replacement->dataModel().get(JsonPointer::parse(u"/value")).isUndefined());
+        binding.close(); QCOMPARE(ui.model().surface(u"native"),replacement);
+    }
+    void failedHydrationCleansOnlyNewSurfaces()
+    {
+        BindingFixture f; f.allow(); f.action(); f.wire->answerCall(0,uiReply({uiCreate(QStringLiteral("existing"))}));
+        auto invalid = uiMessage(QStringLiteral("updateComponents"),valueJson("{\"surfaceId\":\"fresh\",\"components\":[{\"id\":\"root\",\"component\":\"Unknown\"}]}").toObject());
+        f.action(); f.wire->answerCall(1,uiReply({uiData(QStringLiteral("existing"),7),uiCreate(QStringLiteral("fresh")),invalid}));
+        QVERIFY(!f.processor.model().surface(u"fresh"));
+        QCOMPARE(f.processor.model().surface(u"existing")->dataModel().get(JsonPointer::parse(u"/value")),QJsonValue(7));
+        QVERIFY(!f.errors.isEmpty());
+    }
+    void closeKeepsReplacements()
+    {
+        BindingFixture f; f.allow(); f.action(); f.wire->answerCall(0,uiReply({uiCreate(QStringLiteral("native"))}));
+        f.processor.model().deleteSurface(u"native"); f.processor.processMessages(uiCreate(QStringLiteral("native")));
+        auto replacement = f.processor.model().surface(u"native"); f.binding->close(); QCOMPARE(f.processor.model().surface(u"native"),replacement);
+    }
+    void operationDeadlineIncludesResources()
+    {
+        BindingOptions options; options.callTimeoutMs = 100; BindingFixture f(false,options); f.allow(); f.action();
+        f.wire->answerCall(0,withReference(toolReply())); QCOMPARE(f.wire->reads.size(),1);
+        QTRY_COMPARE(f.binding->pendingOperations(),0); QCOMPARE(f.client->pendingRequests(),0); QVERIFY(!f.errors.isEmpty());
+        for (auto timer : f.binding->findChildren<QTimer *>()) QVERIFY(!timer->isActive());
+        f.wire->answerRead(0,resourceReply({uiCreate(QStringLiteral("late"))})); QVERIFY(!f.processor.model().surface(u"late"));
+    }
+    void independentPathsAndUiResponseOrder()
+    {
+        BindingFixture f; f.allow(); f.action(); f.wire->answerCall(0,uiReply({uiCreate(QStringLiteral("native"))}));
+        f.action({{QStringLiteral("targetDataPath"),QStringLiteral("/answer")}});
+        f.action({{QStringLiteral("targetDataPath"),QStringLiteral("/answer")}});
+        f.action({{QStringLiteral("targetDataPath"),QStringLiteral("/other")}});
+        f.wire->answerCall(2,withReference(uiReply({uiData(QStringLiteral("native"),2)}),QString{}));
+        f.wire->answerCall(3,toolReply(QStringLiteral("independent")));
+        f.wire->answerCall(1,uiReply({uiData(QStringLiteral("native"),1)}));
+        QCOMPARE(f.processor.model().surface(u"native")->dataModel().get(JsonPointer::parse(u"/value")),QJsonValue(1));
+        QCOMPARE(f.data().get(u"/answer").toObject().value(QStringLiteral("toolResult")).toObject().value(QStringLiteral("content")).toArray(),uiReply({uiData(QStringLiteral("native"),2)}).value(QStringLiteral("content")).toArray());
+        QCOMPARE(f.data().get(u"/other").toObject().value(QStringLiteral("text")),QJsonValue(QStringLiteral("independent")));
+    }
+    void failedToolNeverApplies_data()
+    {
+        QTest::addColumn<int>("which"); QTest::newRow("tool-error") << 0; QTest::newRow("interaction") << 1; QTest::newRow("rpc-error") << 2;
+    }
+    void failedToolNeverApplies()
+    {
+        QFETCH(int,which); BindingFixture f; f.allow(); f.action({{QStringLiteral("targetDataPath"),QStringLiteral("/answer")}});
+        auto result = uiReply({uiCreate(QStringLiteral("refused"))});
+        if (which == 0) result.insert(QStringLiteral("isError"),true);
+        if (which == 1) result.insert(QStringLiteral("resultType"),QStringLiteral("input_required"));
+        if (which == 2) emit f.wire->received(json(errorEnvelope(f.wire->calls[0].id,-32603)),{});
+        else f.wire->answerCall(0,result);
+        QVERIFY(!f.processor.model().surface(u"refused")); QVERIFY(f.data().get(u"/answer").isUndefined());
+        QVERIFY(!f.errors.isEmpty()); QCOMPARE(f.binding->pendingOperations(),0);
+    }
+    void resourceNamespaceAndHydrationAuthority()
+    {
+        BindingFixture f; auto grant = f.grant(); grant.allowHydration = false; f.binding->setGrants({grant});
+        f.action(); f.wire->answerCall(0,withReference(toolReply())); QCOMPARE(f.wire->reads.size(),0);
+        grant.allowHydration = true; grant.resourcePrefixes.clear(); f.binding->setGrants({grant});
+        f.action(); f.wire->answerCall(1,withReference(toolReply())); QCOMPARE(f.wire->reads.size(),0);
+        grant.resourceUris = {QStringLiteral("a2ui://test/layout")}; f.binding->setGrants({grant});
+        f.action(); f.wire->answerCall(2,withReference(toolReply())); QCOMPARE(f.wire->reads.size(),1);
+        f.wire->answerRead(0,resourceReply({uiCreate(QStringLiteral("bad"))},60000,QStringLiteral("a2ui://test/ungranted")));
+        QVERIFY(!f.processor.model().surface(u"bad")); QCOMPARE(f.binding->pendingOperations(),0);
+    }
+    void budgetRefusals_data()
+    {
+        QTest::addColumn<int>("which"); QTest::newRow("messages") << 0; QTest::newRow("result") << 1; QTest::newRow("exchange") << 2; QTest::newRow("capacity") << 3; QTest::newRow("resource-count") << 4;
+    }
+    void budgetRefusals()
+    {
+        QFETCH(int,which); BindingOptions options;
+        if (which == 0) options.maxMessages = 1;
+        if (which == 1) options.maxResultBytes = 32;
+        if (which == 2) options.maxExchangeBytes = 512;
+        if (which == 3) options.maxSurfaceOperations = 1;
+        if (which == 4) options.maxResources = 1;
+        BindingFixture f(false,options); f.allow(); f.action();
+        if (which == 3) { f.action(); QCOMPARE(f.wire->calls.size(),1); f.binding->setGrants({}); }
+        else if (which == 4) {
+            auto result = toolReply(); result.insert(QStringLiteral("content"),QJsonArray{typed({uiCreate(QStringLiteral("bad"))}),typed({uiCreate(QStringLiteral("other"))})});
+            f.wire->answerCall(0,result);
+        } else if (which == 2) {
+            f.wire->answerCall(0,withReference(toolReply()));
+            f.wire->answerRead(0,resourceReply({uiCreate(QStringLiteral("bad")),uiData(QStringLiteral("bad"),QString(1024,QLatin1Char('x')))}));
+        } else f.wire->answerCall(0,uiReply({uiCreate(QStringLiteral("bad")),uiData(QStringLiteral("bad"),42)}));
+        QVERIFY(!f.processor.model().surface(u"bad")); QCOMPARE(f.binding->pendingOperations(),0); QCOMPARE(f.client->pendingRequests(),0);
+        QVERIFY(!f.errors.isEmpty());
+    }
+    void cacheEvictionKeepsLiveSurfaces()
+    {
+        BindingOptions options; options.maxTemplateEntries = 1; BindingFixture f(false,options); f.allow();
+        for (int i=0;i<2;++i) {
+            const auto id = QStringLiteral("native%1").arg(i),uri = QStringLiteral("a2ui://test/layout%1").arg(i);
+            f.action(); f.wire->answerCall(i,withReference(toolReply(),uri)); f.wire->answerRead(i,resourceReply({uiCreate(id)},60000,uri));
+        }
+        QVERIFY(f.processor.model().surface(u"native0")); QVERIFY(f.processor.model().surface(u"native1"));
+        f.action(); f.wire->answerCall(2,withReference(toolReply(),QStringLiteral("a2ui://test/layout0"))); QCOMPARE(f.wire->reads.size(),3);
+        f.wire->answerRead(2,resourceReply({uiCreate(QStringLiteral("native0"))},60000,QStringLiteral("a2ui://test/layout0")));
+        QCOMPARE(f.binding->pendingOperations(),0); QVERIFY(f.processor.model().surface(u"native0")); QVERIFY(f.errors.isEmpty());
+    }
+    void reentrantBindingDeletion()
+    {
+        BindingFixture f; f.allow();
+        connect(f.binding.get(),&McpUiBinding::surfaceAvailable,&f.processor.model(),[&] { f.binding.reset(); });
+        f.action(); f.wire->answerCall(0,uiReply({uiCreate(QStringLiteral("native")),uiData(QStringLiteral("native"),42)}));
+        QVERIFY(!f.binding); QVERIFY(!f.processor.model().surface(u"native")); QCOMPARE(f.client->pendingRequests(),0);
+    }
+    void reentrantGrantReplacement()
+    {
+        BindingFixture f; f.allow(ToolGrant::ReadOnlyBackground); auto binding = f.bind();
+        auto lease = f.data().subscribeDynamicValue(f.call({{QStringLiteral("arguments"),QJsonObject{{QStringLiteral("second"),true}}}}),{EvaluationUse::Binding},[&](const Evaluation &value) {
+            if (value.cancelled) f.binding->setGrants({f.grant()});
+        });
+        f.binding->setGrants({}); binding.handle.reset(); lease.handle.reset();
+        f.action(); QCOMPARE(f.wire->calls.size(),3); f.wire->answerCall(2); QCOMPARE(f.binding->pendingOperations(),0);
+    }
+    void legacyResourceNotificationInvalidates()
+    {
+        BindingFixture f(true); f.allow(); f.action(); f.wire->answerCall(0,withReference(toolReply()));
+        f.wire->answerRead(0,resourceReply({uiCreate(QStringLiteral("native"))}));
+        emit f.wire->received(json(QJsonObject{{QStringLiteral("jsonrpc"),QStringLiteral("2.0")},{QStringLiteral("method"),QStringLiteral("notifications/resources/updated")},
+            {QStringLiteral("params"),QJsonObject{{QStringLiteral("uri"),QStringLiteral("a2ui://test/layout")}}}}),{});
+        f.action(); f.wire->answerCall(1,withReference(toolReply())); QCOMPARE(f.wire->reads.size(),2);
+        f.wire->answerRead(1,resourceReply({uiCreate(QStringLiteral("native"))})); QVERIFY(f.errors.isEmpty());
+    }
+    void agentRpcCannotInvokeTool()
+    {
+        BindingFixture f; f.allow(ToolGrant::ReadOnlyBackground); QJsonArray outbound;
+        f.processor.setOutboundListener([&](QJsonObject message) { outbound.append(message); });
+        f.processor.processMessages(uiMessage(QStringLiteral("callRendererFunction"),QJsonObject{
+            {QStringLiteral("surfaceId"),QStringLiteral("s")},{QStringLiteral("functionCallId"),QStringLiteral("inbound")},
+            {QStringLiteral("callFunction"),f.call()}}));
+        QCOMPARE(f.wire->calls.size(),0); QVERIFY(!outbound.isEmpty());
+        auto response = outbound.last().toObject().value(QStringLiteral("rendererFunctionResponse")).toObject();
+        QVERIFY(response.contains(QStringLiteral("error"))); QCOMPARE(response.value(QStringLiteral("functionCallId")).toString(),QStringLiteral("inbound"));
+    }
+    void closeCancelsWorkAndOwnedUi()
+    {
+        BindingFixture f; f.allow(); f.action(); f.wire->answerCall(0,uiReply({uiCreate(QStringLiteral("native"))}));
+        f.action({{QStringLiteral("targetDataPath"),QStringLiteral("/answer")}}); f.client->close();
+        QCOMPARE(f.binding->pendingOperations(),0); QCOMPARE(f.client->pendingRequests(),0);
+        QVERIFY(!f.processor.model().surface(u"native")); QVERIFY(f.surface());
+        f.wire->answerCall(1,uiReply({uiCreate(QStringLiteral("late"))}));
+        QVERIFY(!f.processor.model().surface(u"late")); QVERIFY(f.data().get(u"/answer").isUndefined());
+        QCOMPARE(f.surface()->subscriptionStats().total(),0);
+    }
+    void typedHtmlAppUsesOnlyNotice()
+    {
+        BindingFixture f; f.allow(); f.action();
+        const QJsonObject app{{QStringLiteral("id"),QStringLiteral("root")},{QStringLiteral("component"),QStringLiteral("McpApp")},
+            {QStringLiteral("htmlContent"),QStringLiteral("<script>private source</script>")}};
+        auto creation = uiCreate(QStringLiteral("app")); auto body = creation.value(QStringLiteral("createSurface")).toObject();
+        body.insert(QStringLiteral("components"),QJsonArray{app}); creation.insert(QStringLiteral("createSurface"),body);
+        QSignalSpy notices(f.binding.get(),&McpUiBinding::unsupportedUi); f.wire->answerCall(0,uiReply({creation}));
+        QCOMPARE(notices.size(),1); QVERIFY(!f.processor.model().surface(u"app"));
+        QCOMPARE(f.processor.model().surfaceIds().size(),2);
+        QVERIFY(!f.completions[0].toObject().value(QStringLiteral("unsupportedUi")).toString().contains(QStringLiteral("script")));
+    }
+    void retiredPresentationRecordsAreReleased()
+    {
+        BindingOptions options; options.maxTemplateEntries = 2; BindingFixture f(false,options); f.allow();
+        for (int i=0;i<24;++i) {
+            const auto id = QStringLiteral("retired%1").arg(i),uri = QStringLiteral("a2ui://test/template%1").arg(i);
+            f.action(); f.wire->answerCall(i,withReference(toolReply(),uri)); f.wire->answerRead(i,resourceReply({uiCreate(id)},60000,uri));
+            QCOMPARE(a2ui::mcp::detail::BindingAccess::presentationRecords(*f.binding),(QPair<qsizetype,qsizetype>{1,1}));
+            f.processor.model().deleteSurface(id);
+            QCOMPARE(a2ui::mcp::detail::BindingAccess::presentationRecords(*f.binding),(QPair<qsizetype,qsizetype>{0,0}));
+        }
+        QCOMPARE(f.binding->pendingOperations(),0); QCOMPARE(f.client->pendingRequests(),0); QVERIFY(f.errors.isEmpty());
+    }
+    void htmlFallbackDoesNotRequireNativeHydration()
+    {
+        BindingFixture f; auto grant = f.grant(); grant.allowHydration = false; f.binding->setGrants({grant});
+        QSignalSpy notices(f.binding.get(),&McpUiBinding::unsupportedUi);
+        f.action({{QStringLiteral("targetDataPath"),QStringLiteral("/answer")}});
+        f.wire->answerCall(0,withReference(toolReply(QStringLiteral("plain summary")),QStringLiteral("ui://web/app")));
+        QCOMPARE(notices.size(),1); QCOMPARE(f.wire->reads.size(),0); QCOMPARE(f.processor.model().surfaceIds().size(),1);
+        QCOMPARE(f.data().get(u"/answer").toObject().value(QStringLiteral("text")),QJsonValue(QStringLiteral("plain summary")));
+        QCOMPARE(f.data().get(u"/answer").toObject().value(QStringLiteral("unsupportedUi")),QJsonValue(notices[0][0].toString()));
+        QCOMPARE(f.completions.size(),1); QVERIFY(f.errors.isEmpty());
+    }
+    void addingSurfaceGrantPreservesPendingCall()
+    {
+        BindingFixture f; f.allow(); f.action({{QStringLiteral("targetDataPath"),QStringLiteral("/answer")}});
+        f.processor.processMessages(uiCreate(QStringLiteral("second")));
+        auto a = f.grant(),b = a; b.surface = f.processor.model().surface(u"second");
+        f.binding->setGrants({a,b});
+        QCOMPARE(f.binding->pendingOperations(),1); QVERIFY(f.wire->cancelled.isEmpty());
+        f.wire->answerCall(0,toolReply(QStringLiteral("surface A")));
+        QCOMPARE(f.data().get(u"/answer").toObject().value(QStringLiteral("text")),QJsonValue(QStringLiteral("surface A")));
+        QCOMPARE(f.binding->pendingOperations(),0); QCOMPARE(f.surface()->subscriptionStats().total(),0); QVERIFY(f.errors.isEmpty());
+    }
+    void queuedCallUsesReplacementPredicate()
+    {
+        ClientOptions options; options.limits.inFlight = 1; BindingFixture f(false,{},options);
+        int oldChecks = 0,newChecks = 0; auto grant = f.grant();
+        grant.arguments = [&](const QJsonObject &) { ++oldChecks; return true; }; f.binding->setGrants({grant});
+        auto blocker = f.client->callTool(QStringLiteral("echo"),{},[](Reply) {});
+        f.action({{QStringLiteral("targetDataPath"),QStringLiteral("/answer")}});
+        QCOMPARE(f.wire->calls.size(),1); QCOMPARE(oldChecks,1);
+        grant.arguments = [&](const QJsonObject &) { ++newChecks; return false; }; f.binding->setGrants({grant});
+        QCOMPARE(f.binding->pendingOperations(),1);
+        f.wire->answerCall(0);
+        QCOMPARE(newChecks,1); QCOMPARE(f.wire->calls.size(),1); QCOMPARE(f.binding->pendingOperations(),0);
+        QVERIFY(f.data().get(u"/answer").isUndefined()); QCOMPARE(f.surface()->subscriptionStats().total(),0);
+    }
+    void changedGrantStillCancels_data()
+    {
+        QTest::addColumn<int>("field");
+        const char *names[]{"mode","target-write","hydration","resource-uris","resource-prefixes","removed","surface","tool","client"};
+        for (int i=0;i<9;++i) QTest::newRow(names[i]) << i;
+    }
+    void changedGrantStillCancels()
+    {
+        QFETCH(int,field); BindingFixture f; auto grant = f.grant(); f.binding->setGrants({grant}); f.action();
+        auto secondTransport = std::make_unique<BindingTransport>(); McpClient second(std::move(secondTransport));
+        if (field == 0) grant.mode = ToolGrant::ReadOnlyBackground;
+        if (field == 1) grant.allowTargetWrite = false;
+        if (field == 2) grant.allowHydration = false;
+        if (field == 3) grant.resourceUris.append(QStringLiteral("a2ui://test/extra"));
+        if (field == 4) grant.resourcePrefixes.clear();
+        if (field == 6) { f.processor.processMessages(uiCreate(QStringLiteral("other"))); grant.surface = f.processor.model().surface(u"other"); }
+        if (field == 7) grant.toolName = QStringLiteral("other");
+        if (field == 8) { second.open(); f.binding->addClient(QStringLiteral("second"),second); grant.clientId = QStringLiteral("second"); }
+        f.binding->setGrants(field == 5 ? QList<ToolGrant>{} : QList<ToolGrant>{grant});
+        QCOMPARE(f.binding->pendingOperations(),0); QCOMPARE(f.client->pendingRequests(),0); QCOMPARE(f.wire->cancelled.size(),1);
+        f.wire->answerCall(0,uiReply({uiCreate(QStringLiteral("late"))})); QVERIFY(!f.processor.model().surface(u"late"));
+        QCOMPARE(f.surface()->subscriptionStats().total(),0);
+    }
+    void predicateCanReplaceItselfDuringAdmission()
+    {
+        BindingFixture f; struct Policy { bool allowed = true; }; auto state = std::make_shared<Policy>();
+        std::weak_ptr<Policy> retired = state; bool aliveInside = false; int replacementChecks = 0;
+        auto grant = f.grant(); grant.arguments = [&,state](const QJsonObject &) {
+            auto replacement = f.grant();
+            replacement.arguments = [&](const QJsonObject &) { ++replacementChecks; return true; };
+            f.binding->setGrants({replacement});
+            aliveInside = !retired.expired();
+            return state->allowed;
+        };
+        f.binding->setGrants({grant}); grant.arguments = {}; state.reset();
+        f.action(); QVERIFY(aliveInside); QVERIFY(retired.expired()); QCOMPARE(replacementChecks,1);
+        QCOMPARE(f.wire->calls.size(),1); f.wire->answerCall(0); QVERIFY(f.errors.isEmpty());
+        QCOMPARE(f.binding->pendingOperations(),0); QCOMPARE(f.surface()->subscriptionStats().total(),0);
+    }
+};
+QTEST_GUILESS_MAIN(BindingTest)
+#include "tst_binding.moc"

@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory(prefix='a2ui-mcp-package-') as directory:
     common = ['-G', 'Ninja', f'-DQt6_DIR={args.qt_dir}', f'-DCMAKE_PREFIX_PATH={prefix}']
     run('cmake', '--install', args.build, '--prefix', prefix)
     headers = list(prefix.rglob('*.h'))
-    for private in ('peerlifetime.h', 'invocationticket.h', 'processoraccess.h', 'codec.h', 'ledger.h', 'framing.h', 'stdioaccess.h', 'sse.h'):
+    for private in ('peerlifetime.h', 'invocationticket.h', 'processoraccess.h', 'codec.h', 'ledger.h', 'framing.h', 'stdioaccess.h', 'sse.h', 'nativefunctions.h', 'bindingaccess.h'):
         if any(header.name == private for header in headers):
             raise RuntimeError(f'Internal header installed: {private}')
     (work / 'CMakeLists.txt').write_text('''cmake_minimum_required(VERSION 3.24)
@@ -71,6 +71,7 @@ target_link_libraries(consumer PRIVATE A2ui::Core A2ui::Mcp)
 ''')
         (work / 'main.cpp').write_text('''#include <QCoreApplication>
 #include <mcp/mcpclient.h>
+#include <mcp/mcpuibinding.h>
 #include <mcp/stdiotransport.h>
 #include <mcp/httptransport.h>
 #include <QJsonDocument>
@@ -96,6 +97,11 @@ int main(int argc, char **argv) {
     if (client.state() != a2ui::mcp::McpClient::Ready) return 2;
     a2ui::mcp::StdioTransport process(a2ui::mcp::StdioOptions{});
     a2ui::mcp::HttpTransport http(a2ui::mcp::HttpOptions{});
+    a2ui::MessageProcessor processor;
+    a2ui::mcp::McpUiBinding binding(processor);
+    processor.addCatalog(binding.createCatalog());
+    binding.addClient(QStringLiteral("peer"),client);
+    binding.close();
     client.close();
     return client.state() == a2ui::mcp::McpClient::Closed ? 0 : 1;
 }

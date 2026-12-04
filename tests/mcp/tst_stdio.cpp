@@ -183,6 +183,19 @@ private slots:
         });
         QTRY_COMPARE(callbacks,1); client.close(); QTRY_COMPARE(wire->processId(),0);
     }
+    void admissionRecheckedBeforeFirstByte()
+    {
+        auto transport = std::make_unique<StdioTransport>(options(QStringLiteral("modern"))); auto wire = transport.get();
+        McpClient client(std::move(transport)); client.open(); QTRY_COMPARE(client.state(),McpClient::Ready);
+        int checks = 0,callbacks = 0;
+        auto denied = client.callTool(QStringLiteral("echo"),{},[&](Reply reply) { ++callbacks; QCOMPARE(reply.error.code,Error::Cancelled); },[&] { return ++checks == 1; });
+        QTRY_COMPARE(callbacks,1); QCOMPARE(checks,2);
+        auto accepted = client.callTool(QStringLiteral("echo"),{},[&](Reply reply) {
+            QVERIFY(reply.ok()); QCOMPARE(reply.result.value(QStringLiteral("structuredContent")).toObject().value(QStringLiteral("calls")).toInt(),1); ++callbacks;
+        });
+        QTRY_COMPARE(callbacks,2); QCOMPARE(client.state(),McpClient::Ready);
+        client.close(); QTRY_COMPARE(wire->processId(),0);
+    }
     void shutdownIsAsynchronousAndEscalates()
     {
         auto transport = std::make_unique<StdioTransport>(options(QStringLiteral("stubborn"))); auto wire = transport.get();

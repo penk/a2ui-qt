@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
 // SPDX-License-Identifier: Apache-2.0
 
-#include "testhelpers.h"
+#include "bindinghelpers.h"
 #include <mcp/httptransport.h>
 #include <mcp/codec.h>
 #include <QTcpServer>
@@ -201,12 +201,12 @@ private slots:
             auto call = client.callTool(QStringLiteral("echo"),{{QStringLiteral("value"),value},{QStringLiteral("config"),QJsonObject{{QStringLiteral("enabled"),true},{QStringLiteral("count"),42}}}},[&](Reply result) { QVERIFY(result.ok()); done = true; });
             QTRY_VERIFY(done);
             QCOMPARE(server.requests.last().headers.value("mcp-name"),QByteArray("echo"));
-            QCOMPARE(server.requests.last().headers.value("mcp-param-value"),detail::headerValue(value));
+            QCOMPARE(server.requests.last().headers.value("mcp-param-value"),a2ui::mcp::detail::headerValue(value));
             QCOMPARE(server.requests.last().headers.value("mcp-param-enabled"),QByteArray("true")); QCOMPARE(server.requests.last().headers.value("mcp-param-count"),QByteArray("42"));
         }
         bool done = false; const auto uri = QStringLiteral("test://✓ name");
         auto resource = client.readResource(uri,[&](Reply result) { QVERIFY(result.ok()); done = true; }); QTRY_VERIFY(done);
-        QCOMPARE(server.requests.last().headers.value("mcp-name"),detail::headerValue(uri)); client.close();
+        QCOMPARE(server.requests.last().headers.value("mcp-name"),a2ui::mcp::detail::headerValue(uri)); client.close();
     }
     void fallback_data()
     {
@@ -434,6 +434,36 @@ private slots:
             QCOMPARE(observed(errors).code,Error::AuthenticationError);
         }
         client->close();
+    }
+    void admissionRecheckedAfterCredentials_data()
+    {
+        QTest::addColumn<bool>("resource"); QTest::newRow("tool") << false; QTest::newRow("resource") << true;
+    }
+    void admissionRecheckedAfterCredentials()
+    {
+        QFETCH(bool,resource);
+        const auto original = QSslConfiguration::defaultConfiguration();
+        const auto restore = qScopeGuard([&] { QSslConfiguration::setDefaultConfiguration(original); }); trust();
+        Server server; secure(server); BindingFixture f; f.binding->removeClient(u"peer");
+        bool withdraw = !resource;
+        server.handler = [&](const Server::Request &request) {
+            if (request.method() == QLatin1String("tools/call")) {
+                withdraw = true; Server::result(request,withReference(toolReply()),false); return;
+            }
+            server.ordinary(request,false,false);
+        };
+        auto options = server.options(); bool ready = false;
+        options.bearerToken = [&](const QUrl &) {
+            if (ready && withdraw) f.binding->setGrants({});
+            return QByteArray("fixed-token");
+        };
+        McpClient client(std::make_unique<HttpTransport>(options)); client.open(); QTRY_COMPARE(client.state(),McpClient::Ready);
+        f.binding->addClient(QStringLiteral("http"),client); auto grant = f.grant(); grant.clientId = QStringLiteral("http"); f.binding->setGrants({grant}); ready = true;
+        f.action({{QStringLiteral("arguments"),QJsonObject{{QStringLiteral("value"),QStringLiteral("hello")}}}});
+        QTRY_COMPARE(f.binding->pendingOperations(),0);
+        QTest::qWait(50); QCOMPARE(server.count(QStringLiteral("tools/call")),resource ? 1 : 0);
+        QCOMPARE(server.count(QStringLiteral("resources/read")),0); QCOMPARE(client.pendingRequests(),0);
+        QCOMPARE(client.state(),McpClient::Ready); client.close();
     }
     void proxies_data() { QTest::addColumn<bool>("application"); QTest::newRow("explicit") << false; QTest::newRow("application") << true; }
     void proxies()
