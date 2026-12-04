@@ -31,6 +31,7 @@ struct BindingOptions {
     qsizetype maxMessages = 1000;
     qsizetype maxExchangeBytes = 16 * 1024 * 1024;
     qsizetype maxResultBytes = 1024 * 1024;
+    // Cache budgets divide equally between registered clients (integer shares).
     qsizetype maxTemplateEntries = 100;
     qsizetype maxTemplateBytes = 16 * 1024 * 1024;
     int legacyTemplateTtlMs = 60000;

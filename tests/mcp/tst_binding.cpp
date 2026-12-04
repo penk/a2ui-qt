@@ -4,6 +4,42 @@
 #include "bindinghelpers.h"
 #include <mcp/bindingaccess.h>
 #include <QTimer>
+struct TwoPeerBindingFixture : BindingFixture {
+    BindingTransport *wireB = nullptr;
+    std::unique_ptr<McpClient> clientB;
+    QList<A2uiErrorInfo> errorsB;
+    Subscription errorLeaseB;
+    explicit TwoPeerBindingFixture(BindingOptions options = {}, bool legacy = false)
+        : BindingFixture(legacy,options)
+    {
+        processor.processMessages(uiCreate(QStringLiteral("second")));
+        auto transport = std::make_unique<BindingTransport>(); wireB = transport.get();
+        wireB->descriptor.insert(QStringLiteral("name"),QStringLiteral("echoB"));
+        ClientOptions clientOptions; if (legacy) clientOptions.version = Version::V20251125;
+        clientB = std::make_unique<McpClient>(std::move(transport),clientOptions); clientB->open();
+        if (clientB->state() != McpClient::Ready) qFatal("Second test peer did not open");
+        binding->addClient(QStringLiteral("second"),*clientB);
+        binding->setGrants({grant(),grantB()});
+        errorLeaseB = surfaceB()->errors().subscribe([this](const A2uiErrorInfo &error) { errorsB.append(error); });
+    }
+    ~TwoPeerBindingFixture() { if (binding) binding->close(); }
+    SurfaceModel *surfaceB() { return processor.model().surface(u"second"); }
+    DataContext dataB() { return DataContext(surfaceB()->dataModel(),{},*surfaceB()); }
+    ToolGrant grantB() { auto value = grant(); value.clientId = QStringLiteral("second"); value.toolName = QStringLiteral("echoB"); value.surface = surfaceB(); return value; }
+    bool actionB(QJsonObject args = {}) {
+        return surfaceB()->dispatchAction({{QStringLiteral("functionCall"),call(args,QStringLiteral("echoB"))}},QStringLiteral("button"),{},QStringLiteral("/"),{},ActivationIntent::UserGesture);
+    }
+    a2ui::mcp::detail::BindingPeerRecords records(QStringView id) { return a2ui::mcp::detail::BindingAccess::peerRecords(*binding,id); }
+    void warm(bool second, QString id, QString uri = QStringLiteral("a2ui://test/layout")) {
+        auto wire = second ? wireB : this->wire;
+        const auto calls = wire->calls.size(),reads = wire->reads.size();
+        if (second) actionB(); else action();
+        if (wire->calls.size() != calls+1) qFatal("Test template tool did not dispatch");
+        wire->answerCall(calls,withReference(toolReply(),uri));
+        if (wire->reads.size() != reads+1) qFatal("Test template resource did not dispatch");
+        wire->answerRead(reads,resourceReply({uiCreate(id)},60000,uri));
+    }
+};
 class BindingTest : public QObject {
     Q_OBJECT
 private slots:
@@ -537,6 +573,185 @@ private slots:
         QCOMPARE(f.wire->calls.size(),1); f.wire->answerCall(0); QVERIFY(f.errors.isEmpty());
         QCOMPARE(f.binding->pendingOperations(),0); QCOMPARE(f.surface()->subscriptionStats().total(),0);
     }
+    void toolsChangedKeepsOtherPeerResources()
+    {
+        TwoPeerBindingFixture f;
+        f.warm(false,QStringLiteral("nativeA")); f.warm(true,QStringLiteral("nativeB"));
+        auto quiet = f.processor.model().surface(u"nativeB"); QVERIFY(quiet);
+        const auto slow = QStringLiteral("a2ui://test/slow");
+        f.action(); f.wire->answerCall(1,withReference(toolReply(),slow));
+        f.action(); // An A tool and an A resource must both be cancelled.
+        f.actionB({{QStringLiteral("targetDataPath"),QStringLiteral("/answer")}});
+        f.wireB->answerCall(1,withReference(toolReply(QStringLiteral("B completed")),slow));
+        QCOMPARE(f.records(u"peer").fetches,1); QCOMPARE(f.records(u"second").fetches,1);
+        emit f.wire->received(json(QJsonObject{{QStringLiteral("jsonrpc"),QStringLiteral("2.0")},
+            {QStringLiteral("method"),QStringLiteral("notifications/tools/list_changed")}}),{});
+        QCOMPARE(f.client->state(),McpClient::Ready); QCOMPARE(f.clientB->state(),McpClient::Ready);
+        QCOMPARE(f.records(u"peer").cacheEntries,0); QCOMPARE(f.records(u"peer").cacheBytes,0);
+        QCOMPARE(f.records(u"peer").fetches,0); QCOMPARE(f.records(u"peer").operations,0); QCOMPARE(f.client->pendingRequests(),0);
+        QCOMPARE(f.records(u"second").cacheEntries,1); QCOMPARE(f.records(u"second").fetches,1); QCOMPARE(f.records(u"second").operations,1);
+        QVERIFY(f.wireB->cancelled.isEmpty()); QVERIFY(f.errorsB.isEmpty());
+        f.wireB->answerRead(1,resourceReply({uiCreate(QStringLiteral("slowB"))},60000,slow));
+        QVERIFY(f.processor.model().surface(u"slowB")); QCOMPARE(f.processor.model().surface(u"nativeB"),quiet);
+        QCOMPARE(f.dataB().get(u"/answer").toObject().value(QStringLiteral("text")),QJsonValue(QStringLiteral("B completed")));
+        QCOMPARE(f.records(u"second").cacheEntries,2); QCOMPARE(f.records(u"second").operations,0);
+        f.actionB(); f.wireB->answerCall(2,withReference(toolReply())); QCOMPARE(f.wireB->reads.size(),2);
+        f.action(); f.wire->answerCall(3,withReference(toolReply())); QCOMPARE(f.wire->reads.size(),3);
+        f.wire->answerRead(2,resourceReply({uiCreate(QStringLiteral("nativeA"))}));
+        f.wire->answerRead(1,resourceReply({uiCreate(QStringLiteral("lateA"))},60000,slow));
+        QVERIFY(!f.processor.model().surface(u"lateA")); QVERIFY(f.errorsB.isEmpty());
+        QCOMPARE(f.binding->pendingOperations(),0); QCOMPARE(f.surfaceB()->subscriptionStats().total(),0);
+    }
+    void peerLossKeepsOtherPeerWork_data()
+    {
+        QTest::addColumn<int>("loss");
+        QTest::newRow("closed") << 0; QTest::newRow("failed") << 1;
+        QTest::newRow("destroyed") << 2; QTest::newRow("removed") << 3;
+    }
+    void peerLossKeepsOtherPeerWork()
+    {
+        QFETCH(int,loss); TwoPeerBindingFixture f;
+        f.warm(false,QStringLiteral("nativeA")); f.warm(true,QStringLiteral("nativeB"));
+        auto surface = f.processor.model().surface(u"nativeB"); QVERIFY(surface);
+        f.action(); f.wire->answerCall(1,withReference(toolReply(),QStringLiteral("a2ui://test/slow")));
+        f.actionB({{QStringLiteral("targetDataPath"),QStringLiteral("/answer")}});
+        if (loss == 0) f.client->close();
+        if (loss == 1) emit f.wire->failed({Error::Interrupted,QStringLiteral("Test peer disconnected")});
+        if (loss == 2) f.client.reset();
+        if (loss == 3) f.binding->removeClient(u"peer");
+        QCOMPARE(f.records(u"peer").cacheEntries,0); QCOMPARE(f.records(u"peer").fetches,0); QCOMPARE(f.records(u"peer").operations,0);
+        QVERIFY(!f.processor.model().surface(u"nativeA")); QCOMPARE(f.processor.model().surface(u"nativeB"),surface);
+        QCOMPARE(f.records(u"second").cacheEntries,1); QCOMPARE(f.records(u"second").operations,1); QVERIFY(f.wireB->cancelled.isEmpty());
+        f.wireB->answerCall(1,withReference(toolReply(QStringLiteral("still B"))));
+        QCOMPARE(f.wireB->reads.size(),1); QCOMPARE(f.clientB->state(),McpClient::Ready);
+        QCOMPARE(f.dataB().get(u"/answer").toObject().value(QStringLiteral("text")),QJsonValue(QStringLiteral("still B")));
+        QCOMPARE(f.records(u"second").cacheEntries,1); QCOMPARE(f.records(u"second").operations,0);
+        QVERIFY(f.errorsB.isEmpty()); QCOMPARE(f.surfaceB()->subscriptionStats().total(),0);
+    }
+    void cacheSharesProtectQuietPeer_data()
+    {
+        QTest::addColumn<bool>("bytes"); QTest::addColumn<int>("clients");
+        QTest::newRow("entries-two") << false << 2; QTest::newRow("bytes-two") << true << 2;
+        QTest::newRow("entries-three") << false << 3; QTest::newRow("bytes-three") << true << 3;
+    }
+    void cacheSharesProtectQuietPeer()
+    {
+        QFETCH(bool,bytes); QFETCH(int,clients); BindingOptions options;
+        const auto sample = resourceReply({uiCreate(QStringLiteral("cache-a-0"))},60000,QStringLiteral("a2ui://test/layout0"));
+        const auto size = QJsonDocument(QJsonArray{sample}).toJson(QJsonDocument::Compact).size();
+        if (bytes) options.maxTemplateBytes = clients*2*size;
+        else options.maxTemplateEntries = clients*2;
+        TwoPeerBindingFixture f(options);
+        auto transport = std::make_unique<BindingTransport>(); McpClient third(std::move(transport));
+        if (clients == 3) { third.open(); f.binding->addClient(QStringLiteral("third"),third); }
+        f.warm(true,QStringLiteral("cache-b-0"),QStringLiteral("a2ui://test/layout0"));
+        const auto quietBytes = f.records(u"second").cacheBytes;
+        for (int i=0;i<6;++i) f.warm(false,QStringLiteral("cache-a-%1").arg(i),QStringLiteral("a2ui://test/layout%1").arg(i));
+        QCOMPARE(f.records(u"peer").cacheEntries,2); QCOMPARE(f.records(u"second").cacheEntries,1);
+        QVERIFY(f.records(u"peer").cacheEntries <= options.maxTemplateEntries/clients);
+        QVERIFY(f.records(u"peer").cacheBytes <= options.maxTemplateBytes/clients);
+        QCOMPARE(f.records(u"second").cacheBytes,quietBytes);
+        f.actionB(); f.wireB->answerCall(1,withReference(toolReply(),QStringLiteral("a2ui://test/layout0")));
+        QCOMPARE(f.wireB->reads.size(),1); QVERIFY(f.wireB->cancelled.isEmpty());
+        f.action(); f.wire->answerCall(6,withReference(toolReply(),QStringLiteral("a2ui://test/layout5"))); QCOMPARE(f.wire->reads.size(),6);
+        f.action(); f.wire->answerCall(7,withReference(toolReply(),QStringLiteral("a2ui://test/layout0"))); QCOMPARE(f.wire->reads.size(),7);
+        f.wire->answerRead(6,sample);
+        QVERIFY(f.processor.model().surface(u"cache-b-0")); QVERIFY(f.processor.model().surface(u"cache-a-0"));
+        QCOMPARE(f.binding->pendingOperations(),0); QVERIFY(f.errors.isEmpty()); QVERIFY(f.errorsB.isEmpty());
+    }
+    void registrationRebalancesOnlyCachedData()
+    {
+        BindingOptions options; options.maxTemplateEntries = 4; BindingFixture f(false,options); f.allow();
+        for (int i=0;i<4;++i) {
+            const auto uri = QStringLiteral("a2ui://test/layout%1").arg(i);
+            f.action(); f.wire->answerCall(i,withReference(toolReply(),uri)); f.wire->answerRead(i,resourceReply({uiCreate(QStringLiteral("native%1").arg(i))},60000,uri));
+        }
+        f.action(); const auto slow = QStringLiteral("a2ui://test/slow"); f.wire->answerCall(4,withReference(toolReply(),slow));
+        auto transport = std::make_unique<BindingTransport>(); McpClient second(std::move(transport)); second.open();
+        f.binding->addClient(QStringLiteral("second"),second);
+        auto records = a2ui::mcp::detail::BindingAccess::peerRecords(*f.binding,u"peer");
+        QCOMPARE(records.cacheEntries,2); QCOMPARE(records.fetches,1); QCOMPARE(records.operations,1); QVERIFY(f.wire->cancelled.isEmpty());
+        for (int i=0;i<4;++i) QVERIFY(f.processor.model().surface(QStringLiteral("native%1").arg(i)));
+        f.wire->answerRead(4,resourceReply({uiCreate(QStringLiteral("slow"))},60000,slow));
+        QVERIFY(f.processor.model().surface(u"slow")); QCOMPARE(f.binding->pendingOperations(),0); QVERIFY(f.errors.isEmpty());
+    }
+    void zeroCacheShareStillHydrates_data()
+    {
+        QTest::addColumn<bool>("bytes"); QTest::newRow("entries") << false; QTest::newRow("bytes") << true;
+    }
+    void zeroCacheShareStillHydrates()
+    {
+        QFETCH(bool,bytes); BindingOptions options;
+        if (bytes) options.maxTemplateBytes = 1; else options.maxTemplateEntries = 1;
+        TwoPeerBindingFixture f(options); f.warm(false,QStringLiteral("nativeA")); f.warm(true,QStringLiteral("nativeB"));
+        QCOMPARE(f.records(u"peer").cacheEntries,0); QCOMPARE(f.records(u"second").cacheEntries,0);
+        QCOMPARE(f.records(u"peer").cacheBytes,0); QCOMPARE(f.records(u"second").cacheBytes,0);
+        QVERIFY(f.processor.model().surface(u"nativeA")); QVERIFY(f.processor.model().surface(u"nativeB"));
+        QCOMPARE(f.binding->pendingOperations(),0); QVERIFY(f.errors.isEmpty()); QVERIFY(f.errorsB.isEmpty());
+    }
+    void resourceUpdateIsPeerAndUriScoped()
+    {
+        TwoPeerBindingFixture f({},true); const auto warm = QStringLiteral("a2ui://test/warm"),slow = QStringLiteral("a2ui://test/slow");
+        f.warm(false,QStringLiteral("nativeA"),warm); f.warm(true,QStringLiteral("nativeB"),warm);
+        f.action(); f.wire->answerCall(1,withReference(toolReply(),slow));
+        f.actionB(); f.wireB->answerCall(1,withReference(toolReply(),slow));
+        emit f.wire->received(json(QJsonObject{{QStringLiteral("jsonrpc"),QStringLiteral("2.0")},
+            {QStringLiteral("method"),QStringLiteral("notifications/resources/updated")},
+            {QStringLiteral("params"),QJsonObject{{QStringLiteral("uri"),slow}}}}),{});
+        QCOMPARE(f.records(u"peer").cacheEntries,1); QCOMPARE(f.records(u"peer").fetches,0);
+        QCOMPARE(f.records(u"second").cacheEntries,1); QCOMPARE(f.records(u"second").fetches,1); QVERIFY(f.wireB->cancelled.isEmpty());
+        f.wireB->answerRead(1,resourceReply({uiCreate(QStringLiteral("slowB"))},60000,slow));
+        QVERIFY(f.processor.model().surface(u"slowB"));
+        f.action(); f.wire->answerCall(2,withReference(toolReply(),warm)); QCOMPARE(f.wire->reads.size(),2);
+        f.actionB(); f.wireB->answerCall(2,withReference(toolReply(),warm)); QCOMPARE(f.wireB->reads.size(),2);
+        QVERIFY(f.errorsB.isEmpty()); QCOMPARE(f.binding->pendingOperations(),0);
+    }
+    void explicitInvalidationStillClearsAllPeers()
+    {
+        TwoPeerBindingFixture f; f.warm(false,QStringLiteral("nativeA")); f.warm(true,QStringLiteral("nativeB"));
+        const auto slow = QStringLiteral("a2ui://test/slow");
+        f.action(); f.wire->answerCall(1,withReference(toolReply(),slow));
+        f.actionB(); f.wireB->answerCall(1,withReference(toolReply(),slow));
+        f.binding->invalidateTemplates();
+        QCOMPARE(f.records(u"peer").cacheEntries,0); QCOMPARE(f.records(u"second").cacheEntries,0);
+        QCOMPARE(f.records(u"peer").fetches,0); QCOMPARE(f.records(u"second").fetches,0);
+        QCOMPARE(f.binding->pendingOperations(),0); QCOMPARE(f.client->pendingRequests(),0); QCOMPARE(f.clientB->pendingRequests(),0);
+        QVERIFY(!f.errors.isEmpty()); QVERIFY(!f.errorsB.isEmpty());
+        QVERIFY(f.processor.model().surface(u"nativeA")); QVERIFY(f.processor.model().surface(u"nativeB"));
+        for (auto timer : f.binding->findChildren<QTimer *>()) QVERIFY(!timer->isActive());
+    }
+    void otherPeerCanDisconnectDuringSurfaceCreation()
+    {
+        TwoPeerBindingFixture f; f.warm(false,QStringLiteral("nativeA"));
+        connect(&f.processor.model(),&SurfaceGroupModel::surfaceAdded,&f.processor.model(),[&](SurfaceModel *surface) {
+            if (surface->id() == QLatin1String("nativeB")) f.client->close();
+        });
+        f.warm(true,QStringLiteral("nativeB"));
+        QVERIFY(!f.processor.model().surface(u"nativeA")); QVERIFY(f.processor.model().surface(u"nativeB"));
+        QCOMPARE(f.records(u"second").cacheEntries,1); QCOMPARE(f.records(u"second").operations,0);
+        QCOMPARE(a2ui::mcp::detail::BindingAccess::presentationRecords(*f.binding),(QPair<qsizetype,qsizetype>{1,1}));
+        QVERIFY(f.errorsB.isEmpty()); QCOMPARE(f.clientB->state(),McpClient::Ready);
+    }
+    void peerLossPreservesOtherPeersLatestWrite()
+    {
+        TwoPeerBindingFixture f; auto b = f.grantB(); b.surface = f.surface(); f.binding->setGrants({f.grant(),b});
+        f.action({{QStringLiteral("targetDataPath"),QStringLiteral("/answer")}});
+        f.surface()->dispatchAction({{QStringLiteral("functionCall"),f.call({{QStringLiteral("targetDataPath"),QStringLiteral("/answer")}},QStringLiteral("echoB"))}},QStringLiteral("button"),{},QStringLiteral("/"),{},ActivationIntent::UserGesture);
+        QCOMPARE(f.records(u"second").operations,1); f.client->close();
+        f.wireB->answerCall(0,toolReply(QStringLiteral("B latest")));
+        QCOMPARE(f.data().get(u"/answer").toObject().value(QStringLiteral("text")),QJsonValue(QStringLiteral("B latest")));
+        QCOMPARE(f.binding->pendingOperations(),0); QCOMPARE(f.surface()->subscriptionStats().total(),0);
+    }
+    void peerRefreshKeepsReentrantCurrentCalls()
+    {
+        BindingFixture f; f.allow(); f.action(); f.wire->answerCall(0,withReference(toolReply())); bool retry = true;
+        auto changes = f.surface()->errors().subscribe([&](const A2uiErrorInfo &) { if (retry) { retry = false; f.action(); } });
+        QVERIFY(f.client->refreshTools());
+        QCOMPARE(f.wire->calls.size(),2); QCOMPARE(f.binding->pendingOperations(),1);
+        QCOMPARE(a2ui::mcp::detail::BindingAccess::peerRecords(*f.binding,u"peer").operations,1);
+        f.wire->answerCall(1); QCOMPARE(f.binding->pendingOperations(),0); QCOMPARE(f.completions.size(),1);
+    }
+
 };
 QTEST_GUILESS_MAIN(BindingTest)
 #include "tst_binding.moc"

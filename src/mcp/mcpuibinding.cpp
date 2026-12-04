@@ -9,6 +9,7 @@
 #include <QElapsedTimer>
 #include <QJsonDocument>
 #include <QPointer>
+#include <QSet>
 #include <QThread>
 #include <QTimer>
 #include <QUuid>
@@ -95,12 +96,7 @@ struct McpUiBinding::Private : std::enable_shared_from_this<Private> {
     QElapsedTimer clock;
     QPointer<QTimer> timer;
     QString noticePrefix = QStringLiteral("mcpNotice") + QUuid::createUuid().toString(QUuid::Id128);
-    struct Peer {
-        QString id;
-        QPointer<McpClient> client;
-        quint64 identity = 0, epoch = 0;
-        QList<QMetaObject::Connection> connections;
-    };
+    struct Peer;
     struct Grant {
         ToolGrant config;
         InvocationOrigin origin;
@@ -137,6 +133,17 @@ struct McpUiBinding::Private : std::enable_shared_from_this<Private> {
         RequestHandle request;
         QMap<quint64,std::function<void(QString,ResourceDocument)>> waiters;
     };
+    struct Peer {
+        QString id;
+        QPointer<McpClient> client;
+        quint64 identity = 0, epoch = 0;
+        QList<QMetaObject::Connection> connections;
+        QMap<QString,CacheEntry> cache;
+        QStringList lru;
+        qsizetype cacheBytes = 0;
+        QMap<QString,std::shared_ptr<Fetch>> fetches;
+        QSet<quint64> operations;
+    };
     struct Probe { QString id; QList<QPointer<SurfaceModel>> additions; };
     struct Latest { InvocationOrigin origin; QString path; quint64 id; };
     QMap<QString,std::shared_ptr<Peer>> peers;
@@ -144,10 +151,6 @@ struct McpUiBinding::Private : std::enable_shared_from_this<Private> {
     QMap<quint64,std::shared_ptr<Operation>> operations;
     QMap<QString,Owned> owned;
     QMap<QString,Installation> installed;
-    QMap<QString,CacheEntry> cache;
-    QStringList lru;
-    qsizetype cacheBytes = 0;
-    QMap<QString,std::shared_ptr<Fetch>> fetches;
     QList<std::shared_ptr<Probe>> probes;
     QList<Latest> latest;
     Private(McpUiBinding *o, MessageProcessor &p, BindingOptions opts)
@@ -191,11 +194,18 @@ struct McpUiBinding::Private : std::enable_shared_from_this<Private> {
     }
     QString key(const Peer &peer, const QString &uri) const { return QString::number(peer.identity) + QLatin1Char(':') + QString::number(peer.epoch) + QLatin1Char(':') + uri; }
     QString installKey(const Peer &peer, const QString &uri) const { return QString::number(peer.identity) + QLatin1Char(':') + uri; }
-    void forgetCache(const QString &entry)
+    qsizetype cacheEntryShare() const { return options.maxTemplateEntries / qMax(qsizetype(1),peers.size()); }
+    qsizetype cacheByteShare() const { return options.maxTemplateBytes / qMax(qsizetype(1),peers.size()); }
+    void forgetCache(Peer &peer, const QString &entry)
     {
-        auto it = cache.find(entry);
-        if (it != cache.end()) { cacheBytes -= it->document.bytes; cache.erase(it); }
-        lru.removeAll(entry);
+        auto it = peer.cache.find(entry);
+        if (it != peer.cache.end()) { peer.cacheBytes -= it->document.bytes; peer.cache.erase(it); }
+        peer.lru.removeAll(entry);
+    }
+    void trimCache(Peer &peer, qsizetype entries = 0, qsizetype bytes = 0)
+    {
+        while (!peer.lru.isEmpty() && (peer.cache.size()+entries > cacheEntryShare()
+            || bytes > cacheByteShare()-peer.cacheBytes)) forgetCache(peer,peer.lru.first());
     }
     void prunePresentation()
     {
@@ -211,35 +221,42 @@ struct McpUiBinding::Private : std::enable_shared_from_this<Private> {
             if (!live) installed.remove(entry);
         }
     }
-    void clearCache()
+    QList<std::shared_ptr<Fetch>> takeCache(Peer &peer)
     {
-        cache.clear(); lru.clear(); cacheBytes = 0;
-        const auto pending = std::exchange(fetches,{});
+        peer.cache.clear(); peer.lru.clear(); peer.cacheBytes = 0;
+        return std::exchange(peer.fetches,{}).values();
+    }
+    void cancelFetches(const QList<std::shared_ptr<Fetch>> &pending, const QString &reason)
+    {
         for (const auto &request : pending) {
             request->request.cancel();
-            for (const auto &waiter : std::exchange(request->waiters,{})) waiter(QStringLiteral("MCP resource cache invalidated"),{});
+            for (const auto &waiter : std::exchange(request->waiters,{})) waiter(reason,{});
         }
     }
-    void invalidateResource(const Peer &peer, const QString &uri)
+    void clearCache()
+    {
+        QList<std::shared_ptr<Fetch>> pending;
+        for (const auto &peer : peers) pending.append(takeCache(*peer));
+        cancelFetches(pending,QStringLiteral("MCP resource cache invalidated"));
+    }
+    void invalidateResource(Peer &peer, const QString &uri)
     {
         const auto entry = key(peer,uri);
-        forgetCache(entry);
-        if (auto request = fetches.take(entry)) {
-            request->request.cancel();
-            for (const auto &waiter : std::exchange(request->waiters,{})) waiter(QStringLiteral("MCP resource changed"),{});
-        }
+        forgetCache(peer,entry);
+        if (auto request = peer.fetches.take(entry))
+            cancelFetches({request},QStringLiteral("MCP resource changed"));
     }
     void finish(const std::shared_ptr<Operation> &op, QString error = {}, bool cancelled = false)
     {
         if (!op->active) return;
         op->active = false;
-        operations.remove(op->id);
+        operations.remove(op->id); op->peer->operations.remove(op->id);
         arm();
         latest.erase(std::remove_if(latest.begin(),latest.end(),[&](const Latest &item) { return item.id == op->id; }),latest.end());
-        const auto pendingFetches = fetches.values();
+        const auto pendingFetches = op->peer->fetches.values();
         for (const auto &fetch : pendingFetches) {
             fetch->waiters.remove(op->id);
-            if (fetch->waiters.isEmpty()) { fetches.remove(fetch->key); fetch->request.cancel(); }
+            if (fetch->waiters.isEmpty()) { op->peer->fetches.remove(fetch->key); fetch->request.cancel(); }
         }
         op->request.cancel();
         if (auto result = op->deferred.lock()) {
@@ -270,9 +287,10 @@ struct McpUiBinding::Private : std::enable_shared_from_this<Private> {
     }
     void peerChanged(const std::shared_ptr<Peer> &peer, bool withdraw)
     {
+        const auto pending = peer->operations;
         ++peer->epoch;
-        clearCache();
-        for (const auto &op : operations.values()) if (op->peer == peer) finish(op,QStringLiteral("MCP client changed"));
+        cancelFetches(takeCache(*peer),QStringLiteral("MCP resource cache invalidated"));
+        for (auto id : pending) if (auto op = operations.value(id)) finish(op,QStringLiteral("MCP client changed"));
         if (withdraw) removeOwned(peer->identity);
     }
     void shutdown()
@@ -283,7 +301,7 @@ struct McpUiBinding::Private : std::enable_shared_from_this<Private> {
         grants.clear();
         for (const auto &op : operations.values()) finish(op,{},true);
         for (const auto &peer : peers) for (auto connection : peer->connections) QObject::disconnect(connection);
-        peers.clear(); clearCache(); removeOwned();
+        clearCache(); peers.clear(); removeOwned();
     }
     QJsonArray decodeUi(const QString &text, bool &html)
     {
@@ -446,21 +464,22 @@ struct McpUiBinding::Private : std::enable_shared_from_this<Private> {
     {
         if (!uriAllowed(op->grant,uri)) reject("MCP UI resource is not granted");
         const auto cacheKey = key(*op->peer,uri);
-        auto cached = cache.find(cacheKey);
-        if (cached != cache.end() && cached->expires > clock.elapsed()) {
+        auto &peer = *op->peer;
+        auto cached = peer.cache.find(cacheKey);
+        if (cached != peer.cache.end() && cached->expires > clock.elapsed()) {
             for (const auto &contentUri : cached->document.uris)
                 if (!uriAllowed(op->grant,contentUri)) reject("Cached resource URI is not granted");
-            lru.removeAll(cacheKey); lru.append(cacheKey); done({},cached->document); return;
+            peer.lru.removeAll(cacheKey); peer.lru.append(cacheKey); done({},cached->document); return;
         }
-        forgetCache(cacheKey);
-        if (auto pending = fetches.value(cacheKey)) { pending->waiters.insert(op->id,std::move(done)); return; }
+        forgetCache(peer,cacheKey);
+        if (auto pending = peer.fetches.value(cacheKey)) { pending->waiters.insert(op->id,std::move(done)); return; }
         auto request = std::make_shared<Fetch>(); request->key = cacheKey; request->uri = uri; request->peer = op->peer; request->epoch = op->epoch;
-        request->waiters.insert(op->id,std::move(done)); fetches.insert(cacheKey,request);
+        request->waiters.insert(op->id,std::move(done)); peer.fetches.insert(cacheKey,request);
         auto weak = weak_from_this();
         request->request = op->peer->client->readResource(uri,[weak,request](Reply reply) {
             auto self = weak.lock();
-            if (!self || !self->owner || !self->active || self->fetches.value(request->key) != request) return;
-            self->fetches.remove(request->key);
+            if (!self || !self->owner || !self->active || request->peer->fetches.value(request->key) != request) return;
+            request->peer->fetches.remove(request->key);
             QString failure;
             ResourceDocument document;
             try {
@@ -486,11 +505,11 @@ struct McpUiBinding::Private : std::enable_shared_from_this<Private> {
                 }
                 const auto ttl = request->peer->client->serverInfo().version == Version::V20260728
                     ? reply.result.value(QStringLiteral("ttlMs")).toInteger() : self->options.legacyTemplateTtlMs;
-                if (document.bytes <= self->options.maxTemplateBytes && ttl > 0) {
-                    while (!self->lru.isEmpty() && (self->cache.size() >= self->options.maxTemplateEntries
-                        || document.bytes > self->options.maxTemplateBytes-self->cacheBytes)) self->forgetCache(self->lru.first());
-                    self->cache.insert(request->key,{document,self->clock.elapsed()+qMin<qint64>(ttl,86400000)});
-                    self->lru.append(request->key); self->cacheBytes += document.bytes;
+                if (self->cacheEntryShare() > 0 && document.bytes <= self->cacheByteShare() && ttl > 0) {
+                    auto &peer = *request->peer;
+                    self->trimCache(peer,1,document.bytes);
+                    peer.cache.insert(request->key,{document,self->clock.elapsed()+qMin<qint64>(ttl,86400000)});
+                    peer.lru.append(request->key); peer.cacheBytes += document.bytes;
                 }
             } catch (...) { failure = QStringLiteral("MCP resource validation failed"); }
             const auto waiters = std::exchange(request->waiters,{});
@@ -500,14 +519,14 @@ struct McpUiBinding::Private : std::enable_shared_from_this<Private> {
             }
         },[weak,request] {
             auto self = weak.lock();
-            if (!self || !self->owner || !self->active || self->fetches.value(request->key) != request) return false;
+            if (!self || !self->owner || !self->active || request->peer->fetches.value(request->key) != request) return false;
             for (auto id : request->waiters.keys()) {
                 auto op = self->operations.value(id);
                 if (op && self->live(op) && self->uriAllowed(op->grant,request->uri)) return true;
             }
             return false;
         });
-        if (fetches.value(request->key) != request) request->request.cancel();
+        if (peer.fetches.value(request->key) != request) request->request.cancel();
     }
     void resourcesNext(const std::shared_ptr<Operation> &op, qsizetype index)
     {
@@ -622,7 +641,7 @@ struct McpUiBinding::Private : std::enable_shared_from_this<Private> {
             if (auto self = weak.lock()) if (auto op = self->operations.value(id)) self->finish(op,{},true);
         });
         op->deferred = deferred;
-        operations.insert(op->id,op); arm();
+        operations.insert(op->id,op); peer->operations.insert(op->id); arm();
         if (!target.isEmpty()) {
             latest.erase(std::remove_if(latest.begin(),latest.end(),[&](const Latest &item) { return item.path == target && item.origin.sameSurface(op->origin); }),latest.end());
             latest.append({op->origin,target,op->id});
@@ -658,6 +677,12 @@ QPair<qsizetype,qsizetype> detail::BindingAccess::presentationRecords(const McpU
 {
     return {binding.d->owned.size(),binding.d->installed.size()};
 }
+detail::BindingPeerRecords detail::BindingAccess::peerRecords(const McpUiBinding &binding, QStringView id)
+{
+    const auto peer = binding.d->peers.value(id.toString());
+    if (!peer) return {};
+    return {peer->cache.size(),peer->cacheBytes,peer->fetches.size(),peer->operations.size()};
+}
 McpUiBinding::~McpUiBinding() { auto self = d; self->owner.clear(); self->shutdown(); }
 Catalog McpUiBinding::createCatalog() const
 {
@@ -686,7 +711,11 @@ void McpUiBinding::addClient(QString id, McpClient &client)
     if (!self->active || id.isEmpty() || id.toUtf8().size() > 256 || self->peers.contains(id) || client.thread() != thread()) throw A2uiStateError(QStringLiteral("Invalid MCP client registration"));
     for (const auto &peer : self->peers) if (peer->client == &client) throw A2uiStateError(QStringLiteral("MCP client already registered"));
     auto peer = std::make_shared<Private::Peer>(); peer->id = id; peer->client = &client; peer->identity = ++self->sequence;
-    self->peers.insert(id,peer); auto weak = std::weak_ptr<Private>(self);
+    self->peers.insert(id,peer);
+    // Host registration changes the equal cache shares. Rebalance cached data
+    // only; pending reads and installed surfaces remain live.
+    for (const auto &registered : self->peers) self->trimCache(*registered);
+    auto weak = std::weak_ptr<Private>(self);
     peer->connections.append(connect(&client,&McpClient::stateChanged,this,[weak,peer](McpClient::State state) {
         if (auto self = weak.lock(); self && state != McpClient::Ready) self->peerChanged(peer,state == McpClient::Closed || state == McpClient::Failed);
     }));

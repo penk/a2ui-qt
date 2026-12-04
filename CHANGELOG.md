@@ -12,6 +12,9 @@
   and Streamable HTTP using MCP 2026-07-28 or 2025-11-25.
 - UI actions can call MCP tools with host grants and display A2UI resources
   from MCP servers.
+- MCP servers keep separate resource caches and pending reads; one server
+  changing tools or disconnecting leaves other servers' UI work intact. Cache
+  space divides equally between registered clients.
 
 ## 0.2.0
 
