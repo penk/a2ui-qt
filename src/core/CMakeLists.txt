@@ -21,7 +21,7 @@ include(validation/CMakeLists.txt)
 include(catalog/functions/CMakeLists.txt)
 
 # Functions and the validator list their own sources.
-target_sources(A2uiCore PRIVATE catalog/catalog.cpp catalog/catalog.h
+target_sources(A2uiCore PRIVATE catalog/catalog.cpp catalog/catalog.h catalog/deferredfunctionresult.cpp catalog/deferredfunctionresult.h
     processing/peerlifetime.cpp processing/peerlifetime.h processing/surface.cpp processing/surface.h processing/componentgraph.cpp processing/componentgraph.h processing/actions.cpp processing/agentcalls.cpp processing/agentcalls.h processing/rpchandler.cpp processing/rpchandler.h processing/rpc_timer.cpp processing/messageprocessor.cpp processing/messageprocessor.h
     expressions/evaluation.h common/activation.cpp common/activation.h)
 

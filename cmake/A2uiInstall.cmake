@@ -89,7 +89,7 @@ set(A2UI_PUBLIC_HEADERS
     core/common/errors.h core/common/limits.h core/common/reactive.h core/common/activation.h
     core/datamodel/jsonpointer.h core/datamodel/datamodel.h core/datamodel/datacontext.h
     core/expressions/evaluation.h core/expressions/expression.h
-    core/catalog/catalog.h core/validation/schema.h
+    core/catalog/catalog.h core/catalog/deferredfunctionresult.h core/validation/schema.h
     core/processing/messageprocessor.h core/processing/surface.h core/processing/rpchandler.h
     core/resolution/node.h core/resolution/componentnode.h core/resolution/childlistmodel.h
     core/resolution/noderesolver.h core/resolution/nodeaction.h core/resolution/resolvedbinding.h

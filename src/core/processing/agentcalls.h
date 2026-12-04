@@ -24,12 +24,40 @@ struct AgentCallState {
     ~AgentCallState() { if (onDestroy) onDestroy(); }
     std::shared_ptr<void> retained, request;
 };
+struct DeferredCallState {
+    QByteArray key;
+    std::shared_ptr<DeferredFunctionResult> result;
+    std::shared_ptr<void> retained, request;
+    bool reported = false;
+    ~DeferredCallState() { if (result) result->cancel(); }
+};
 struct EvaluationMemory {
-    struct Completed { QJsonValue value; std::shared_ptr<void> retained; };
+    bool released = false;
+    bool retainActions = true;
+    quint64 nextWalk = 0;
+    struct Completed { QJsonValue value; std::shared_ptr<void> retained; quint64 walk = 0; };
     std::map<QString, std::shared_ptr<AgentCallState>> calls;
     std::map<QString, std::shared_ptr<void>> positions;
     std::map<QString, Completed> completed;
+    std::map<QString, std::shared_ptr<DeferredCallState>> deferredCalls;
 };
+namespace detail {
+// Only the live binding lends its memory slot for one synchronous evaluation.
+// Host-facing EvaluationOptions remain ordinary values without owner borrows.
+struct EvaluationMemoryAccess {
+    static Evaluation resolve(const DataContext &, QJsonValue, EvaluationOptions,
+        std::shared_ptr<EvaluationMemory> &memorySlot, const bool &memoryReleased);
+};
+}
+// Remove ownership before cancellation: host callbacks may re-enter evaluation.
+inline void cancelDeferredCalls(EvaluationMemory &memory) {
+    memory.released = true;
+    const auto retired = std::exchange(memory.deferredCalls, {});
+    for (const auto &[position, entry] : retired) {
+        Q_UNUSED(position);
+        entry->result->cancel();
+    }
+}
 struct AgentCallCache {
     AgentFunctionCaller caller;
     quint64 generation = 0;

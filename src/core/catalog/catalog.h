@@ -5,6 +5,7 @@
 #include <a2uicore_export.h>
 #include <core/validation/schema.h>
 #include <core/common/reactive.h>
+#include "deferredfunctionresult.h"
 #include <QJsonObject>
 #include <QVariant>
 #include <optional>
@@ -13,9 +14,9 @@
 namespace a2ui {
 class DataContext;
 struct FunctionInvocationContext;
-using FunctionResult = std::variant<QJsonValue, std::shared_ptr<StateSource<QJsonValue>>>;
+using FunctionResult = std::variant<QJsonValue, std::shared_ptr<StateSource<QJsonValue>>, std::shared_ptr<DeferredFunctionResult>>;
 /// Called synchronously on the owning thread. Context is borrowed only until return.
-/// Copy JSON or QString snapshots for deferred work. Return a StateSource for live results.
+/// Copy JSON or QString snapshots for deferred work. Return a StateSource for live results, or a fresh DeferredFunctionResult for one settlement.
 /// Host exceptions are contained by evaluation and reported as execution errors.
 using FunctionImplementation = std::function<FunctionResult(const QJsonObject &, FunctionInvocationContext &)>;
 enum class PropertyKind { Literal, DynamicString, DynamicNumber, DynamicBoolean, DynamicStringList,

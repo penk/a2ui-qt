@@ -13,6 +13,8 @@ struct EvaluationMemory;
 struct PropertyPlan;
 class Catalog;
 struct AgentCallState;
+class DeferredFunctionResult;
+struct DeferredCallState;
 enum class AgentCallStatus { Pending, Answered, Failed, Cancelled };
 enum class EvaluationUse { Binding, Check, Action, OneShot, TemplatePart, AgentCall };
 enum class Caller { Renderer, Agent };
@@ -55,6 +57,8 @@ struct Evaluation {
     QMap<QString, std::shared_ptr<StateSource<QJsonValue>>> streams;
     std::map<QString, std::weak_ptr<AgentCallState>> agentCalls;
     QMap<QString, std::shared_ptr<StateSource<AgentCallStatus>>> agentStreams;
+    QMap<QString, std::weak_ptr<DeferredCallState>> deferredCalls;
+    QMap<QString, std::shared_ptr<DeferredFunctionResult>> deferredStreams;
     bool operator==(const Evaluation &other) const {
         return value == other.value && dependencies == other.dependencies && pending == other.pending && cancelled == other.cancelled && failure == other.failure
             && defaultValidationMessage == other.defaultValidationMessage;

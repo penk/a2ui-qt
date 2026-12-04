@@ -8,6 +8,7 @@
 #include <core/datamodel/datacontext.h>
 #include <core/common/activation.h>
 #include <QDateTime>
+#include <QJsonArray>
 
 namespace a2ui {
 struct ActionContinuation : std::enable_shared_from_this<ActionContinuation> {
@@ -28,16 +29,19 @@ struct ActionContinuation : std::enable_shared_from_this<ActionContinuation> {
     std::shared_ptr<EvaluationMemory> memory;
     std::vector<StateSubscription<QJsonValue>> waiting;
     std::vector<StateSubscription<AgentCallStatus>> agentWaiting;
+    std::vector<StateSubscription<DeferredFunctionOutcome>> deferredWaiting;
     std::shared_ptr<void> wireLease;
     std::vector<std::shared_ptr<void>> contextLeases;
     void clearWaiting() {
-        if (const auto surface = lifetime.lock()) surface->actionSubscriptions -= qsizetype(waiting.size() + agentWaiting.size());
-        waiting.clear(); agentWaiting.clear();
+        if (const auto surface = lifetime.lock()) surface->actionSubscriptions -= qsizetype(waiting.size() + agentWaiting.size() + deferredWaiting.size());
+        waiting.clear(); agentWaiting.clear(); deferredWaiting.clear();
     }
     explicit ActionContinuation(DataContext d, ReactiveScheduler s) : data(std::move(d)), scheduler(std::move(s)) {}
     void finish() {
         if (std::exchange(finished, true)) return;
-        clearWaiting(); memory.reset(); DataContext::releaseText(current); current = {};
+        clearWaiting();
+        if (const auto retired = std::exchange(memory, {})) cancelDeferredCalls(*retired);
+        DataContext::releaseText(current); current = {};
         wireLease.reset(); contextLeases.clear(); event = {}; context = {}; function = {}; metadata = {}; completion = {};
         if (auto surface = lifetime.lock()) surface->actions.erase(id);
     }
@@ -72,6 +76,23 @@ struct ActionContinuation : std::enable_shared_from_this<ActionContinuation> {
         }
         current = std::move(next);
         if (!current.pending) return true;
+        if (!memory->retainActions) {
+            const auto waiting = std::count_if(surface->actions.begin(), surface->actions.end(), [](const auto &entry) {
+                return entry.second->memory && entry.second->memory->retainActions;
+            });
+            if (waiting >= limits::WaitingActions)
+                throw RpcLimitError(QStringLiteral("Waiting action limit exceeded"));
+            // Pure synchronous actions keep their existing limits. Charge all
+            // frozen snapshots only once the invocation actually needs to wait.
+            for (auto &[position, completed] : memory->completed)
+                completed.retained = retainActionValue(surface,
+                    QJsonObject{{QStringLiteral("position"), position}, {QStringLiteral("value"), completed.value}});
+            if (!context.isEmpty()) contextLeases.push_back(retainActionValue(surface, context));
+            memory->retainActions = true;
+        }
+        if (!wireLease) wireLease = retainActionValue(surface,
+            QJsonObject{{QStringLiteral("event"), event}, {QStringLiteral("function"), function},
+                        {QStringLiteral("source"), source}, {QStringLiteral("metadata"), QJsonValue::fromVariant(metadata)}});
         struct Setup {
             bool &flag;
             explicit Setup(bool &f) : flag(f) { flag = true; }
@@ -83,6 +104,7 @@ struct ActionContinuation : std::enable_shared_from_this<ActionContinuation> {
             Setup settingUp(setup);
             std::vector<StateSubscription<QJsonValue>> nextWaiting;
             std::vector<StateSubscription<AgentCallStatus>> nextAgents;
+            std::vector<StateSubscription<DeferredFunctionOutcome>> nextDeferred;
             const auto streams = current.streams;
             const auto agents = current.agentStreams;
             for (const auto &stream : streams) {
@@ -106,9 +128,24 @@ struct ActionContinuation : std::enable_shared_from_this<ActionContinuation> {
                 cancelled |= stream->value() == AgentCallStatus::Cancelled;
                 settled |= stream->value() != AgentCallStatus::Pending;
             }
+            const auto deferred = current.deferredStreams;
+            for (const auto &stream : deferred) {
+                nextDeferred.push_back(stream->subscribe([weak = weak_from_this()](const DeferredFunctionOutcome &outcome) {
+                    if (auto self = weak.lock(); self && !self->setup) {
+                        if (outcome.status == DeferredFunctionStatus::Cancelled) self->finish();
+                        else self->dirty();
+                    }
+                }, [weak = weak_from_this()] {
+                    if (auto self = weak.lock()) self->abortOverflow();
+                }));
+                if (finished || !surface->owner) return false;
+                cancelled |= stream->outcome().status == DeferredFunctionStatus::Cancelled;
+                settled |= stream->outcome().status != DeferredFunctionStatus::Pending;
+            }
+            deferredWaiting = std::move(nextDeferred);
             waiting = std::move(nextWaiting);
             agentWaiting = std::move(nextAgents);
-            surface->actionSubscriptions += qsizetype(waiting.size() + agentWaiting.size());
+            surface->actionSubscriptions += qsizetype(waiting.size() + agentWaiting.size() + deferredWaiting.size());
         }
         if (cancelled) {
             finish();
@@ -152,9 +189,13 @@ struct ActionContinuation : std::enable_shared_from_this<ActionContinuation> {
         while (step < entries.size()) {
             const auto key = entries[step];
             if (!evaluate(event.value(QStringLiteral("context")).toObject().value(key), QStringLiteral("Action event context entry '%1' is invalid: ").arg(key))) return;
-            if (memory) contextLeases.push_back(retainActionValue(surface, current.value));
+            if (memory && memory->retainActions) contextLeases.push_back(retainActionValue(surface, current.value));
             context.insert(key, current.value); ++step;
-            if (memory) memory = std::make_shared<EvaluationMemory>();
+            if (memory) {
+                const bool retaining = memory->retainActions;
+                memory = std::make_shared<EvaluationMemory>();
+                memory->retainActions = retaining;
+            }
         }
         QJsonValue message;
         if (event.contains(QStringLiteral("userMessage"))) {
@@ -183,6 +224,22 @@ void finishSurfaceActions(SurfaceLifetime &surface) {
     const auto actions = surface.actions;
     for (const auto &[id, action] : actions) { Q_UNUSED(id); action->finish(); }
 }
+// Actions containing calls need snapshots before the first effect executes.
+// Literal/path event actions do not need call memory.
+static bool containsFunctionCall(QJsonValue value, qsizetype &visits, int depth = 0)
+{
+    if (++visits > limits::EvaluationVisits || depth > limits::ExpressionDepth) return true;
+    if (value.isObject()) {
+        const auto object = value.toObject();
+        if (object.contains(QStringLiteral("@call"))) return true;
+        for (const auto &child : object)
+            if (containsFunctionCall(child, visits, depth + 1)) return true;
+    } else if (value.isArray()) {
+        for (const auto &child : value.toArray())
+            if (containsFunctionCall(child, visits, depth + 1)) return true;
+    }
+    return false;
+}
 bool SurfaceModel::dispatchAction(QJsonObject payload, QString source, ActionDispatchOptions options, QString scope, std::optional<qsizetype> index, ActivationIntent intent)
 {
     if (m_disposed) return false;
@@ -208,7 +265,7 @@ bool SurfaceModel::dispatchAction(QJsonObject payload, QString source, ActionDis
         }
         const DataContext data(m_data, JsonPointer::parse(scope), *this, index);
         const bool routed = data.canRoute(payload);
-        const auto waiting = std::count_if(lifetime->actions.begin(), lifetime->actions.end(), [](const auto &entry) { return bool(entry.second->memory); });
+        const auto waiting = std::count_if(lifetime->actions.begin(), lifetime->actions.end(), [](const auto &entry) { return entry.second->memory && entry.second->memory->retainActions; });
         if (routed && waiting >= limits::WaitingActions) { error(QStringLiteral("Waiting action limit exceeded"), QStringLiteral("EXPRESSION_ERROR")); return false; }
         auto continuation = std::make_shared<ActionContinuation>(data, m_scheduler);
         if (lifetime->capturePeer) continuation->peerCurrent = lifetime->capturePeer();
@@ -217,7 +274,11 @@ bool SurfaceModel::dispatchAction(QJsonObject payload, QString source, ActionDis
         continuation->id = ++lifetime->nextAction;
         continuation->event = event; continuation->entries = event.value(QStringLiteral("context")).toObject().keys();
         continuation->function = payload.value(QStringLiteral("functionCall"));
-        if (routed) continuation->memory = std::make_shared<EvaluationMemory>();
+        qsizetype visits = 0;
+        if (routed || containsFunctionCall(payload, visits)) {
+            continuation->memory = std::make_shared<EvaluationMemory>();
+            continuation->memory->retainActions = routed;
+        }
         try { if (routed) continuation->wireLease = retainActionValue(lifetime, QJsonObject{{QStringLiteral("payload"), payload}, {QStringLiteral("source"), continuation->source}, {QStringLiteral("metadata"), QJsonValue::fromVariant(continuation->metadata)}}); }
         catch (const A2uiError &e) { error(e.info().message, QStringLiteral("EXPRESSION_ERROR")); return false; }
         lifetime->actions[continuation->id] = continuation;

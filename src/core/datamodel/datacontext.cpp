@@ -11,6 +11,7 @@
 #include <core/processing/agentcalls.h>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QVarLengthArray>
 #include <map>
 #include <type_traits>
 
@@ -145,6 +146,26 @@ std::shared_ptr<const Catalog> DataContext::resolveFunctionCatalog(std::optional
     if (const auto life = m_surface.lock(); life && life->owner) return life->owner->resolveCatalog(id);
     throw A2uiCatalogError(QStringLiteral("No surface catalog context"));
 }
+bool InvocationOrigin::active() const
+{
+    const auto lifetime = m_lifetime.lock();
+    return lifetime && lifetime->owner;
+}
+bool InvocationOrigin::sameSurface(const InvocationOrigin &other) const
+{
+    const std::weak_ptr<SurfaceLifetime> empty;
+    const bool present = m_lifetime.owner_before(empty) || empty.owner_before(m_lifetime);
+    return present && !m_lifetime.owner_before(other.m_lifetime) && !other.m_lifetime.owner_before(m_lifetime);
+}
+InvocationOrigin DataContext::invocationOrigin() const
+{
+    InvocationOrigin origin;
+    if (const auto lifetime = m_surface.lock(); lifetime && lifetime->owner) {
+        origin.m_id = lifetime->owner->id();
+        origin.m_lifetime = lifetime;
+    }
+    return origin;
+}
 HostFunctions DataContext::invocationHost() const
 {
     if (m_agent) return m_agent->host;
@@ -171,7 +192,7 @@ StateSubscription<QJsonValue> DataContext::subscribe(QStringView text, std::func
 FunctionInvocationContext::FunctionInvocationContext(DataContext context, EvaluationOptions options,
         std::optional<QString> catalogId, std::function<QJsonValue(QStringView)> reader,
         std::function<QJsonValue(QJsonValue)> formatter, HostFunctions &host)
-    : data(std::move(context)), evaluation(std::move(options)), resolvedCatalogId(std::move(catalogId)),
+    : data(std::move(context)), origin(data.invocationOrigin()), evaluation(std::move(options)), resolvedCatalogId(std::move(catalogId)),
       m_read(std::move(reader)), m_interpolate(std::move(formatter)), m_host(host)
 {
 }
@@ -203,15 +224,51 @@ public:
     bool executed = false;
     qsizetype visits = 0;
     qsizetype unsettled = 0;
+    quint64 walk = 0;
     QString site;
+    struct PendingPosition { QStringView key; const PendingPosition *parent; };
+    const PendingPosition *pendingSite = nullptr;
+    std::optional<QJsonValue> callRoot;
+    std::shared_ptr<EvaluationMemory> *memorySlot = nullptr;
+    const bool *memoryReleased = nullptr;
     int templateDepth = 0;
     QString agentArgumentFunction;
     bool deferred = false;
     RpcHandle delivery;
-    Evaluator(DataContext context, std::shared_ptr<SurfaceLifetime> surface, EvaluationOptions evaluation)
-        : data(std::move(context)), lifetime(std::move(surface)), options(std::move(evaluation)) {}
+    Evaluator(DataContext context, std::shared_ptr<SurfaceLifetime> surface, EvaluationOptions evaluation,
+              std::shared_ptr<EvaluationMemory> *slot, const bool *released)
+        : data(std::move(context)), lifetime(std::move(surface)), options(std::move(evaluation)),
+          memorySlot(slot), memoryReleased(released) {
+        if (options.memory && options.use == EvaluationUse::Action) walk = ++options.memory->nextWalk;
+    }
+    bool released() const {
+        // A path/literal cannot call host code or release its own binding.
+        return (options.memory && options.memory->released)
+            || (executed && memoryReleased && *memoryReleased);
+    }
+    bool canAcquire() const { return memorySlot && !released(); }
+    void acquireMemory() {
+        if (!canAcquire()) return;
+        if (!*memorySlot) *memorySlot = std::make_shared<EvaluationMemory>();
+        options.memory = *memorySlot;
+    }
     template<class F> QJsonValue at(QStringView key, F &&operation) {
-        if (!options.memory) return operation();
+        if (!options.memory) {
+            if (!canAcquire()) return operation();
+            // Borrow keys on the stack. Ordinary bindings build no position
+            // strings and allocate no call memory, including local functions.
+            const PendingPosition frame{key, pendingSite};
+            pendingSite = &frame;
+            struct Restore {
+                Evaluator &owner;
+                const PendingPosition *parent;
+                ~Restore() {
+                    owner.pendingSite = parent;
+                    if (owner.options.memory) owner.site = owner.pendingPosition();
+                }
+            } restore{*this, frame.parent};
+            return operation();
+        }
         const auto length = site.size();
         struct Restore { QString &site; qsizetype size; ~Restore() { site.resize(size); } } restore{site, length};
         site += QLatin1Char('/');
@@ -219,16 +276,33 @@ public:
         site += segment;
         return operation();
     }
+    QString pendingPosition() const {
+        QVarLengthArray<QStringView, 32> keys;
+        for (auto frame = pendingSite; frame; frame = frame->parent) keys.append(frame->key);
+        QString position;
+        for (auto it = keys.crbegin(); it != keys.crend(); ++it) {
+            position += QLatin1Char('/');
+            auto segment = it->toString();
+            segment.replace(QLatin1Char('~'), QStringLiteral("~0")).replace(QLatin1Char('/'), QStringLiteral("~1"));
+            position += segment;
+        }
+        return position;
+    }
     std::optional<QJsonValue> remembered(QStringView suffix) const {
         if (options.use != EvaluationUse::Action || !options.memory) return {};
         const auto found = options.memory->completed.find(site + suffix.toString());
-        return found == options.memory->completed.end() ? std::nullopt : std::optional<QJsonValue>(found->second.value);
+        // Only a resumed walk reuses completed work. Multiple synchronous
+        // context reads/interpolations in this walk must remain fresh.
+        return found == options.memory->completed.end() || found->second.walk == walk
+            ? std::nullopt : std::optional<QJsonValue>(found->second.value);
     }
     QJsonValue remember(QStringView suffix, QJsonValue value) {
         if (options.use == EvaluationUse::Action && options.memory) {
             const auto position = site + suffix.toString();
-            auto retained = retainActionValue(lifetime, QJsonObject{{QStringLiteral("position"), position}, {QStringLiteral("value"), value}});
-            options.memory->completed.insert_or_assign(position, EvaluationMemory::Completed{value, std::move(retained)});
+            auto retained = options.memory->retainActions
+                ? retainActionValue(lifetime, QJsonObject{{QStringLiteral("position"), position}, {QStringLiteral("value"), value}})
+                : std::shared_ptr<void>{};
+            options.memory->completed.insert_or_assign(position, EvaluationMemory::Completed{value, std::move(retained), walk});
         }
         return value;
     }
@@ -336,6 +410,10 @@ public:
     {
         if (++visits > limits::EvaluationVisits || depth > limits::ExpressionDepth) throw EvaluationRefusal(QStringLiteral("Evaluation depth/work limit exceeded"));
         if (result.failure) return QJsonValue(QJsonValue::Null);
+        if (released()) {
+            ++unsettled; result.cancelled = true;
+            return QJsonValue(QJsonValue::Null);
+        }
         const auto before = unsettled;
         if (value.isArray()) {
             auto array = value.toArray();
@@ -478,9 +556,47 @@ public:
         }
         for (const auto &v : object) preflight(v, depth + 1);
     }
+    QJsonValue deferredValue(std::shared_ptr<DeferredCallState> entry, const QString &name) {
+        if (options.memory) result.deferredCalls[site] = entry;
+        const auto outcome = entry->result->outcome();
+        if (outcome.status == DeferredFunctionStatus::Pending) {
+            if (!options.memory || options.caller == Caller::Agent || templateDepth
+                || options.use == EvaluationUse::TemplatePart || options.use == EvaluationUse::OneShot) {
+                entry->result->cancel();
+                throw EvaluationRefusal(QStringLiteral("Function '%1' returned a pending result; this evaluation cannot wait").arg(name));
+            }
+            result.pending = true; ++unsettled;
+            result.deferredStreams.insert(site, entry->result);
+            return QJsonValue(QJsonValue::Null);
+        }
+        if (outcome.status == DeferredFunctionStatus::Cancelled) {
+            if (options.caller == Caller::Agent) throw A2uiExpressionError(QStringLiteral("Function was cancelled"));
+            ++unsettled; result.cancelled = true;
+            return QJsonValue(QJsonValue::Null);
+        }
+        if (outcome.status == DeferredFunctionStatus::Error) {
+            ++unsettled;
+            A2uiErrorInfo info{QStringLiteral("ExpressionError"),
+                options.use == EvaluationUse::Action ? QStringLiteral("EXECUTION_ERROR") : QStringLiteral("EXPRESSION_ERROR"),
+                outcome.error.isEmpty() ? QStringLiteral("An error occurred during function execution.") : outcome.error,
+                {}, {}, {}, {}};
+            result.failure = info;
+            if (!std::exchange(entry->reported, true) && options.caller != Caller::Agent && surface()) surface()->report(info);
+            return QJsonValue(QJsonValue::Null);
+        }
+        if (options.caller == Caller::Agent && !outcome.value.isUndefined())
+            rpcJsonBytes(outcome.value, limits::RpcAnswerBytes);
+        if (options.memory && options.use != EvaluationUse::Action && !entry->retained)
+            entry->retained = DataContext::retainAnswer(lifetime, outcome.value);
+        return produced(remember(u"/call", outcome.value));
+    }
     QJsonValue call(const QJsonObject &call, int depth, const QList<QPair<QString, Expr>> *arguments = nullptr, std::optional<QString> templateCatalog = {})
     {
-        const auto callPosition = site;
+        auto callPosition = site;
+        if (released()) {
+            ++unsettled; result.cancelled = true;
+            return QJsonValue(QJsonValue::Null);
+        }
         if (const auto cached = remembered(u"/call")) return *cached;
         const auto before = unsettled;
         const auto name = call.value(QStringLiteral("@call")).toString();
@@ -560,6 +676,7 @@ public:
             return eval(args, depth + 1);
         }).toObject();
         if (unsettled != before || result.failure) return QJsonValue(QJsonValue::Null);
+        if (options.memory) callPosition = site;
         const auto catalogId = catalog->api().id();
         if (!implementation) {
             try {
@@ -595,6 +712,29 @@ public:
             return produced(entry->result.value);
         }
         const auto identity = catalogId + QLatin1Char('\n') + name + QLatin1Char('\n') + QString::fromUtf8(QJsonDocument(resolved).toJson(QJsonDocument::Compact));
+        if (options.memory) {
+            const auto deferredKey = identity.toUtf8();
+            const auto found = options.memory->deferredCalls.find(callPosition);
+            if (found != options.memory->deferredCalls.end() && found->second->key == deferredKey)
+                return deferredValue(found->second, name);
+            if (options.remoteSnapshot && found != options.memory->deferredCalls.end()) {
+                // A press reads the mounted invocation. Changed arguments have
+                // no answer yet; do not dispatch a replacement from a snapshot.
+                result.pending = true; ++unsettled;
+                return QJsonValue(QJsonValue::Null);
+            }
+            // Detach the superseded operation before invoking cancellation hooks.
+            if (!options.remoteSnapshot && found != options.memory->deferredCalls.end()) {
+                auto retired = std::move(found->second);
+                options.memory->deferredCalls.erase(found);
+                retired->result->cancel();
+                if (options.memory->released) {
+                    ++unsettled; result.cancelled = true;
+                    return QJsonValue(QJsonValue::Null);
+                }
+                if (lifetime && !surface()) throw A2uiStateError(QStringLiteral("Surface disposed"));
+            }
+        }
         auto host = data.invocationHost();
         FunctionInvocationContext context{data, options, catalogId,
             [this](QStringView path) { return at(QStringLiteral("invoke/read/") + path.toString(), [&] { return read(path); }); },
@@ -608,6 +748,11 @@ public:
             }, host};
         // Repeated identical stream calls share one snapshot in this evaluation.
         if (const auto existing = result.streams.value(identity)) { result.defaultValidationMessage = catalog->defaultValidationMessage(name); return produced(existing->value()); }
+        // Only a deferred result needs the pre-call snapshot. Keeping the
+        // implicitly shared root here catches writes before subscriptions exist
+        // without allocating a path-value map for synchronous bindings.
+        if (!options.memory && !callRoot && canAcquire())
+            callRoot = data.get(u"/");
         executed = true;
         auto returned = (*implementation)(resolved, context);
         if (const auto failure = data.agentFailure()) throw A2uiRpcError(*failure);
@@ -615,6 +760,32 @@ public:
         if (auto *literal = std::get_if<QJsonValue>(&returned)) {
             if (options.caller == Caller::Agent && !literal->isUndefined()) rpcJsonBytes(*literal, limits::RpcAnswerBytes);
             return produced(remember(u"/call", *literal));
+        }
+        if (auto *pending = std::get_if<std::shared_ptr<DeferredFunctionResult>>(&returned)) {
+            if (!*pending) throw A2uiExpressionError(QStringLiteral("Null deferred function result: ") + name);
+            auto entry = std::make_shared<DeferredCallState>();
+            entry->result = *pending;
+            if (!options.memory && options.caller == Caller::Renderer && !templateDepth
+                && options.use != EvaluationUse::TemplatePart && options.use != EvaluationUse::OneShot
+                && canAcquire()) {
+                acquireMemory();
+                site = pendingPosition();
+                callPosition = site;
+                if (callRoot) result.pathValues.insert(JsonPointer{}, *callRoot);
+            }
+            entry->key = identity.toUtf8();
+            if ((lifetime && !surface()) || (released())) {
+                entry->result->cancel();
+                ++unsettled; result.cancelled = true;
+                return QJsonValue(QJsonValue::Null);
+            }
+            if (options.memory && !options.remoteSnapshot)
+                entry->request = options.use == EvaluationUse::Action
+                    ? retainActionValue(lifetime, QJsonObject{{QStringLiteral("position"), callPosition}, {QStringLiteral("key"), identity}})
+                    : DataContext::retainAnswer(lifetime, QJsonObject{{QStringLiteral("position"), callPosition}, {QStringLiteral("key"), identity}});
+            if (options.memory && !options.remoteSnapshot)
+                options.memory->deferredCalls[callPosition] = entry;
+            return deferredValue(entry, name);
         }
         auto stream = std::get<std::shared_ptr<StateSource<QJsonValue>>>(returned);
         if (!stream) throw A2uiExpressionError(QStringLiteral("Null function stream: ") + name);
@@ -627,13 +798,23 @@ public:
 }
 Evaluation DataContext::resolveDynamicValue(QJsonValue value, EvaluationOptions options) const
 {
+    return evaluateDynamicValue(std::move(value), std::move(options), nullptr, nullptr);
+}
+Evaluation detail::EvaluationMemoryAccess::resolve(const DataContext &data, QJsonValue value,
+        EvaluationOptions options, std::shared_ptr<EvaluationMemory> &slot, const bool &released)
+{
+    return data.evaluateDynamicValue(std::move(value), std::move(options), &slot, &released);
+}
+Evaluation DataContext::evaluateDynamicValue(QJsonValue value, EvaluationOptions options,
+        std::shared_ptr<EvaluationMemory> *memorySlot, const bool *memoryReleased) const
+{
     const auto lifetime = m_surface.lock();
     detail::EvaluationPassScope pass(lifetime);
     if (m_agent) { options.caller = Caller::Agent; options.use = EvaluationUse::AgentCall; options.userActivated = false; options.memory.reset(); }
     if (options.use == EvaluationUse::OneShot) options.memory.reset();
     UserActivationScope activation(options.caller == Caller::Renderer && options.use == EvaluationUse::Action
                                    && options.userActivated && UserActivationScope::active());
-    Evaluator evaluator(*this, lifetime, options);
+    Evaluator evaluator(*this, lifetime, options, memorySlot, memoryReleased);
     const auto reportFailure = [&](const A2uiErrorInfo &info, bool textLimit = false) {
         if (!evaluator.surface() || options.caller == Caller::Agent) return;
         if (textLimit) {
@@ -676,9 +857,12 @@ Evaluation DataContext::resolveDynamicValue(QJsonValue value, EvaluationOptions 
         releaseText(evaluator.result);
         reportFailure(info);
     }
-    if (evaluator.result.failure) {
+    if (options.memory != evaluator.options.memory)
+        options.memory = evaluator.options.memory; // Acquired during this walk.
+    if (evaluator.result.failure || (evaluator.result.cancelled && !evaluator.result.deferredCalls.empty())) {
         evaluator.result.pending = false;
         evaluator.result.agentStreams.clear();
+        evaluator.result.deferredStreams.clear();
     }
     if (options.memory && !options.remoteSnapshot) {
         // A stopped walk says nothing about an unreached failure's identity.
@@ -691,6 +875,18 @@ Evaluation DataContext::resolveDynamicValue(QJsonValue value, EvaluationOptions 
         std::erase_if(options.memory->positions, [&](const auto &entry) {
             return !options.memory->calls.contains(entry.first);
         });
+    }
+    if (options.memory && !options.remoteSnapshot) {
+        std::vector<std::shared_ptr<DeferredCallState>> retired;
+        std::erase_if(options.memory->deferredCalls, [&](const auto &entry) {
+            const bool pending = entry.second->result->outcome().status == DeferredFunctionStatus::Pending;
+            if ((!evaluator.result.failure && !evaluator.result.cancelled
+                 && evaluator.result.deferredCalls.contains(entry.first))
+                || (!pending && evaluator.result.deferredCalls.contains(entry.first))) return false;
+            retired.push_back(entry.second);
+            return true;
+        });
+        for (const auto &entry : retired) entry->result->cancel();
     }
     if (m_agent && evaluator.result.failure && (!m_agent->failure || evaluator.result.failure->code == QLatin1String("INVALID_FUNCTION_CALL"))) m_agent->failure = evaluator.result.failure;
     evaluator.result.callMemory = options.memory;
@@ -706,8 +902,10 @@ struct Binding : detail::Slot, std::enable_shared_from_this<Binding> {
     std::function<void(const Evaluation &)> callback;
     std::map<QString, StateSubscription<QJsonValue>> paths, streams;
     std::map<QString, StateSubscription<AgentCallStatus>> agentStreams;
+    using DeferredSubscriptions = std::map<QString, StateSubscription<DeferredFunctionOutcome>>;
+    std::unique_ptr<DeferredSubscriptions> deferredStreams;
     QMap<QString, std::shared_ptr<StateSource<QJsonValue>>> sources;
-    bool settingUp = true;
+    bool settingUp = true, memoryReleased = false;
     Binding(DataContext d, ReactiveScheduler s, QJsonValue e, EvaluationOptions o, std::function<void(const Evaluation &)> cb)
         : data(std::move(d)), scheduler(std::move(s)), expression(std::move(e)), options(o), callback(std::move(cb)) {}
     void dirty() {
@@ -718,12 +916,15 @@ struct Binding : detail::Slot, std::enable_shared_from_this<Binding> {
         clear();
     }
     void clear() {
+        memoryReleased = true;
         paths.clear();
         streams.clear();
         agentStreams.clear();
+        deferredStreams.reset();
         sources.clear();
         functionLeases = 0;
         if (options.memory) {
+            cancelDeferredCalls(*options.memory);
             options.memory->calls.clear();
             options.memory->positions.clear();
             options.memory->completed.clear();
@@ -736,7 +937,7 @@ struct Binding : detail::Slot, std::enable_shared_from_this<Binding> {
         if (!active) return;
         UserActivationScope activation(false);
         DataContext::releaseText(current);
-        auto next = data.resolveDynamicValue(expression, options);
+        auto next = detail::EvaluationMemoryAccess::resolve(data, expression, options, options.memory, memoryReleased);
         struct Release {
             Evaluation &value;
             ~Release() { DataContext::releaseText(value); }
@@ -748,6 +949,8 @@ struct Binding : detail::Slot, std::enable_shared_from_this<Binding> {
             if (status == AgentCallStatus::Answered || status == AgentCallStatus::Failed)
                 refreshAgain = true;
         }
+        for (const auto &source : std::as_const(next.deferredStreams))
+            if (source->outcome().status != DeferredFunctionStatus::Pending) refreshAgain = true;
         struct Setup {
             bool &flag;
             explicit Setup(bool &f) : flag(f) { flag = true; }
@@ -779,6 +982,24 @@ struct Binding : detail::Slot, std::enable_shared_from_this<Binding> {
                     }));
                 if (!active) return;
             }
+            if (!next.deferredStreams.isEmpty() || deferredStreams) {
+                if (!deferredStreams) deferredStreams = std::make_unique<DeferredSubscriptions>();
+                DeferredSubscriptions addedDeferred;
+                for (auto it = next.deferredStreams.begin(); it != next.deferredStreams.end(); ++it) {
+                    if (!deferredStreams->contains(it.key()) || current.deferredStreams.value(it.key()) != it.value())
+                        addedDeferred.emplace(it.key(), it.value()->subscribe([weak = weak_from_this()](const DeferredFunctionOutcome &) {
+                            if (auto b = weak.lock()) b->dirty();
+                        }));
+                    if (!active) return;
+                }
+                for (const auto &[key, subscription] : addedDeferred) {
+                    Q_UNUSED(subscription);
+                    deferredStreams->erase(key);
+                }
+                deferredStreams->merge(addedDeferred);
+                std::erase_if(*deferredStreams, [&](const auto &entry) { return !next.deferredStreams.contains(entry.first); });
+                if (deferredStreams->empty()) deferredStreams.reset();
+            }
             paths.merge(addedPaths);
             for (const auto &[key, subscription] : addedStreams) {
                 Q_UNUSED(subscription);
@@ -794,7 +1015,7 @@ struct Binding : detail::Slot, std::enable_shared_from_this<Binding> {
             std::erase_if(paths, [&](const auto &entry) { return !next.dependencies.paths.contains(JsonPointer::parse(entry.first)); });
             std::erase_if(streams, [&](const auto &entry) { return !next.streams.contains(entry.first); });
             sources = next.streams;
-            functionLeases = qsizetype(streams.size() + agentStreams.size());
+            functionLeases = qsizetype(streams.size() + agentStreams.size() + (deferredStreams ? deferredStreams->size() : 0));
             for (auto it = next.pathValues.begin(); it != next.pathValues.end(); ++it)
                 if (data.get(it.key().toString()) != it.value()) refreshAgain = true;
         }

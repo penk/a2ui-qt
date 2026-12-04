@@ -6,12 +6,26 @@
 #include <core/expressions/evaluation.h>
 #include <optional>
 namespace a2ui {
+namespace detail { struct EvaluationMemoryAccess; }
 class SurfaceModel;
 class Catalog;
 class MessageProcessor;
 enum class PropertyKind;
 struct SurfaceLifetime;
 struct HostFunctions;
+/// Copyable weak surface identity. An ID reused by a new surface is a different origin.
+/// All queries run on the owner thread; this handle never retains a surface.
+class A2UICORE_EXPORT InvocationOrigin {
+public:
+    InvocationOrigin() = default;
+    QString surfaceId() const { return m_id; }
+    bool active() const;
+    bool sameSurface(const InvocationOrigin &) const;
+private:
+    friend class DataContext;
+    QString m_id;
+    std::weak_ptr<SurfaceLifetime> m_lifetime;
+};
 // Scoped data access and evaluation retain weak model and surface lifetimes.
 class A2UICORE_EXPORT DataContext {
 public:
@@ -19,6 +33,7 @@ public:
     DataContext(DataModel &, JsonPointer scope, SurfaceModel &, std::optional<qsizetype> templateIndex = {});
     std::shared_ptr<const Catalog> resolveFunctionCatalog(std::optional<QString>) const;
     HostFunctions invocationHost() const;
+    InvocationOrigin invocationOrigin() const;
     std::optional<A2uiErrorInfo> agentFailure() const;
     void recordAgentFailure(const A2uiErrorInfo &) const;
     JsonPointer path() const { return m_scope; }
@@ -45,6 +60,9 @@ public:
     [[nodiscard]] StateSubscription<QJsonValue> subscribe(QStringView, std::function<void(QJsonValue)>) const;
 private:
     friend class MessageProcessor;
+    friend struct detail::EvaluationMemoryAccess;
+    Evaluation evaluateDynamicValue(QJsonValue, EvaluationOptions,
+        std::shared_ptr<EvaluationMemory> *memorySlot, const bool *memoryReleased) const;
     struct AgentContext;
     std::shared_ptr<const AgentContext> m_agent;
     void configureAgent(QMap<QString, std::shared_ptr<const Catalog>>, std::optional<QString>, HostFunctions);
@@ -59,6 +77,8 @@ private:
 struct A2UICORE_EXPORT FunctionInvocationContext {
     /// Copyable scoped weak model handle. Retaining it does not retain the model.
     DataContext data;
+    /// Owned weak origin snapshot, safe to copy for deferred work.
+    InvocationOrigin origin;
     /// Invocation settings for this synchronous call.
     EvaluationOptions evaluation;
     /// Owned catalog ID snapshot for this invocation.

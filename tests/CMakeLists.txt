@@ -147,7 +147,7 @@ add_subdirectory(viewer)
 add_subdirectory(transport)
 add_subdirectory(e2e)
 
-foreach(name rpc-lifetime rpc-evaluation rpc-strength api-core)
+foreach(name rpc-lifetime rpc-evaluation rpc-strength api-core deferred-functions)
     string(REPLACE "-" "_" source ${name})
     qt_add_executable(tst-${name} unit/tst_${source}.cpp)
     target_link_libraries(tst-${name} PRIVATE A2uiCore Qt6::Test)
