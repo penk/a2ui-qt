@@ -224,7 +224,7 @@ supported.
 | ✅ | CMake package, shared and static builds |
 | ✅ | API reference |
 | ✅ | macOS (Qt 6.11) and Linux on arm64 and x86-64 (Qt 6.8) |
-| ✅ | Raspberry Pi 5 with the official touch display, under Wayland and EGLFS (Qt 6.8) |
+| ✅ | [Raspberry Pi 5](docs/raspberry-pi.md) with the official touch display, under Wayland and EGLFS (Qt 6.8) |
 | 🚧 | Optional Qt Graphs backend ([Qt 6.8.2 leaks under sanitizers](docs/dependencies.md#qt-graphs)) |
 | ⬜ | Action context entries evaluated in the order the agent wrote them |
 | ⬜ | Catalog export |
@@ -240,6 +240,7 @@ supported.
 - [Host appearance](docs/theming.md)
 - [Dependencies](docs/dependencies.md)
 - [Packaging and static builds](docs/packaging.md)
+- [Raspberry Pi 5](docs/raspberry-pi.md)
 - [Custom catalogs](docs/custom-catalogs.md)
 - [Host control](docs/host-control.md)
 - [Function calls](docs/rpc.md)
