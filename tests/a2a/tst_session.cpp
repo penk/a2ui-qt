@@ -272,10 +272,13 @@ private slots:
             Server::respond(r, Server::rpc(r, message({textPart(QStringLiteral("plain"))})));
         };
         MessageProcessor p; A2aSession session(p, server.options()); QSignalSpy done(&session, &A2aSession::turnFinished);
+        QList<A2aSession::State> completionStates;
+        connect(&session, &A2aSession::turnFinished, &server, [&](const QString &, A2aSession::Outcome) { completionStates.append(session.state()); });
         session.open(); QTRY_COMPARE(session.state(), A2aSession::Ready);
         const auto first = session.sendText(QStringLiteral("first")); const auto second = session.sendText(QStringLiteral("second"));
         QVERIFY(!first.isEmpty()); QVERIFY(!second.isEmpty()); QTRY_COMPARE(done.size(), 2);
         QCOMPARE(done[0][0].toString(), first); QCOMPARE(done[1][0].toString(), second); QCOMPARE(server.requests.size(), 3);
+        QCOMPARE(completionStates, (QList<A2aSession::State>{A2aSession::Streaming, A2aSession::Ready}));
     }
     void failures_data()
     {

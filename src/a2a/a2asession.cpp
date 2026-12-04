@@ -18,6 +18,7 @@
 #include <QThread>
 #include <QTimer>
 #include <QUuid>
+#include <algorithm>
 #include <array>
 #include <deque>
 
@@ -720,7 +721,13 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
         else if (out.state == QLatin1String("canceled")) result = Cancelled;
         else if (out.state == QLatin1String("rejected")) result = Rejected;
         if (next != InputRequired) promptSurfaces.clear();
-        if (next == Ready) setTask({});
+        if (next == Ready) {
+            setTask({});
+            // A completed turn may have queued another primary request (including
+            // Core error feedback). Don't publish an idle state between them.
+            if (std::any_of(queue.begin(), queue.end(), [](const Output &queued) { return queued.lane == Primary; }))
+                next = Streaming;
+        }
         if (!changeState(next, r->epoch)) return;
         emit owner->taskChanged(); if (!current(r->epoch)) return;
         if (result == TaskFailed || result == Rejected) {
