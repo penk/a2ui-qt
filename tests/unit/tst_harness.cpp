@@ -160,6 +160,17 @@ private slots:
         adapter.append(e2e);
         const auto expected = readJson(QStringLiteral(A2UI_SCOPE_EXPECTATIONS)).toObject();
         checkScopeExpectations(core, QStringLiteral("qt-core"), expected);
+        // Timing is an execution opt-in, not a permanent scope exclusion.
+        QVERIFY(expected.value(QStringLiteral("qt-core")).toObject()
+                    .value(QStringLiteral("core/message_processor_scaling.yaml")).toObject().isEmpty());
+        int timing = 0;
+        for (const auto &candidate : core) {
+            if (candidate.suite == QLatin1String("core/message_processor_scaling.yaml")) {
+                ++timing;
+                QVERIFY(!scopeDecision(candidate, QStringLiteral("qt-core")).outOfScope);
+            }
+        }
+        QCOMPARE(timing, 3);
         checkScopeExpectations(adapter, QStringLiteral("qt-quick"), expected);
         auto changed = expected;
         auto suites = changed.value(QStringLiteral("qt-core")).toObject();

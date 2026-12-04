@@ -70,7 +70,7 @@ void validateOutcome(const Outcome &outcome);
 
 class Manifest {
 public:
-    void start(const QString &directory, const QString &harness);
+    void start(const QString &directory, const QString &harness, const QString &suffix = {});
     void record(const Case &test, const Outcome &outcome);
     void finish(qsizetype expected);
 private:

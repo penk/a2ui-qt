@@ -93,8 +93,6 @@ ScopeDecision scopeDecision(const Case &test, const QString &harness)
         return {QStringLiteral("out-of-scope.legacy"), QStringLiteral("Out of scope: legacy protocol suite; only 1.0 is supported"), true};
     if (base == QLatin1String("rpc_functions") || base == QLatin1String("agent_function_routing"))
         return {QStringLiteral("not-implemented.rpc"), QStringLiteral("Core RPC handler not registered")};
-    if (base.contains(QStringLiteral("scaling")))
-        return {QStringLiteral("out-of-scope.scaling"), QStringLiteral("Out of scope: scaling and timing suites"), true};
     if (base == QLatin1String("adapter_conformance") || base == QLatin1String("accessibility") || base == QLatin1String("markdown_subset")) {
         if (harness == QLatin1String("qt-core"))
             return {QStringLiteral("out-of-scope.adapter"), QStringLiteral("Out of scope for qt-core: adapter suite requires a mounted Quick view"), true};
@@ -134,7 +132,7 @@ ScopeDecision scopeDecision(const Case &test, const QString &harness)
     if (base == QLatin1String("node_resolution")) {
         result = {QStringLiteral("not-implemented.nodes"), QStringLiteral("Node API suite handler not implemented")};
     } else {
-        static const QSet<QString> processingSuites{QStringLiteral("catalog"), QStringLiteral("common_types"), QStringLiteral("agent_to_renderer"), QStringLiteral("add_catalog"), QStringLiteral("validator_v1_0"), QStringLiteral("message_processor_v1_0"), QStringLiteral("functions"), QStringLiteral("index_function"), QStringLiteral("actions"), QStringLiteral("composition_constraints"), QStringLiteral("reserved_keys"), QStringLiteral("validation_result"), QStringLiteral("error_responses"), QStringLiteral("multi_catalog")};
+        static const QSet<QString> processingSuites{QStringLiteral("catalog"), QStringLiteral("common_types"), QStringLiteral("agent_to_renderer"), QStringLiteral("add_catalog"), QStringLiteral("validator_v1_0"), QStringLiteral("message_processor_v1_0"), QStringLiteral("message_processor_scaling"), QStringLiteral("functions"), QStringLiteral("index_function"), QStringLiteral("actions"), QStringLiteral("composition_constraints"), QStringLiteral("reserved_keys"), QStringLiteral("validation_result"), QStringLiteral("error_responses"), QStringLiteral("multi_catalog")};
         if (!processingSuites.contains(base))
             error(QStringLiteral("No scope decision for suite %1").arg(test.suite));
         result = {QStringLiteral("not-implemented.processing"), QStringLiteral("Catalog/processing/functions suite handler not implemented")};

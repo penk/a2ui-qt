@@ -9,8 +9,11 @@ upstream end-to-end scenarios.
 | `qt-core` | 603 | 9 | 267 |
 | `qt-quick` | 40 | 0 | 20 |
 
-Skipped cases are for older protocol versions, for catalog export, for the
-scaling suites, or belong to the other runner.
+These are the default counts. Skipped cases are for older protocol versions,
+for catalog export, for the three timing cases, or belong to the other runner.
+The timing cases are recorded as skipped with a reason, so the checker still
+sees all 879 Core cases. With timing enabled they run separately, and the Core
+counts become 606 passed, 9 known failures and 264 skipped.
 
 ## Known failures
 
@@ -43,7 +46,16 @@ build converts the YAML suites to JSON with `tools/conformance/yaml2json.py`; al
 output stays in the build directory. The end-to-end scenarios are described in
 [tests/e2e](../tests/e2e/README.md).
 
+Timing tests are disabled by default. On an idle machine, configure a Release
+build with `cmake -S . -B build-timing -G Ninja -DCMAKE_BUILD_TYPE=Release -DA2UI_TIMING_TESTS=ON`,
+build it with `cmake --build build-timing --target tst-conformance-core`, and run
+`ctest --test-dir build-timing -R '^conformance-scaling$' -V`. The timing runner
+runs serially and writes `qt-core-scaling.jsonl`; it compares medians from five
+alternating measurements after a warmup at each size. RelWithDebInfo is also
+accepted; other build types are refused.
+
 Each run writes `build/qt-core-scope.md` and `build/qt-quick-scope.md` with the
-results per suite. The number of skipped cases is checked against
-`tests/conformance/scope_expectations.json`, so a change there shows up in review.
-A case listed as a known failure that starts to pass is reported as an error.
+results per suite. Permanent scope exclusions are checked against
+`tests/conformance/scope_expectations.json`; default timing skips are reported
+separately. A case listed as a known failure that starts to pass is reported as
+an error.

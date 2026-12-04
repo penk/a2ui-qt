@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-- Lists resolve and bind rows as they are requested instead of mounting the whole collection.
+- A `List` creates and binds only the rows its view asks for, so a long list
+  mounts in about the time of one screenful.
+- Validating a component update takes time in proportion to the update, not to
+  the whole surface. Streaming a surface one component at a time no longer slows
+  down quadratically.
 - A spinning `Progress` ring no longer recomputes its shape on every frame.
 - ChoicePicker options expose their labels to screen readers and wrap long text.
   Tabs wrap titles to two lines and show the full title in a tooltip on hover

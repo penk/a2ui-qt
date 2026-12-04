@@ -38,9 +38,7 @@
       "out-of-scope.legacy-syntax": 21
     },
     "core/index_function.yaml": {},
-    "core/message_processor_scaling.yaml": {
-      "out-of-scope.scaling": 3
-    },
+    "core/message_processor_scaling.yaml": {},
     "core/message_processor_v0_8.yaml": {
       "out-of-scope.legacy": 4,
       "out-of-scope.version": 5

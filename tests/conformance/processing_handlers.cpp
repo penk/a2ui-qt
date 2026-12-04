@@ -10,6 +10,8 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QDateTime>
+#include <QElapsedTimer>
+#include <QDebug>
 #include <QRegularExpression>
 #include <algorithm>
 #include "../unit/rpc_clock.h"
@@ -200,6 +202,67 @@ void surfaces(MessageProcessor &processor, QJsonObject expected, bool coerceProp
 void caseKeys(const QJsonObject &test, QStringList specific)
 {
     specific.append({QStringLiteral("name"), QStringLiteral("description"), QStringLiteral("features"), QStringLiteral("action"), QStringLiteral("protocolVersion"), QStringLiteral("catalog"), QStringLiteral("catalogs"), QStringLiteral("catalogPaths"), QStringLiteral("catalogPath"), QStringLiteral("expectError"), QStringLiteral("expect_error")}); keys(test, specific);
+}
+// Keep catalog loading, template expansion and JSON parsing outside the timer.
+Outcome measureGrowth(const Case &test)
+{
+    caseKeys(test.data, {QStringLiteral("args"), QStringLiteral("operation"), QStringLiteral("payload"), QStringLiteral("sizes"), QStringLiteral("max_ratio")});
+    require(test.data.value(QStringLiteral("operation")) == QLatin1String("process_messages"), QStringLiteral("Unknown timing operation"));
+    const auto args = test.data.value(QStringLiteral("args")).toObject();
+    keys(args, {QStringLiteral("validation_config")});
+    const auto mode = args.value(QStringLiteral("validation_config")).toString();
+    ProcessorOptions options;
+    if (mode == QLatin1String("none")) options.validationConfig.reset();
+    else if (mode == QLatin1String("relaxed")) options.validationConfig = ValidationConfig{true, true, true, true, {}};
+    else fail(QStringLiteral("Unknown timing validation_config"));
+    const auto loaded = catalogs(test.data);
+    const auto sizes = test.data.value(QStringLiteral("sizes")).toArray();
+    require(sizes.size() == 2 && sizes[0].toInt() > 0 && sizes[1].toInt() == 4 * sizes[0].toInt(), QStringLiteral("Expected sizes n and 4n"));
+    // The composition fixture deliberately streams more than the default
+    // host admission limit of 1,000 messages in one call.
+    options.limits.maxMessages = qMax(options.limits.maxMessages, qsizetype(sizes[1].toInt() + 2));
+    QJsonValue payloads[2];
+    for (int size = 0; size < 2; ++size) {
+        QString expanded;
+        for (const auto &part : test.data.value(QStringLiteral("payload")).toArray()) {
+            if (part.isString()) expanded += part.toString();
+            else {
+                const auto segment = part.toObject();
+                keys(segment, {QStringLiteral("repeat"), QStringLiteral("separator")});
+                require(segment.value(QStringLiteral("repeat")).isString(), QStringLiteral("Missing repeat template"));
+                for (int i = 0; i < sizes[size].toInt(); ++i) {
+                    if (i) expanded += segment.value(QStringLiteral("separator")).toString();
+                    expanded += QString(segment.value(QStringLiteral("repeat")).toString()).replace(QStringLiteral("{i}"), QString::number(i));
+                }
+            }
+        }
+        QJsonParseError error;
+        const auto document = QJsonDocument::fromJson(expanded.toUtf8(), &error);
+        require(error.error == QJsonParseError::NoError && document.isArray(), QStringLiteral("Invalid expanded payload"));
+        payloads[size] = document.array();
+    }
+    auto run = [&](int size) {
+        QElapsedTimer timer;
+        timer.start();
+        MessageProcessor processor(loaded, options);
+        processor.processMessages(payloads[size]);
+        return timer.nsecsElapsed() / 1.0e6;
+    };
+    run(0); run(1);
+    QList<double> times[2];
+    for (int repetition = 0; repetition < 5; ++repetition)
+        for (int size = 0; size < 2; ++size) times[size].append(run(size));
+    for (auto &sample : times) std::sort(sample.begin(), sample.end());
+    const auto ratio = times[1][2] / times[0][2];
+    const auto measurement = QStringLiteral("%1 n=%2 median_ms=%3 4n=%4 median_ms=%5 ratio=%6 limit=%7 samples_ms=%8;%9")
+        .arg(test.id).arg(sizes[0].toInt()).arg(times[0][2], 0, 'f', 6)
+        .arg(sizes[1].toInt()).arg(times[1][2], 0, 'f', 6).arg(ratio, 0, 'f', 4)
+        .arg(test.data.value(QStringLiteral("max_ratio")).toDouble())
+        .arg([&] { QStringList v; for (auto t : times[0]) v.append(QString::number(t, 'f', 6)); return v.join(','); }())
+        .arg([&] { QStringList v; for (auto t : times[1]) v.append(QString::number(t, 'f', 6)); return v.join(','); }());
+    qInfo().noquote() << measurement;
+    require(ratio <= test.data.value(QStringLiteral("max_ratio")).toDouble(), measurement);
+    return {QStringLiteral("passed"), measurement};
 }
 Outcome processing(const Case &test)
 {
@@ -408,6 +471,7 @@ Outcome actionCase(const Case &test)
 }
 void registerProcessingHandlers(Registry &registry)
 {
+    registry.registerHandler(QStringLiteral("core/message_processor_scaling.yaml"), QStringLiteral("measure_growth"), measureGrowth);
     registry.registerHandler(QStringLiteral("core/rpc_functions.yaml"), QStringLiteral("handle_rpc"), rpcCase);
     registry.registerHandler(QStringLiteral("core/agent_function_routing.yaml"), QStringLiteral("route_agent_function"), routeAgentCase);
     for (const auto &suite : {QStringLiteral("validator_v1_0"), QStringLiteral("message_processor_v1_0"), QStringLiteral("functions"), QStringLiteral("index_function"), QStringLiteral("composition_constraints"), QStringLiteral("reserved_keys"), QStringLiteral("validation_result"), QStringLiteral("error_responses"), QStringLiteral("multi_catalog"), QStringLiteral("add_catalog"), QStringLiteral("data_model_pointers"), QStringLiteral("data_deletion"), QStringLiteral("expressions")})

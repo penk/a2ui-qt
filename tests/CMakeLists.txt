@@ -1,6 +1,12 @@
 # SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
 # SPDX-License-Identifier: Apache-2.0
 
+option(A2UI_TIMING_TESTS "Enable the separate conformance timing tests" OFF)
+if(A2UI_TIMING_TESTS AND NOT CMAKE_CONFIGURATION_TYPES
+        AND NOT CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo)$")
+    message(FATAL_ERROR "A2UI_TIMING_TESTS requires a Release or RelWithDebInfo build")
+endif()
+
 find_program(UV_EXECUTABLE uv REQUIRED)
 set(conformance_root "${PROJECT_SOURCE_DIR}/third_party/a2ui/conformance")
 set(converted "${PROJECT_BINARY_DIR}/conformance")
@@ -59,6 +65,8 @@ foreach(harness IN ITEMS core quick)
         target_link_libraries(${target} PRIVATE A2uiCore)
         target_sources(${target} PRIVATE conformance/data_handlers.cpp conformance/data_handlers.h
             conformance/processing_handlers.cpp conformance/processing_handlers.h)
+        target_compile_definitions(${target} PRIVATE A2UI_TIMING_TESTS=$<BOOL:${A2UI_TIMING_TESTS}>
+            A2UI_TIMING_OPTIMIZED_BUILD=$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>>)
         set(corpus core)
     endif()
     target_compile_definitions(${target} PRIVATE A2UI_HARNESS="qt-${harness}" A2UI_CORPUS="${corpus}"
@@ -72,6 +80,13 @@ foreach(harness IN ITEMS core quick)
     set_tests_properties("conformance-${harness}" PROPERTIES LABELS conformance
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic")
 endforeach()
+# Upstream timing cases run serially in an explicitly enabled build.
+if(A2UI_TIMING_TESTS)
+    add_test(NAME conformance-scaling COMMAND tst-conformance-core)
+    set_tests_properties(conformance-scaling PROPERTIES LABELS "conformance;performance" RUN_SERIAL TRUE
+        ENVIRONMENT "A2UI_RUN_SCALING=1")
+endif()
+
 qt_add_executable(tst-harness unit/tst_harness.cpp)
 target_link_libraries(tst-harness PRIVATE a2ui-conformance-support Qt6::Test A2uiCore A2uiTransport)
 target_compile_definitions(tst-harness PRIVATE A2UI_EXPECTED_VERSION="${PROJECT_VERSION}" A2UI_INDEX="${converted}/index.json"
@@ -108,6 +123,15 @@ target_link_libraries(tst-processing PRIVATE A2uiCore Qt6::Test)
 target_compile_definitions(tst-processing PRIVATE A2UI_EXAMPLES="${PROJECT_SOURCE_DIR}/third_party/a2ui/catalogs/basic/v1/examples")
 a2ui_target_defaults(tst-processing)
 add_test(NAME processing-unit COMMAND tst-processing)
+
+# Compile the private index into this test too, so differential checks exercise
+# its own verdict directly instead of letting the diagnostic path mask errors.
+qt_add_executable(tst-componentgraph unit/tst_componentgraph.cpp ../src/core/processing/componentgraph.cpp)
+target_link_libraries(tst-componentgraph PRIVATE A2uiCore Qt6::Test)
+target_compile_definitions(tst-componentgraph PRIVATE
+    A2UI_COMPOSITION_CATALOG="${PROJECT_SOURCE_DIR}/third_party/a2ui/conformance/test_data/catalogs/composition_catalog_v1_0.json")
+a2ui_target_defaults(tst-componentgraph)
+add_test(NAME componentgraph-unit COMMAND tst-componentgraph)
 
 # Node API and shared scenario handler.
 target_sources(tst-conformance-core PRIVATE conformance/node_handlers.cpp conformance/node_handlers.h)

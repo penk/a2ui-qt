@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
 // SPDX-License-Identifier: Apache-2.0
 
+#include "componentgraph.h"
 #include <core/processing/surfaceaccess.h>
 #include "messageprocessor.h"
 #include <QScopeGuard>
@@ -662,34 +663,10 @@ void MessageProcessor::update(SurfaceModel &surface, QJsonArray input, const std
         }
         throw A2uiValidationError(std::move(info));
     }
-    auto candidateCount = surface.componentsModel().snapshot().size();
+    auto candidateCount = surface.componentsModel().size();
     for (const auto &c : batch) if (!surface.componentsModel().get(c.id)) ++candidateCount;
     if (candidateCount > m_options.limits.maxComponents) throw A2uiValidationError(QStringLiteral("Surface component limit exceeded"));
-    if (config) {
-        surface.componentsModel().validateComponentsUpdate(batch, *config);
-        auto graph = surface.componentsModel().snapshot();
-        for (const auto &component : batch) graph.insert(component.id, component);
-        QSet<QPair<QString, bool>> visited;
-        QList<QPair<QString, bool>> todo{{QStringLiteral("root"), false}};
-        while (!todo.isEmpty()) {
-            const auto scope = todo.takeLast();
-            if (visited.contains(scope) || !graph.contains(scope.first)) continue;
-            visited.insert(scope);
-            const auto component = graph.value(scope.first);
-            if (!scope.second) {
-                QList<QJsonValue> values{component.properties};
-                while (!values.isEmpty()) {
-                    const auto value = values.takeLast();
-                    if (value.isObject()) {
-                        const auto o = value.toObject();
-                        if (o.value(QStringLiteral("@call")) == QLatin1String("@index")) validationFailure(QStringLiteral("@index function can only be evaluated inside a collection template iteration scope."));
-                        for (const auto &child : o) values.append(child);
-                    } else if (value.isArray()) for (const auto &child : value.toArray()) values.append(child);
-                }
-            }
-            for (const auto &ref : SurfaceComponentsModel::references(component)) todo.append({ref.id, scope.second || ref.collection});
-        }
-    }
+    if (config) detail::ComponentGraph::validateUpdate(surface.componentsModel(), batch, *config, true);
     surface.componentsModel().replaceComponents(batch);
 }
 void MessageProcessor::apply(const AgentToRendererMessage &message, const std::optional<ValidationConfig> &config, bool malformedBarePath, bool peerInput)

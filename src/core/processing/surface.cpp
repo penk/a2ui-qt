@@ -3,6 +3,7 @@
 
 #include <core/processing/surfaceaccess.h>
 #include "surface.h"
+#include "componentgraph.h"
 #include "agentcalls.h"
 #include "messageprocessor.h"
 #include <core/datamodel/datacontext.h>
@@ -72,73 +73,25 @@ QList<ComponentReference> SurfaceComponentsModel::references(const ComponentMode
 }
 SurfaceComponentsModel::SurfaceComponentsModel(ReactiveScheduler scheduler) : m_scheduler(std::move(scheduler)), m_changes(m_scheduler) {}
 std::optional<ComponentModel> SurfaceComponentsModel::get(QStringView id) const { const auto i = m_components.constFind(id.toString()); if (i == m_components.cend()) return {}; return i.value(); }
-static QString allowedText(const QStringList &items) { QStringList quoted; for (const auto &item : items) quoted.append(QLatin1Char('\'') + item + QLatin1Char('\'')); return QLatin1Char('[') + quoted.join(QStringLiteral(", ")) + QLatin1Char(']'); }
-static void validateGraph(const QMap<QString, ComponentModel> &graph, const ValidationConfig &config, const QMap<QString, qsizetype> &indices)
-{
-    QMap<QString, QList<ComponentReference>> edges;
-    for (auto it = graph.begin(); it != graph.end(); ++it) edges.insert(it.key(), SurfaceComponentsModel::references(it.value()));
-    auto basePath = [&](const QString &id) { return QStringLiteral("/components/") + QString::number(indices.value(id, 0)); };
-    auto api = [](const ComponentModel &c) -> const ComponentApi * { const auto found = c.catalog->api().components().constFind(c.type); return found == c.catalog->api().components().cend() ? nullptr : &found.value(); };
-    auto parentCheck = [&](const QString &parent, const QString &parentType, const ComponentModel &child) {
-        const auto a = api(child);
-        if (a && a->allowedParents && !a->allowedParents->contains(parentType)) validationFailure(
-            QStringLiteral("Component '%1' (%2) cannot be placed under parent '%3' (%4). Allowed parents: %5.").arg(child.id, child.type, parent, parentType, allowedText(*a->allowedParents)), basePath(child.id), QStringLiteral("UNALLOWED_PARENT"));
-    };
-    if (graph.contains(QStringLiteral("root"))) parentCheck(QStringLiteral("Surface"), QStringLiteral("Surface"), graph.value(QStringLiteral("root")));
-    for (auto it = graph.begin(); it != graph.end(); ++it) {
-        const auto p = api(it.value());
-        for (const auto &ref : edges.value(it.key())) if (graph.contains(ref.id)) {
-            const auto child = graph.value(ref.id);
-            if (p && p->allowedChildren && !p->allowedChildren->contains(child.type)) validationFailure(
-                QStringLiteral("Container '%1' (%2) cannot contain child '%3' (%4). Allowed children: %5.").arg(it.key(), it->type, child.id, child.type, allowedText(*p->allowedChildren)), basePath(it.key()) + ref.path.toString(), QStringLiteral("UNALLOWED_CHILD"));
-            parentCheck(it.key(), it->type, child);
-        }
-    }
-    if (!config.allowMissingRoot && !graph.contains(QStringLiteral("root"))) throw A2uiIntegrityError(QStringLiteral("Missing root component: No component has id='root'"));
-    if (!config.allowDanglingReferences) for (auto it = edges.begin(); it != edges.end(); ++it) for (const auto &ref : it.value()) if (!graph.contains(ref.id)) {
-        QString field = ref.path.toString().mid(1); field.replace(QRegularExpression(QStringLiteral("/([0-9]+)")), QStringLiteral("[\\1]")); field.replace(QLatin1Char('/'), QLatin1Char('.'));
-        throw A2uiIntegrityError(QStringLiteral("Dangling reference: Component '%1' references non-existent component '%2' in field '%3'").arg(it.key(), ref.id, field));
-    }
-    QSet<QString> active, done, reachable; QMap<QString, int> heights;
-    std::function<int(const QString &)> visit = [&](const QString &id) -> int {
-        if (active.contains(id)) throw A2uiRecursionError(QStringLiteral("Circular component reference (Circular reference detected) involving component '%1'").arg(id));
-        if (done.contains(id)) return heights.value(id);
-        active.insert(id); int height = 0;
-        // Bound the active stack before descending, including relaxed configs.
-        if (active.size() > 51) throw A2uiRecursionError(QStringLiteral("Global recursion limit exceeded: logical depth > 50"));
-        for (const auto &ref : edges.value(id)) {
-            if (ref.id == id) throw A2uiRecursionError(QStringLiteral("Self-reference detected: ") + id);
-            if (graph.contains(ref.id)) height = qMax(height, visit(ref.id) + 1);
-        }
-        if (height > 50) throw A2uiRecursionError(QStringLiteral("Global recursion limit exceeded: logical depth > 50"));
-        active.remove(id); done.insert(id); heights.insert(id, height); return height;
-    };
-    // All definitions participate, including orphaned and empty-template subgraphs.
-    if (graph.contains(QStringLiteral("root"))) visit(QStringLiteral("root"));
-    for (auto it = graph.begin(); it != graph.end(); ++it) visit(it.key());
-    QList<QString> todo; if (graph.contains(QStringLiteral("root"))) todo.append(QStringLiteral("root"));
-    while (!todo.isEmpty()) { const auto id = todo.takeLast(); if (reachable.contains(id)) continue; reachable.insert(id); for (const auto &ref : edges.value(id)) if (graph.contains(ref.id)) todo.append(ref.id); }
-    if (!config.allowOrphanComponents && graph.contains(QStringLiteral("root"))) for (auto it = graph.begin(); it != graph.end(); ++it) if (!reachable.contains(it.key())) throw A2uiIntegrityError(QStringLiteral("Component '%1' is not reachable from 'root'").arg(it.key()));
-}
 void SurfaceComponentsModel::validateComponentsUpdate(const QList<ComponentModel> &batch, const ValidationConfig &config) const
 {
-    auto graph = m_components; QMap<QString, qsizetype> indices;
-    for (qsizetype i = 0; i < batch.size(); ++i) {
-        if (indices.contains(batch[i].id)) throw A2uiIntegrityError(QStringLiteral("Duplicate component ID: ") + batch[i].id);
-        indices.insert(batch[i].id, i); graph.insert(batch[i].id, batch[i]);
-    }
-    validateGraph(graph, config, indices);
+    detail::ComponentGraph::validateUpdate(*this, batch, config, false);
 }
-void SurfaceComponentsModel::validateTopology(const ValidationConfig &config) const { validateGraph(m_components, config, {}); }
+void SurfaceComponentsModel::validateTopology(const ValidationConfig &config) const { validateComponentsUpdate({}, config); }
 QList<A2uiErrorInfo> SurfaceComponentsModel::validateReferences(const ValidationConfig &config) const
 {
     try { validateTopology(config); return {}; } catch (const A2uiError &e) { return {e.info()}; }
+}
+void SurfaceComponentsModel::componentChanged(const QString &id)
+{
+    try { if (m_graph) m_graph->changed(id); }
+    catch (...) { m_graph.reset(); throw; }
 }
 void SurfaceComponentsModel::addComponent(ComponentModel c)
 {
     if (m_disposed) throw A2uiStateError(QStringLiteral("Components disposed"));
     if (m_components.contains(c.id)) throw A2uiStateError(QStringLiteral("Duplicate component ID: ") + c.id);
-    auto id = c.id; m_components.insert(id, std::move(c)); m_changes.publish({ComponentChange::Created, id});
+    auto id = c.id; m_components.insert(id, std::move(c)); componentChanged(id); m_changes.publish({ComponentChange::Created, id});
 }
 void SurfaceComponentsModel::replaceComponents(const QList<ComponentModel> &batch)
 {
@@ -149,10 +102,17 @@ void SurfaceComponentsModel::replaceComponents(const QList<ComponentModel> &batc
         if (!old) { addComponent(c); continue; }
         if (*old == c) continue;
         if (old->type != c.type || old->catalog != c.catalog) { removeComponent(c.id); addComponent(c); }
-        else { m_components.insert(c.id, c); m_changes.publish({old->properties == c.properties ? ComponentChange::Metadata : ComponentChange::Updated, c.id}); }
+        else { m_components.insert(c.id, c); componentChanged(c.id); m_changes.publish({old->properties == c.properties ? ComponentChange::Metadata : ComponentChange::Updated, c.id}); }
     }
 }
-void SurfaceComponentsModel::removeComponent(QStringView id) { if (m_components.remove(id.toString())) m_changes.publish({ComponentChange::Removed, id.toString()}); }
+void SurfaceComponentsModel::removeComponent(QStringView id)
+{
+    const auto key = id.toString();
+    if (m_components.remove(key)) {
+        componentChanged(key);
+        m_changes.publish({ComponentChange::Removed, key});
+    }
+}
 void SurfaceComponentsModel::setMetadata(QString id, QVariant metadata)
 {
     validateMetadata(metadata.isValid() ? QJsonValue::fromVariant(metadata) : QJsonValue(QJsonValue::Undefined));
@@ -160,6 +120,7 @@ void SurfaceComponentsModel::setMetadata(QString id, QVariant metadata)
     if (c->metadata == metadata) return;
     c->metadata = std::move(metadata);
     m_components.insert(id, *c);
+    componentChanged(id);
     m_changes.publish({ComponentChange::Metadata, id});
 }
 static QVariant withExtension(QVariant metadata, QString key, QJsonValue value, bool remove)
@@ -171,7 +132,7 @@ static QVariant withExtension(QVariant metadata, QString key, QJsonValue value, 
 }
 void SurfaceComponentsModel::setExtension(QString id, QString key, QJsonValue value) { auto c = get(id); if (!c) throw A2uiStateError(QStringLiteral("Unknown component: ") + id); setMetadata(id, withExtension(c->metadata, key, value, false)); }
 void SurfaceComponentsModel::removeExtension(QStringView id, QStringView key) { auto c = get(id); if (!c) throw A2uiStateError(QStringLiteral("Unknown component: ") + id.toString()); setMetadata(id.toString(), withExtension(c->metadata, key.toString(), {}, true)); }
-void SurfaceComponentsModel::dispose() noexcept { m_disposed = true; m_changes.dispose(); m_components.clear(); }
+void SurfaceComponentsModel::dispose() noexcept { m_disposed = true; m_changes.dispose(); m_components.clear(); m_graph.reset(); }
 SurfaceModel::SurfaceModel(QString id, QMap<QString, std::shared_ptr<const Catalog>> catalogs, std::optional<QString> defaultCatalog, bool send, HostFunctions host, qsizetype maxDataModelBytes, qsizetype maxEvaluatedTextBytes)
     : m_id(std::move(id)), m_catalogs(std::move(catalogs)), m_default(std::move(defaultCatalog)), m_sendDataModel(send),
       m_data(QJsonObject{}, m_scheduler, {256, limits::ArrayPadding, maxDataModelBytes}), m_components(m_scheduler), m_metadata({}, m_scheduler), m_actions(m_scheduler), m_errors(m_scheduler), m_warnings(m_scheduler), m_host(std::move(host)), m_lifetime(std::make_shared<SurfaceLifetime>())

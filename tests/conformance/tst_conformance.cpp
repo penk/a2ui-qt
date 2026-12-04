@@ -11,10 +11,16 @@
 #include "e2e_helpers.h"
 #endif
 #include <QtTest/QTest>
+#include <QDir>
 #include <algorithm>
 #include <stdexcept>
 
 using namespace conformance;
+static bool timingCase(const Case &test)
+{
+    const auto action = test.data.value(QStringLiteral("action")).toString();
+    return action == QLatin1String("measure_growth") || action == QLatin1String("measure_overhead");
+}
 class ConformanceTest : public QObject {
     Q_OBJECT
 private:
@@ -23,6 +29,7 @@ private:
     Registry handlers; 
     Manifest manifest;
     QMap<QString, Outcome> outcomes;
+    bool scalingRun = false;
 private slots:
     void initTestCase()
     {
@@ -34,7 +41,24 @@ private slots:
 #else
             registerQuickHandlers(handlers);
 #endif
-            manifest.start(qEnvironmentVariable("A2UI_CONFORMANCE_MANIFEST_DIR"), QStringLiteral(A2UI_HARNESS));
+#ifndef A2UI_QUICK_HARNESS
+            const bool separateTiming = A2UI_TIMING_TESTS && A2UI_TIMING_OPTIMIZED_BUILD;
+            scalingRun = qEnvironmentVariable("A2UI_RUN_SCALING") == QLatin1String("1");
+            if (scalingRun && !separateTiming)
+                throw std::runtime_error("Timing tests require A2UI_TIMING_TESTS=ON and a Release or RelWithDebInfo build");
+            // Reusing a manifest directory after disabling timing must not
+            // retain the previous timing records alongside the new skips.
+            const auto directory = qEnvironmentVariable("A2UI_CONFORMANCE_MANIFEST_DIR");
+            if (!separateTiming && !directory.isEmpty()) {
+                for (const auto &suffix : {QStringLiteral(".jsonl"), QStringLiteral(".complete")}) {
+                    const auto path = QDir(directory).filePath(QStringLiteral("qt-core-scaling") + suffix);
+                    if (QFile::exists(path) && !QFile::remove(path))
+                        throw std::runtime_error("Cannot remove stale timing manifest");
+                }
+            }
+#endif
+            manifest.start(qEnvironmentVariable("A2UI_CONFORMANCE_MANIFEST_DIR"), QStringLiteral(A2UI_HARNESS),
+                           scalingRun ? QStringLiteral("scaling") : QString{});
             const auto index = QStringLiteral(A2UI_INDEX);
             const auto core = loadCases(index, QStringLiteral("core"));
             const auto adapter = loadCases(index, QStringLiteral("adapter"));
@@ -50,6 +74,12 @@ private slots:
             cases.append(loadCases(index, QStringLiteral("e2e")));
 #endif
             checkScopeExpectations(cases, QStringLiteral(A2UI_HARNESS), readJson(QStringLiteral(A2UI_SCOPE_EXPECTATIONS)).toObject());
+#ifndef A2UI_QUICK_HARNESS
+            if (scalingRun)
+                cases.removeIf([](const Case &test) { return !timingCase(test); });
+            else if (separateTiming)
+                cases.removeIf(timingCase);
+#endif
             QVERIFY2(!cases.isEmpty(), "Zero recorded cases is a failure");
             for (auto it = SKIP_TEST_NAMES.cbegin(); it != SKIP_TEST_NAMES.cend(); ++it) {
                 QVERIFY2(!it.value().trimmed().isEmpty(), "Transition skip needs a reason");
@@ -75,7 +105,12 @@ private slots:
             // Validate fixture keys even when a copy is skipped because of its version.
             if (test.suite.startsWith(QLatin1String("e2e/"))) e2e::assertScenario(test.data);
 #endif
-            result = runCase(test, handlers, failures, QStringLiteral(A2UI_HARNESS));
+            if (timingCase(test) && !scalingRun)
+                result = {QStringLiteral("skipped"),
+                          QStringLiteral("timing cases run separately; see docs/conformance.md"),
+                          QStringLiteral("timing")};
+            else
+                result = runCase(test, handlers, failures, QStringLiteral(A2UI_HARNESS));
         } catch (const std::exception &exception) {
             result = {QStringLiteral("failed"), QString::fromUtf8(exception.what())};
         }
@@ -92,7 +127,8 @@ private slots:
     void cleanupTestCase()
     {
         try {
-            writeScopeReport(cases, outcomes, QStringLiteral(A2UI_HARNESS), QStringLiteral(A2UI_SCOPE_REPORT));
+            writeScopeReport(cases, outcomes, QStringLiteral(A2UI_HARNESS), QStringLiteral(A2UI_SCOPE_REPORT)
+                             + (scalingRun ? QStringLiteral(".scaling.md") : QString{}));
             manifest.finish(cases.size());
         } catch (const std::exception &exception) {
             QFAIL(exception.what());

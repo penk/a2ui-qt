@@ -10,7 +10,7 @@
 #include <map>
 
 namespace a2ui {
-namespace detail { class SurfaceAccess; }
+namespace detail { class SurfaceAccess; class ComponentGraph; }
 struct ValidationConfig {
     bool allowOrphanComponents = false, allowDanglingReferences = false;
     bool allowMissingRoot = false, allowUnknownElements = false;
@@ -91,6 +91,7 @@ public:
     explicit SurfaceComponentsModel(ReactiveScheduler = ReactiveScheduler());
     std::optional<ComponentModel> get(QStringView) const;
     QMap<QString, ComponentModel> snapshot() const { return m_components; }
+    qsizetype size() const { return m_components.size(); }
     void validateComponentsUpdate(const QList<ComponentModel> &, const ValidationConfig &) const;
     void validateTopology(const ValidationConfig &) const;
     QList<A2uiErrorInfo> validateReferences(const ValidationConfig &) const;
@@ -105,7 +106,10 @@ public:
     void dispose() noexcept;
     static QList<ComponentReference> references(const ComponentModel &);
 private:
+    friend class detail::ComponentGraph;
     QMap<QString, ComponentModel> m_components;
+    mutable std::shared_ptr<detail::ComponentGraph> m_graph;
+    void componentChanged(const QString &);
     ReactiveScheduler m_scheduler;
     EventSource<ComponentChange> m_changes;
     bool m_disposed = false;

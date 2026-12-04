@@ -156,18 +156,19 @@ Outcome runCase(const Case &test, const Registry &handlers, const Failures &fail
     validateOutcome(result);
     return result;
 }
-void Manifest::start(const QString &directory, const QString &name)
+void Manifest::start(const QString &directory, const QString &name, const QString &suffix)
 {
     harness = name;
+    const auto filename = name + (suffix.isEmpty() ? QString{} : QLatin1Char('-') + suffix);
     seen.clear();
     if (directory.isEmpty())
         return;
     if (!QDir().mkpath(directory))
         error(QStringLiteral("Cannot create manifest directory %1").arg(directory));
-    receipt = QDir(directory).filePath(name + QStringLiteral(".complete"));
+    receipt = QDir(directory).filePath(filename + QStringLiteral(".complete"));
     if (QFile::exists(receipt) && !QFile::remove(receipt))
         error(QStringLiteral("Cannot remove stale completion receipt"));
-    file.setFileName(QDir(directory).filePath(name + QStringLiteral(".jsonl")));
+    file.setFileName(QDir(directory).filePath(filename + QStringLiteral(".jsonl")));
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
         error(QStringLiteral("Cannot truncate manifest: %1").arg(file.errorString()));
 }

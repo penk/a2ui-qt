@@ -398,7 +398,7 @@ no longer refers to a live surface. Signal handlers may reenter or destroy owner
 
 | SurfaceComponentsModel member | Description |
 | --- | --- |
-| `get(QStringView)`, `snapshot()` | Return an optional component or a copied map. |
+| `get(QStringView)`, `snapshot()`, `size()` | Return an optional component, a copied map, or the component count. |
 | `validateComponentsUpdate(const QList<ComponentModel> &, const ValidationConfig &) const` | Checks a prospective update before mutation. |
 | `validateTopology(const ValidationConfig &) const` | Checks graph constraints. |
 | `validateReferences(const ValidationConfig &) const` | Returns reference issues. |
