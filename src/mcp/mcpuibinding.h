@@ -47,6 +47,13 @@ public:
     explicit McpUiBinding(MessageProcessor &, BindingOptions = {}, QObject *parent = nullptr);
     ~McpUiBinding() override;
     static QString catalogId(); // Native profile; never the upstream MCP ID.
+    // Own-ID profile: callMcpTool, updateDataModel, split, regexCapture.
+    // updateDataModel is action-only; split/regexCapture are pure renderer functions.
+    // Text functions: 1 MiB JSON input/output, 256 items, 4096 total subject
+    // code points, 50 ms checked between/after matches. Regex: 256 pattern
+    // code points, portable dialect, 16384 compile-expansion units; engine
+    // limits 10000 match steps, depth
+    // 10000, heap 4096 KiB, JIT disabled. Budget exhaustion is an error.
     Catalog createCatalog() const;
     void addClient(QString hostId, McpClient &);
     void removeClient(QStringView hostId);

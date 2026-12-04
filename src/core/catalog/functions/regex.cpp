@@ -301,6 +301,23 @@ static void analyze(const Node &n, bool &nested, bool &alternation, bool &adjace
         }
     }
 }
+// A caller can additionally cap counted-repeat expansion before the host
+// compiler sees it. Zero preserves the existing basic regex policy.
+static qsizetype expandedSize(const Node &node, qsizetype limit)
+{
+    qsizetype size = 1;
+    for (const auto &child : node.children) {
+        const auto cost = expandedSize(*child,limit);
+        if (cost > limit-size) reject("REGEX_COMPILE_LIMIT");
+        size += cost;
+    }
+    if (node.kind == Node::Repeat) {
+        const auto count = std::max(1,node.maximum < 0 ? node.minimum : node.maximum);
+        if (size > limit/count) reject("REGEX_COMPILE_LIMIT");
+        size *= count;
+    }
+    return size;
+}
 static QString translate(const Node &n)
 {
     if (n.kind == Node::Set) {
@@ -331,6 +348,17 @@ static QString translate(const Node &n)
     return n.kind == Node::Alternative ? QStringLiteral("(?:") + out + QLatin1Char(')') : out;
 }
 }
+QString safeRegexPattern(QStringView pattern, qsizetype maxExpansion)
+{
+    auto ast = Parser(pattern).parse();
+    bool nested = false, alternation = false, adjacent = false;
+    analyze(*ast, nested, alternation, adjacent);
+    if (nested) reject("NESTED_QUANTIFIER");
+    if (alternation) reject("OVERLAPPING_ALTERNATION");
+    if (adjacent) reject("ADJACENT_OVERLAP");
+    if (maxExpansion > 0) expandedSize(*ast,maxExpansion);
+    return translate(*ast);
+}
 bool regexMatches(QStringView pattern, QStringView value)
 {
     qsizetype count = 0;
@@ -338,13 +366,7 @@ bool regexMatches(QStringView pattern, QStringView value)
         if (value[i].isHighSurrogate() && i + 1 < value.size() && value[i + 1].isLowSurrogate()) ++i;
         if (++count > 4096) return false;
     }
-    auto ast = Parser(pattern).parse();
-    bool nested = false, alternation = false, adjacent = false;
-    analyze(*ast, nested, alternation, adjacent);
-    if (nested) reject("NESTED_QUANTIFIER");
-    if (alternation) reject("OVERLAPPING_ALTERNATION");
-    if (adjacent) reject("ADJACENT_OVERLAP");
-    const QRegularExpression re(QStringLiteral("(*LIMIT_MATCH=100000)(*LIMIT_DEPTH=20000)") + translate(*ast));
+    const QRegularExpression re(QStringLiteral("(*LIMIT_MATCH=100000)(*LIMIT_DEPTH=20000)") + safeRegexPattern(pattern));
     if (!re.isValid()) reject("UNSUPPORTED_SYNTAX");
     const auto match = re.match(value.toString());
     if (!match.isValid()) throw A2uiExpressionError(QStringLiteral("Regex match work limit exceeded"));

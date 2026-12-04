@@ -40,15 +40,6 @@ bool nativeUri(const QString &uri)
         if (part == QLatin1String(".") || part == QLatin1String("..")) return false;
     return true;
 }
-QString safePath(const DataContext &data, const QString &path)
-{
-    if (path.isEmpty() || path.toUtf8().size() > 4096) reject("Invalid data target path");
-    const auto pointer = data.resolvePath(path);
-    for (const auto &part : pointer.segments())
-        if (part == QLatin1String("__proto__") || part == QLatin1String("constructor") || part == QLatin1String("prototype"))
-            reject("Reserved data target path");
-    return pointer.toString();
-}
 QStringList references(const QJsonObject &source)
 {
     const auto value = source.value(QStringLiteral("_meta")).toObject().value(QStringLiteral("ui")).toObject().value(QStringLiteral("resourceUri"));
@@ -616,7 +607,7 @@ struct McpUiBinding::Private : std::enable_shared_from_this<Private> {
         QString target;
         if (args.contains(QStringLiteral("targetDataPath"))) {
             if (!args.value(QStringLiteral("targetDataPath")).isString() || !grant->config.allowTargetWrite) reject("MCP target write is not granted");
-            target = safePath(context.data,args.value(QStringLiteral("targetDataPath")).toString());
+            target = detail::dataTarget(context.data,args.value(QStringLiteral("targetDataPath")).toString());
         }
         qsizetype surfaceCalls = 0;
         for (const auto &op : operations) if (op->origin.sameSurface(context.origin)) ++surfaceCalls;

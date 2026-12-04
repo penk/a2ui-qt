@@ -4,7 +4,9 @@
 #pragma once
 // Private catalog construction shared by the binding and native data functions.
 #include <core/catalog/catalog.h>
+namespace a2ui { class DataContext; }
 namespace a2ui::mcp::detail {
+QString dataTarget(const DataContext &,QStringView);
 QJsonObject nativeFunctionSchemas();
 QMap<QString, FunctionImplementation> nativeFunctionImplementations();
 QJsonObject functionSchema(QJsonObject properties, QStringList required);

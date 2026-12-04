@@ -6,5 +6,7 @@
 #include <QStringView>
 namespace a2ui {
 // Parser, static analysis and translation share one AST. Throws A2uiExpressionError.
+// Private shared translation for bounded capture functions; no raw host syntax.
+A2UICORE_EXPORT QString safeRegexPattern(QStringView pattern, qsizetype maxExpansion = 0);
 A2UICORE_EXPORT bool regexMatches(QStringView pattern, QStringView value);
 }
