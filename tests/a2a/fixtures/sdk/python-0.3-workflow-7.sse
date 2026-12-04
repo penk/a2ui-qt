@@ -1,0 +1,6 @@
+data: {"id":"id25","jsonrpc":"2.0","result":{"contextId":"id2","id":"id27","kind":"task","status":{"state":"submitted"}}}
+
+data: {"id":"id25","jsonrpc":"2.0","result":{"contextId":"id2","final":false,"kind":"status-update","status":{"message":{"contextId":"id2","kind":"message","messageId":"id28","parts":[{"kind":"text","text":"waiting"}],"role":"agent"},"state":"working"},"taskId":"id27"}}
+
+data: {"id":"id25","jsonrpc":"2.0","result":{"contextId":"id2","final":true,"kind":"status-update","status":{"state":"canceled"},"taskId":"id27"}}
+

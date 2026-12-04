@@ -1,0 +1,4 @@
+data: {"id":"id7","jsonrpc":"2.0","result":{"contextId":"id2","id":"id4","kind":"task","status":{"state":"submitted"}}}
+
+data: {"id":"id7","jsonrpc":"2.0","result":{"contextId":"id2","final":true,"kind":"status-update","status":{"message":{"contextId":"id2","kind":"message","messageId":"id9","parts":[{"kind":"text","text":"accepted"},{"data":{"updateComponents":{"surfaceId":"decision","components":[{"text":"Accepted Berlin","component":"Text","id":"label"}]},"version":"1.0"},"kind":"data","metadata":{"mimeType":"application/a2ui+json"}}],"role":"agent"},"state":"completed"},"taskId":"id4"}}
+

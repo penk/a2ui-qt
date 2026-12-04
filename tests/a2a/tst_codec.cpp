@@ -38,8 +38,10 @@ static QJsonArray decodeSse(QByteArray bytes, qsizetype split)
 static QJsonArray capturedTrace(const QByteArray &bytes)
 {
     QJsonArray result;
-    for (const auto &line : bytes.split('\n'))
+    for (auto line : bytes.split('\n')) {
+        if (line.endsWith('\r')) line.chop(1);
         if (line.startsWith("data: ")) result.append(QString::fromUtf8(line.sliced(6)));
+    }
     return result;
 }
 template<class F> static bool fails(F run, Error expected = Error::Malformed)
@@ -62,6 +64,8 @@ private slots:
     void nativeEvents();
     void nativeParts();
     void nativeLimits();
+    void sdkCaptures_data();
+    void sdkCaptures();
     void cardSecurity();
     void outgoingMetadata();
     void orderedParts();
@@ -130,6 +134,11 @@ void CodecTest::capturedPartitions_data()
     QTest::addColumn<QString>("file");
     for (const auto *name : {"newsletter.sse", "rpc.sse", "resub-error.sse", "plain.sse", "renderer-call.sse", "interrupted.sse"})
         QTest::newRow(name) << QString::fromUtf8(name);
+    const auto sources = object(fixture("sdk/sources.json")).value(QStringLiteral("entities")).toArray();
+    for (const auto &row : sources) {
+        const auto name = QStringLiteral("sdk/") + row.toObject().value(QStringLiteral("file")).toString();
+        if (name.endsWith(QLatin1String(".sse"))) QTest::newRow(qPrintable(name)) << name;
+    }
 }
 void CodecTest::capturedPartitions()
 {
@@ -184,6 +193,8 @@ void CodecTest::rpcValidation()
 void CodecTest::cardNegotiation()
 {
     const auto bytes = fixture("card.json"); const auto card = decodeCard(bytes);
+    QVERIFY(!decodeCardError(bytes));
+    QCOMPARE(decodeCardError(R"({"jsonrpc":"2.0","id":null,"error":{"code":-32009,"message":"remote"}})"), std::optional<qint32>(-32009));
     QVERIFY(card.a2ui); QVERIFY(!card.acceptsInlineCatalogs);
     QVERIFY(activate(card, {extensionUri()})); QVERIFY(!activate(card, {}));
     auto json = object(bytes); json.insert(QStringLiteral("protocolVersion"), QStringLiteral("1.0"));
@@ -255,6 +266,17 @@ void CodecTest::cardSecurity()
     QVERIFY(decode(card).requiresBearer); QCOMPARE(decode(card).wireVersion, WireVersion::V10);
     card.insert(QStringLiteral("security"), QJsonArray{QJsonObject{}, object(R"({"token":{}})")});
     QVERIFY(fails([&] { decode(card); }));
+    card = base;
+    card.insert(QStringLiteral("securitySchemes"), object(R"({"token":{"type":"http","scheme":"bearer","httpAuthSecurityScheme":{"scheme":"Bearer","description":"","bearerFormat":""}}})"));
+    card.insert(QStringLiteral("security"), QJsonArray{object(R"({"token":[]})")});
+    card.insert(QStringLiteral("protocolVersion"), QStringLiteral("0.3"));
+    QVERIFY(decode(card).requiresBearer); // Python SDK's equivalent merged schemas
+    auto schemes = card.value(QStringLiteral("securitySchemes")).toObject(); auto token = schemes.value(QStringLiteral("token")).toObject();
+    token.insert(QStringLiteral("scheme"), QStringLiteral("basic")); schemes.insert(QStringLiteral("token"), token);
+    card.insert(QStringLiteral("securitySchemes"), schemes); QVERIFY(fails([&] { decode(card); }));
+    card = base; card.insert(QStringLiteral("protocolVersion"), QStringLiteral("0.3"));
+    QVERIFY(decode(card).requiresBearer); // explicit modern security schema on a hybrid
+
 }
 void CodecTest::nativeRequestsAndReplies()
 {
@@ -263,6 +285,9 @@ void CodecTest::nativeRequestsAndReplies()
     const auto request = object(makeRequest(QStringLiteral("r"), QStringLiteral("m"), QStringLiteral("c"),
         {textPart(QStringLiteral("hello")), dataPart(object(R"({"version":"1.0","rendererFunctionResponse":{"functionCallId":"f","value":null}})"))},
         offer, {}, QStringLiteral("t"), {}, wire, QStringLiteral("tenant")));
+    const auto nativeRequest = object(makeRequest(QStringLiteral("r"), QStringLiteral("m"), QStringLiteral("c"),
+        {textPart(QStringLiteral("hello"), wire)}, offer, {}, {}, {}, wire));
+    QVERIFY(!nativeRequest.value(QStringLiteral("params")).toObject().value(QStringLiteral("message")).toObject().contains(QStringLiteral("kind")));
     QCOMPARE(request.value(QStringLiteral("method")), QJsonValue(QStringLiteral("SendStreamingMessage")));
     const auto params = request.value(QStringLiteral("params")).toObject(); QCOMPARE(params.value(QStringLiteral("tenant")), QJsonValue(QStringLiteral("tenant")));
     QVERIFY(!params.contains(QStringLiteral("configuration")));
@@ -346,6 +371,9 @@ void CodecTest::nativeParts()
     }
     auto part = dataPart(ui(), wire); part.insert(QStringLiteral("mediaType"), QStringLiteral("application/json"));
     QVERIFY(fails([&] { decode({part}); }));
+    IdentityLedger echoIds; EventDecoder echo(QStringLiteral("c"), false, echoIds, {}, wire);
+    auto user = message({part}); user.remove(QStringLiteral("kind")); user.insert(QStringLiteral("role"), QStringLiteral("ROLE_USER"));
+    QVERIFY(fails([&] { echo.decode({{QStringLiteral("message"), user}}); }));
     for (const auto *bad : {R"({"text":"x","data":null})", R"({"raw":"eA==","url":"https://example.test/x"})",
         R"({})", R"({"kind":"text","text":"x"})", R"({"content":{"text":"x"}})", R"({"text":"x","metadata":null})"})
         QVERIFY2(fails([&] { decode({object(bad)}); }), bad);
@@ -371,6 +399,69 @@ void CodecTest::nativeLimits()
         EventDecoder decoder(QStringLiteral("c"), false, ledger, limits, WireVersion::V10);
         QCOMPARE(fails([&] { decoder.decode(wrapper); }, Error::Limit), delta < 0);
     }
+    for (int count : {1000, 1001}) {
+        QJsonArray history;
+        for (int i = 0; i < count; ++i) history.append(QJsonObject{});
+        auto task = wrapper.value(QStringLiteral("task")).toObject(); task.insert(QStringLiteral("history"), history);
+        IdentityLedger ledger; EventDecoder decoder(QStringLiteral("c"), false, ledger, {}, WireVersion::V10);
+        QCOMPARE(fails([&] { decoder.decode({{QStringLiteral("task"), task}}); }, Error::Limit), count > 1000);
+    }
+
+}
+void CodecTest::sdkCaptures_data()
+{
+    QTest::addColumn<QJsonObject>("source");
+    for (const auto &row : object(fixture("sdk/sources.json")).value(QStringLiteral("entities")).toArray()) {
+        const auto source = row.toObject();
+        QTest::newRow(qPrintable(source.value(QStringLiteral("file")).toString())) << source;
+    }
+}
+void CodecTest::sdkCaptures()
+{
+    QFETCH(QJsonObject, source);
+    const auto name = QStringLiteral("sdk/") + source.value(QStringLiteral("file")).toString();
+    const auto bytes = fixture(name.toUtf8().constData());
+    const auto wire = source.value(QStringLiteral("wire")) == QLatin1String("1.0") ? WireVersion::V10 : WireVersion::V03;
+    if (source.value(QStringLiteral("kind")) == QLatin1String("card")) {
+        const auto card = decodeCard(bytes); QCOMPARE(card.wireVersion, wire);
+        QCOMPARE(card.endpoint.port(), 8000); QVERIFY(card.a2ui); return;
+    }
+    const auto rpc = source.value(QStringLiteral("rpcId")).toString();
+    const bool control = source.value(QStringLiteral("control")).toBool();
+    const bool streamed = source.value(QStringLiteral("kind")) == QLatin1String("sse");
+    IdentityLedger ledger;
+    EventDecoder decoder(source.value(QStringLiteral("contextId")).toString(), true, ledger, {}, wire);
+    int events = 0, texts = 0, envelopes = 0;
+    const auto consume = [&](QByteArray data) {
+        ++events;
+        const auto reply = decodeReply(data, rpc, streamed, {}, wire, control ? ReplyShape::Task : ReplyShape::Stream);
+        const auto error = source.value(QStringLiteral("error"));
+        if (!error.isNull()) {
+            QCOMPARE(reply.errorCode.value(), error.toInt());
+            if (wire == WireVersion::V10) {
+                QVERIFY(reply.errorData.isArray());
+                QVERIFY(reply.errorData.toArray()[0].toObject().value(QStringLiteral("@type")).isString());
+            }
+            return;
+        }
+        QVERIFY(!reply.errorCode);
+        const auto event = decoder.decode(reply.result, control);
+        if (control) { QCOMPARE(event.kind, Event::Task); return; }
+        for (const auto &item : event.items) {
+            texts += item.kind == Item::Text; envelopes += item.kind == Item::Envelope;
+            if (rpc == QLatin1String("values") && item.kind == Item::Envelope) {
+                const auto numbers = item.envelope.value(QStringLiteral("updateDataModel")).toObject().value(QStringLiteral("value")).toObject().value(QStringLiteral("numbers")).toArray();
+                QCOMPARE(numbers.size(), 3); QCOMPARE(numbers[0].toDouble(), 9007199254740991.0);
+                QCOMPARE(numbers[2].toDouble(), 9007199254740992.0); // already rounded by the SDK
+            }
+        }
+    };
+    if (streamed) { SseDecoder sse; sse.feed(bytes, [&](SseEvent event) { consume(event.data); }); sse.finish(); }
+    else consume(bytes);
+    QCOMPARE(events, source.value(QStringLiteral("events")).toInt());
+    QCOMPARE(texts, source.value(QStringLiteral("texts")).toInt());
+    QCOMPARE(envelopes, source.value(QStringLiteral("envelopes")).toInt());
+    if (source.value(QStringLiteral("error")).isNull()) QCOMPARE(decoder.completeAtEof(), source.value(QStringLiteral("complete")).toBool());
 }
 void CodecTest::outgoingMetadata()
 {

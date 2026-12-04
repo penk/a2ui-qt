@@ -1,0 +1,2 @@
+data: {"result": {"message": {"messageId": "id21", "contextId": "id2", "role": "ROLE_AGENT", "parts": [{"data": {"agentFunctionResponse": {"functionCallId": "id20", "value": 23.0}, "version": "1.0"}, "metadata": {"mimeType": "application/a2ui+json"}, "mediaType": "application/a2ui+json"}]}}, "id": "id18", "jsonrpc": "2.0"}
+

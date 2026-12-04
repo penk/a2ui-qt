@@ -1,0 +1,4 @@
+data: {"result": {"task": {"id": "id4", "contextId": "id2", "status": {"state": "TASK_STATE_SUBMITTED"}}}, "id": "id7", "jsonrpc": "2.0"}
+
+data: {"result": {"statusUpdate": {"taskId": "id4", "contextId": "id2", "status": {"state": "TASK_STATE_COMPLETED", "message": {"messageId": "id9", "contextId": "id2", "role": "ROLE_AGENT", "parts": [{"text": "accepted"}, {"data": {"updateComponents": {"components": [{"id": "label", "component": "Text", "text": "Accepted Berlin"}], "surfaceId": "decision"}, "version": "1.0"}, "metadata": {"mimeType": "application/a2ui+json"}, "mediaType": "application/a2ui+json"}]}}}}, "id": "id7", "jsonrpc": "2.0"}
+

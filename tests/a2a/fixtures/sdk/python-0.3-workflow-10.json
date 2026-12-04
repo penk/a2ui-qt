@@ -1,0 +1,1 @@
+{"id":"id34","jsonrpc":"2.0","result":{"contextId":"id2","id":"id32","kind":"task","status":{"message":{"contextId":"id2","kind":"message","messageId":"id33","parts":[{"kind":"text","text":"waiting"}],"role":"agent"},"state":"working"}}}

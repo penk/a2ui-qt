@@ -57,3 +57,26 @@ if(A2UI_A2A_LIVE_TESTS)
     set_tests_properties(a2a-live PROPERTIES LABELS "a2a-live;e2e" TIMEOUT 600 RUN_SERIAL TRUE
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic;QT_QUICK_BACKEND=software;UV_PROJECT_ENVIRONMENT=${PROJECT_BINARY_DIR}/uv/venv;UV_CACHE_DIR=${PROJECT_BINARY_DIR}/uv/cache")
 endif()
+
+# Separate SDK environments keep native 1.0 and compatibility adapters away from
+# the unchanged upstream 0.3 agents above.
+set(A2UI_A2A_V1_PYTHON "" CACHE FILEPATH "Python with a2a-sdk 1.4.0 and A2UI helper 0.5.0")
+set(A2UI_A2A_V1_JS_DIR "" CACHE PATH "Prepared pinned JS 1.3.0 test agent directory")
+if(A2UI_A2A_LIVE_TESTS)
+    foreach(path A2UI_A2A_V1_PYTHON A2UI_A2A_V1_JS_DIR)
+        if(NOT EXISTS "${${path}}")
+            message(FATAL_ERROR "${path} must name a prepared local path (tests/a2a/agents)")
+        endif()
+    endforeach()
+    qt_add_executable(tst-a2a-sdk tst_sdk.cpp ../conformance/quick_handlers.cpp)
+    target_link_libraries(tst-a2a-sdk PRIVATE A2uiA2a A2uiQuick a2ui-conformance-support Qt6::Test Qt6::QuickTest Qt6::Network Qt6::QuickControls2)
+    target_compile_definitions(tst-a2a-sdk PRIVATE A2UI_QML_DIR="${PROJECT_BINARY_DIR}/qml"
+        A2UI_SOURCE_DIR="${PROJECT_SOURCE_DIR}" A2UI_A2A_AGENT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/agents" A2UI_A2A_V1_PYTHON="${A2UI_A2A_V1_PYTHON}"
+        A2UI_A2A_V1_JS_DIR="${A2UI_A2A_V1_JS_DIR}" A2UI_A2A_LIVE_NODE="${A2UI_A2A_LIVE_NODE}"
+        A2UI_A2A_LIVE_RESULTS="${PROJECT_BINARY_DIR}/a2a-results/sdk")
+    a2ui_target_defaults(tst-a2a-sdk)
+    add_dependencies(tst-a2a-sdk A2uiQuickplugin A2uiContractplugin A2uiBasicplugin)
+    add_test(NAME a2a-sdk COMMAND tst-a2a-sdk)
+    set_tests_properties(a2a-sdk PROPERTIES LABELS "a2a-live;e2e" TIMEOUT 180 RUN_SERIAL TRUE
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic;QT_QUICK_BACKEND=software")
+endif()

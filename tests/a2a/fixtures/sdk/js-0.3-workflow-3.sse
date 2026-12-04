@@ -1,0 +1,6 @@
+data: {"id":"id10","jsonrpc":"2.0","result":{"kind":"task","id":"id12","contextId":"id2","status":{"state":"submitted"},"history":[{"kind":"message","messageId":"id11","role":"user","parts":[{"kind":"text","text":"rpc"}],"contextId":"id2","metadata":{"a2uiRendererCapabilities":{"1.0":{"supportedCatalogIds":["https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"]}},"a2uiRendererDataModel":{"surfaces":{"decision":{"choice":"Berlin"}},"version":"1.0"}}}]}}
+
+data: {"id":"id10","jsonrpc":"2.0","result":{"kind":"status-update","taskId":"id12","contextId":"id2","status":{"state":"working","message":{"kind":"message","messageId":"id13","role":"agent","parts":[{"kind":"text","text":"calling renderer"},{"kind":"data","data":{"version":"1.0","callRendererFunction":{"functionCallId":"reverse","surfaceId":"decision","callFunction":{"@call":"notify","catalogId":"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json","args":{}}}},"metadata":{"mimeType":"application/a2ui+json"}}],"contextId":"id2"}},"final":false}}
+
+data: {"id":"id10","jsonrpc":"2.0","result":{"kind":"status-update","taskId":"id12","contextId":"id2","status":{"state":"completed","message":{"kind":"message","messageId":"id14","role":"agent","parts":[{"kind":"text","text":"rpc done"}],"contextId":"id2"}},"final":true}}
+

@@ -1,0 +1,142 @@
+[
+  {
+    "method": "GET",
+    "path": "/.well-known/agent-card.json",
+    "headers": {
+      "A2A-Version": "0.3",
+      "Accept-Encoding": "identity"
+    },
+    "requestBody": "",
+    "status": 200,
+    "responseHeaders": [
+      [
+        "X-Powered-By",
+        "Express"
+      ],
+      [
+        "ETag",
+        "W/\"462391176089962e\""
+      ],
+      [
+        "Vary",
+        "A2A-Version"
+      ],
+      [
+        "Cache-Control",
+        "public, max-age=3600"
+      ],
+      [
+        "Content-Type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "Content-Length",
+        "614"
+      ],
+      [
+        "Date",
+        "Fri, 04 Dec 2026 00:30:37 GMT"
+      ],
+      [
+        "Connection",
+        "keep-alive"
+      ],
+      [
+        "Keep-Alive",
+        "timeout=5"
+      ]
+    ],
+    "responseBody": "{\"name\":\"Qt test executor\",\"description\":\"Deterministic interop fixture\",\"version\":\"1\",\"url\":\"http://127.0.0.1:36777/rpc\",\"preferredTransport\":\"JSONRPC\",\"protocolVersion\":\"0.3\",\"capabilities\":{\"streaming\":true,\"extensions\":[{\"uri\":\"https://a2ui.org/a2a-extension/a2ui/v1.0\",\"required\":false}]},\"defaultInputModes\":[\"text/plain\",\"application/a2ui+json\"],\"defaultOutputModes\":[\"text/plain\",\"application/a2ui+json\"],\"skills\":[{\"id\":\"test\",\"name\":\"Test\",\"description\":\"Test\",\"tags\":[\"test\"]}],\"supportedInterfaces\":[{\"url\":\"http://127.0.0.1:36777/rpc\",\"protocolBinding\":\"JSONRPC\",\"tenant\":\"\",\"protocolVersion\":\"0.3\"}]}"
+  },
+  {
+    "method": "GET",
+    "path": "/.well-known/agent-card.json",
+    "headers": {
+      "A2A-Version": "1.0",
+      "Accept-Encoding": "identity"
+    },
+    "requestBody": "",
+    "status": 200,
+    "responseHeaders": [
+      [
+        "X-Powered-By",
+        "Express"
+      ],
+      [
+        "ETag",
+        "W/\"7638103ab3a3c315\""
+      ],
+      [
+        "Vary",
+        "A2A-Version"
+      ],
+      [
+        "Cache-Control",
+        "public, max-age=3600"
+      ],
+      [
+        "Content-Type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "Content-Length",
+        "677"
+      ],
+      [
+        "Date",
+        "Fri, 04 Dec 2026 00:30:37 GMT"
+      ],
+      [
+        "Connection",
+        "keep-alive"
+      ],
+      [
+        "Keep-Alive",
+        "timeout=5"
+      ]
+    ],
+    "responseBody": "{\"name\":\"Qt test executor\",\"description\":\"Deterministic interop fixture\",\"supportedInterfaces\":[{\"url\":\"http://127.0.0.1:36777/rpc\",\"protocolBinding\":\"JSONRPC\",\"tenant\":\"\",\"protocolVersion\":\"0.3\"}],\"version\":\"1\",\"capabilities\":{\"streaming\":true,\"extensions\":[{\"uri\":\"https://a2ui.org/a2a-extension/a2ui/v1.0\",\"description\":\"\",\"required\":false}]},\"securitySchemes\":{},\"securityRequirements\":[],\"defaultInputModes\":[\"text/plain\",\"application/a2ui+json\"],\"defaultOutputModes\":[\"text/plain\",\"application/a2ui+json\"],\"skills\":[{\"id\":\"test\",\"name\":\"Test\",\"description\":\"Test\",\"tags\":[\"test\"],\"examples\":[],\"inputModes\":[],\"outputModes\":[],\"securityRequirements\":[]}],\"signatures\":[]}"
+  },
+  {
+    "method": "POST",
+    "path": "/rpc",
+    "headers": {
+      "A2A-Version": "0.3",
+      "Accept-Encoding": "identity",
+      "Content-Type": "application/json"
+    },
+    "requestBody": "{\"jsonrpc\":\"2.0\",\"id\":\"missing\",\"method\":\"tasks/get\",\"params\":{\"id\":\"missing-task\"}}",
+    "status": 200,
+    "responseHeaders": [
+      [
+        "X-Powered-By",
+        "Express"
+      ],
+      [
+        "Content-Type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "Content-Length",
+        "97"
+      ],
+      [
+        "ETag",
+        "W/\"61-5AQhro+Xw8p94sddGL4oz5bJfpY\""
+      ],
+      [
+        "Date",
+        "Fri, 04 Dec 2026 00:30:37 GMT"
+      ],
+      [
+        "Connection",
+        "keep-alive"
+      ],
+      [
+        "Keep-Alive",
+        "timeout=5"
+      ]
+    ],
+    "responseBody": "{\"jsonrpc\":\"2.0\",\"id\":\"missing\",\"error\":{\"code\":-32001,\"message\":\"Task not found: missing-task\"}}"
+  }
+]

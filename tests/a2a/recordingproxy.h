@@ -15,6 +15,17 @@ public:
     QNetworkAccessManager upstream;
     struct Post { QJsonObject body; QByteArray headers; };
     QList<Post> posts;
+    struct Exchange { QByteArray request, response; QPointer<QTcpSocket> client; };
+    QList<Exchange> exchanges;
+    void interruptStreams() {
+        for (const auto &exchange : std::as_const(exchanges))
+            if (exchange.client && exchange.client->state() == QAbstractSocket::ConnectedState) exchange.client->abort();
+    }
+    ~RecordingProxy() override {
+        for (auto *reply : upstream.findChildren<QNetworkReply *>()) {
+            QObject::disconnect(reply, nullptr, nullptr, nullptr); reply->abort();
+        }
+    }
     RecordingProxy()
     {
         upstream.setProxy(QNetworkProxy::NoProxy);
@@ -43,21 +54,26 @@ public:
                     }
                     const auto body = bytes->sliced(end + 4, length);
                     if (first.first() == "POST") posts.append({QJsonDocument::fromJson(body).object(), headers});
+                    const auto exchangeIndex = exchanges.size();
+                    exchanges.append({*bytes, {}, socket});
                     auto *reply = upstream.sendCustomRequest(request, first.first(), body);
                     const QPointer<QTcpSocket> client(socket); auto sent = std::make_shared<bool>(false);
-                    const auto drain = [client, reply, sent] {
+                    const auto drain = [this, exchangeIndex, client, reply, sent] {
+                        const auto write = [&](const QByteArray &data) {
+                            exchanges[exchangeIndex].response.append(data); client->write(data);
+                        };
                         if (!client) return;
                         if (!*sent && reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).isValid()) {
                             *sent = true;
-                            client->write("HTTP/1.1 " + reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toByteArray() + " Response\r\n");
+                            write("HTTP/1.1 " + reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toByteArray() + " Response\r\n");
                             for (const auto &header : reply->rawHeaderPairs()) {
                                 const auto name = header.first.toLower();
                                 if (name != "content-length" && name != "transfer-encoding" && name != "connection")
-                                    client->write(header.first + ": " + header.second + "\r\n");
+                                    write(header.first + ": " + header.second + "\r\n");
                             }
-                            client->write("Connection: close\r\n\r\n");
+                            write("Connection: close\r\n\r\n");
                         }
-                        if (*sent) while (reply->bytesAvailable()) client->write(reply->read(64 * 1024));
+                        if (*sent) while (reply->bytesAvailable()) write(reply->read(64 * 1024));
                     };
                     connect(reply, &QNetworkReply::readyRead, socket, drain);
                     connect(reply, &QNetworkReply::finished, socket, [client, reply, drain] {

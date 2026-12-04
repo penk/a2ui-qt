@@ -1,0 +1,2 @@
+data: {"id":"id15","jsonrpc":"2.0","result":{"kind":"message","messageId":"id17","role":"agent","parts":[{"kind":"text","text":"reverse acknowledged"}],"contextId":"id2"}}
+

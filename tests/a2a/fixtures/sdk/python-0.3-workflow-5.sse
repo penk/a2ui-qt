@@ -1,0 +1,2 @@
+data: {"id":"id18","jsonrpc":"2.0","result":{"contextId":"id2","kind":"message","messageId":"id21","parts":[{"data":{"agentFunctionResponse":{"value":23.0,"functionCallId":"id20"},"version":"1.0"},"kind":"data","metadata":{"mimeType":"application/a2ui+json"}}],"role":"agent"}}
+

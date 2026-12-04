@@ -1,0 +1,11 @@
+{
+  "helperSource": "cb1cadc248e1f9d36a6f23ff374106dac30d26e5",
+  "helperSourceSha256": "a80074eca35f882f17046425a7916e475f1a015a84e2684841e9a99554de9a88",
+  "node": "22.16.0",
+  "nodeExecutableSha256": "fd959ead1bf6d636f3c441b0943c4c0929db48cbf7608aa3516e66d12a727ec5",
+  "wheels": {
+    "a2ui_a2a-0.5.0-py3-none-any.whl": "832bf5fd72a0f811d673b473ccbd3aa161062b573ff740c9994dfeb12643c23a",
+    "a2ui_agent_sdk-0.13.0-py3-none-any.whl": "f2ba6a11cc6fc4da4cba9acb13a9d54325003b4e170dd55d904a039cb9ccebc9",
+    "a2ui_core-0.8.0-py3-none-any.whl": "62b56aa3df2ad1cfbcf41e77fb3606bc522beecd6acc742ba2f4c3489c51b619"
+  }
+}

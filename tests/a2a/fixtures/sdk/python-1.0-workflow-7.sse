@@ -1,0 +1,6 @@
+data: {"result": {"task": {"id": "id27", "contextId": "id2", "status": {"state": "TASK_STATE_SUBMITTED"}}}, "id": "id25", "jsonrpc": "2.0"}
+
+data: {"result": {"statusUpdate": {"taskId": "id27", "contextId": "id2", "status": {"state": "TASK_STATE_WORKING", "message": {"messageId": "id28", "contextId": "id2", "role": "ROLE_AGENT", "parts": [{"text": "waiting"}]}}}}, "id": "id25", "jsonrpc": "2.0"}
+
+data: {"result": {"statusUpdate": {"taskId": "id27", "contextId": "id2", "status": {"state": "TASK_STATE_CANCELED"}}}, "id": "id25", "jsonrpc": "2.0"}
+

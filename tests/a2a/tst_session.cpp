@@ -1116,6 +1116,12 @@ private slots:
         else QVERIFY(caps.isEmpty());
     }
 #endif
+    void discoveryVersionFallback_data();
+    void discoveryVersionFallback();
+    void versionErrorNeverResends_data();
+    void versionErrorNeverResends();
+    void requiredExtensionOnTextAndControl();
+    void authRequiredOpenStream();
     void closeRevokesAndReopen()
     {
         Server server; server.handler = [&](const Server::Request &r) {
@@ -1132,5 +1138,107 @@ private slots:
         QSignalSpy done(&session, &A2aSession::turnFinished); session.sendText(QStringLiteral("fresh")); QTRY_COMPARE(done.size(), 1);
     }
 };
+#ifndef Q_MOC_RUN
+void SessionTest::discoveryVersionFallback_data()
+{
+    QTest::addColumn<int>("mode");
+    QTest::newRow("explicit-http400") << 0; QTest::newRow("explicit-http200") << 1;
+    QTest::newRow("malformed") << 2; QTest::newRow("unauthorized") << 3;
+    QTest::newRow("other-rpc-error") << 4; QTest::newRow("second-version-error") << 5;
+    QTest::newRow("unsupported-card-version") << 6;
+}
+void SessionTest::discoveryVersionFallback()
+{
+    QFETCH(int, mode); Server server; int reads = 0;
+    server.handler = [&](const Server::Request &r) {
+        QVERIFY(r.method == "GET"); ++reads;
+        QVERIFY(!r.headers.toLower().contains("authorization:"));
+        QVERIFY(r.headers.toLower().contains(reads == 1 ? "a2a-version: 1.0" : "a2a-version: 0.3"));
+        if (reads == 2 && mode != 5) { server.card(r); return; }
+        if (mode == 2) { Server::respond(r, "{", "application/json", 400); return; }
+        if (mode == 6) {
+            Server::respond(r, R"({"capabilities":{"streaming":true},"supportedInterfaces":[{"protocolBinding":"JSONRPC","protocolVersion":"9.0","url":"https://example.test/rpc"}]})"); return;
+        }
+        const int error = mode == 4 ? -32008 : -32009;
+        Server::respond(r, json({{QStringLiteral("jsonrpc"), QStringLiteral("2.0")}, {QStringLiteral("id"), QJsonValue::Null},
+            {QStringLiteral("error"), QJsonObject{{QStringLiteral("code"), error}, {QStringLiteral("message"), QStringLiteral("remote secret")}}}}),
+            "application/json", mode == 3 ? 401 : mode == 1 ? 200 : 400);
+    };
+    MessageProcessor p; A2aSession session(p, server.options()); QSignalSpy failure(&session, &A2aSession::failure);
+    session.open(); QTRY_COMPARE(session.state(), mode < 2 ? A2aSession::Ready : A2aSession::Failed);
+    QCOMPARE(reads, mode < 2 || mode == 5 ? 2 : 1);
+    QCOMPARE(failure.size(), mode < 2 ? 0 : 1);
+    if (!failure.isEmpty()) QVERIFY(!failure[0][3].toString().contains(QStringLiteral("secret")));
+}
+void SessionTest::versionErrorNeverResends_data()
+{
+    QTest::addColumn<int>("code"); QTest::newRow("unsupported-version") << -32009; QTest::newRow("unknown-method") << -32601;
+}
+void SessionTest::versionErrorNeverResends()
+{
+    QFETCH(int, code); Server server; int posts = 0;
+    server.handler = [&](const Server::Request &r) {
+        if (r.method == "GET") { server.card(r); return; }
+        ++posts;
+        const auto body = QJsonDocument::fromJson(r.body).object();
+        Server::respond(r, json({{QStringLiteral("jsonrpc"), QStringLiteral("2.0")}, {QStringLiteral("id"), body.value(QStringLiteral("id"))},
+            {QStringLiteral("error"), QJsonObject{{QStringLiteral("code"), code}, {QStringLiteral("message"), QStringLiteral("remote secret")},
+                {QStringLiteral("data"), QJsonArray{object(R"({"@type":"type.googleapis.com/lf.a2a.v1.VersionNotSupportedError","supportedVersions":["0.3"]})")}}}}}));
+    };
+    MessageProcessor p; A2aSession session(p, server.options()); QSignalSpy done(&session, &A2aSession::turnFinished), failure(&session, &A2aSession::failure);
+    session.open(); QTRY_COMPARE(session.state(), A2aSession::Ready); QVERIFY(!session.sendText(QStringLiteral("send once")).isEmpty());
+    QTRY_COMPARE(session.state(), A2aSession::Interrupted); QCOMPARE(posts, 1); QCOMPARE(server.requests.size(), 2);
+    QCOMPARE(done.size(), 1); QCOMPARE(failure.size(), 1); QCOMPARE(failure[0][2].toInt(), code);
+    QVERIFY(!failure[0][3].toString().contains(QStringLiteral("secret"))); QVERIFY(session.sendText(QStringLiteral("no retry")).isEmpty());
+}
+void SessionTest::requiredExtensionOnTextAndControl()
+{
+    if (!modernWire) return;
+    Server server; QString context; int posts = 0;
+    server.handler = [&](const Server::Request &r) {
+        if (r.method == "GET") {
+            auto card = object(R"({"supportedInterfaces":[],"capabilities":{"streaming":true,"extensions":[{"uri":"https://a2ui.org/a2a-extension/a2ui/v1.0","required":true}]}})");
+            card.insert(QStringLiteral("supportedInterfaces"), QJsonArray{QJsonObject{{QStringLiteral("protocolVersion"), QStringLiteral("1.0")},
+                {QStringLiteral("protocolBinding"), QStringLiteral("JSONRPC")}, {QStringLiteral("url"), server.url(QStringLiteral("/rpc")).toString()},
+                {QStringLiteral("tenant"), QStringLiteral("tenant")}}});
+            Server::respond(r, json(card)); return;
+        }
+        ++posts;
+        QVERIFY(r.headers.toLower().contains("a2a-extensions: https://a2ui.org/a2a-extension/a2ui/v1.0"));
+        QVERIFY(!r.headers.toLower().contains("x-a2a-extensions:"));
+        const auto raw = QJsonDocument::fromJson(r.wireBody).object();
+        QCOMPARE(raw.value(QStringLiteral("params")).toObject().value(QStringLiteral("tenant")), QJsonValue(QStringLiteral("tenant")));
+        if (posts == 1) {
+            const auto msg = raw.value(QStringLiteral("params")).toObject().value(QStringLiteral("message")).toObject();
+            QVERIFY(!msg.value(QStringLiteral("metadata")).toObject().contains(QStringLiteral("a2uiRendererCapabilities")));
+            context = msg.value(QStringLiteral("contextId")).toString();
+            Server::respond(r, Server::event(r, Server::status(r, QStringLiteral("input-required"))), "text/event-stream");
+        } else {
+            QCOMPARE(raw.value(QStringLiteral("method")), QJsonValue(QStringLiteral("CancelTask")));
+            auto task = object(R"({"kind":"task","id":"t","status":{"state":"canceled"}})"); task.insert(QStringLiteral("contextId"), context);
+            Server::respond(r, Server::rpc(r, task));
+        }
+    };
+    MessageProcessor p; A2aSession session(p, server.options()); QSignalSpy done(&session, &A2aSession::turnFinished), failure(&session, &A2aSession::failure);
+    session.open(); QTRY_COMPARE(session.state(), A2aSession::Ready); QVERIFY(!session.sendText(QStringLiteral("text only"), false).isEmpty());
+    QTRY_COMPARE(done.size(), 1); QCOMPARE(session.state(), A2aSession::InputRequired); QVERIFY(session.cancelTask());
+    QTRY_COMPARE(session.state(), A2aSession::Ready); QCOMPARE(posts, 2); QVERIFY(failure.isEmpty());
+}
+void SessionTest::authRequiredOpenStream()
+{
+    Server server; QPointer<QTcpSocket> stream;
+    server.handler = [&](const Server::Request &r) {
+        if (r.method == "GET") { server.card(r); return; }
+        stream = r.socket;
+        stream->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n");
+        stream->write(Server::event(r, Server::status(r, QStringLiteral("auth-required"), true)));
+    };
+    MessageProcessor p; A2aSession session(p, server.options()); QSignalSpy done(&session, &A2aSession::turnFinished);
+    session.open(); QTRY_COMPARE(session.state(), A2aSession::Ready); session.sendText(QStringLiteral("auth"));
+    QTRY_COMPARE(done.size(), 1); QCOMPARE(done[0][1].value<A2aSession::Outcome>(), A2aSession::NeedsAuth);
+    QCOMPARE(session.state(), A2aSession::AuthRequired); QVERIFY(session.sendText(QStringLiteral("blocked")).isEmpty());
+    QTRY_VERIFY(!stream || stream->state() == QAbstractSocket::UnconnectedState); QCOMPARE(server.requests.size(), 2);
+}
+#endif
 QTEST_GUILESS_MAIN(SessionTest)
 #include "tst_session.moc"

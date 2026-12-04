@@ -1,0 +1,54 @@
+{
+  "python": "3.13.5 (main, Aug 10 2026, 12:06:59) [GCC 14.2.0]",
+  "packages": [
+    {
+      "name": "hatch-vcs",
+      "version": "0.5.0",
+      "license": "MIT"
+    },
+    {
+      "name": "hatchling",
+      "version": "1.28.0",
+      "license": "MIT"
+    },
+    {
+      "name": "packaging",
+      "version": "26.4",
+      "license": "Apache-2.0 OR BSD-2-Clause"
+    },
+    {
+      "name": "pathspec",
+      "version": "1.1.1",
+      "license": [
+        "License :: OSI Approved :: Mozilla Public License 2.0 (MPL 2.0)"
+      ]
+    },
+    {
+      "name": "pluggy",
+      "version": "1.7.0",
+      "license": "MIT"
+    },
+    {
+      "name": "setuptools",
+      "version": "84.2.1",
+      "license": "MIT"
+    },
+    {
+      "name": "setuptools-scm",
+      "version": "10.3.4",
+      "license": "MIT"
+    },
+    {
+      "name": "trove-classifiers",
+      "version": "2026.9.21.13",
+      "license": [
+        "License :: OSI Approved :: Apache Software License"
+      ]
+    },
+    {
+      "name": "vcs-versioning",
+      "version": "2.6.0",
+      "license": "MIT"
+    }
+  ]
+}

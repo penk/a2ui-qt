@@ -1,0 +1,4 @@
+data: {"result": {"task": {"id": "id32", "contextId": "id2", "status": {"state": "TASK_STATE_SUBMITTED"}}}, "id": "id30", "jsonrpc": "2.0"}
+
+data: {"result": {"statusUpdate": {"taskId": "id32", "contextId": "id2", "status": {"state": "TASK_STATE_WORKING", "message": {"messageId": "id33", "contextId": "id2", "role": "ROLE_AGENT", "parts": [{"text": "waiting"}]}}}}, "id": "id30", "jsonrpc": "2.0"}
+

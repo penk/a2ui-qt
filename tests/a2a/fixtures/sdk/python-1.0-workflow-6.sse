@@ -1,0 +1,2 @@
+data: {"result": {"message": {"messageId": "id24", "contextId": "id2", "role": "ROLE_AGENT", "parts": [{"text": "plain reply"}]}}, "id": "id22", "jsonrpc": "2.0"}
+

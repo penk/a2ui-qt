@@ -84,6 +84,8 @@ struct RpcReply {
 };
 A2UIA2A_EXPORT RpcReply decodeReply(QByteArrayView, QStringView expectedId, bool streamed, Limits = {},
     WireVersion = WireVersion::V03, ReplyShape = ReplyShape::Stream);
+// Bounded discovery error inspection; a missing error leaves card validation to decodeCard.
+A2UIA2A_EXPORT std::optional<qint32> decodeCardError(QByteArrayView, Limits = {});
 A2UIA2A_EXPORT QString extensionUri();
 A2UIA2A_EXPORT bool isA2uiPart(const QJsonObject &, WireVersion = WireVersion::V03);
 struct AgentCard {

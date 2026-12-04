@@ -1,0 +1,6 @@
+data: {"result": {"task": {"id": "id12", "contextId": "id2", "status": {"state": "TASK_STATE_SUBMITTED"}}}, "id": "id10", "jsonrpc": "2.0"}
+
+data: {"result": {"statusUpdate": {"taskId": "id12", "contextId": "id2", "status": {"state": "TASK_STATE_WORKING", "message": {"messageId": "id13", "contextId": "id2", "role": "ROLE_AGENT", "parts": [{"text": "calling renderer"}, {"data": {"callRendererFunction": {"callFunction": {"args": {}, "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json", "@call": "notify"}, "functionCallId": "reverse", "surfaceId": "decision"}, "version": "1.0"}, "metadata": {"mimeType": "application/a2ui+json"}, "mediaType": "application/a2ui+json"}]}}}}, "id": "id10", "jsonrpc": "2.0"}
+
+data: {"result": {"statusUpdate": {"taskId": "id12", "contextId": "id2", "status": {"state": "TASK_STATE_COMPLETED", "message": {"messageId": "id14", "contextId": "id2", "role": "ROLE_AGENT", "parts": [{"text": "rpc done"}]}}}}, "id": "id10", "jsonrpc": "2.0"}
+

@@ -1,0 +1,1 @@
+{"id":"id29","jsonrpc":"2.0","result":{"contextId":"id2","history":[{"contextId":"id2","kind":"message","messageId":"id28","parts":[{"kind":"text","text":"waiting"}],"role":"agent"}],"id":"id27","kind":"task","status":{"state":"canceled"}}}

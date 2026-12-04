@@ -1,0 +1,131 @@
+[
+  {
+    "method": "GET",
+    "path": "/.well-known/agent-card.json",
+    "headers": {
+      "A2A-Version": "1.0",
+      "Accept-Encoding": "identity"
+    },
+    "requestBody": "",
+    "status": 200,
+    "responseHeaders": [
+      [
+        "X-Powered-By",
+        "Express"
+      ],
+      [
+        "ETag",
+        "W/\"dae497447e204884\""
+      ],
+      [
+        "Cache-Control",
+        "public, max-age=3600"
+      ],
+      [
+        "Content-Type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "Content-Length",
+        "684"
+      ],
+      [
+        "Date",
+        "Fri, 04 Dec 2026 00:30:37 GMT"
+      ],
+      [
+        "Connection",
+        "keep-alive"
+      ],
+      [
+        "Keep-Alive",
+        "timeout=5"
+      ]
+    ],
+    "responseBody": "{\"name\":\"Qt test executor\",\"description\":\"Deterministic interop fixture\",\"supportedInterfaces\":[{\"url\":\"http://127.0.0.1:37465/rpc\",\"protocolBinding\":\"JSONRPC\",\"tenant\":\"qt-test\",\"protocolVersion\":\"1.0\"}],\"version\":\"1\",\"capabilities\":{\"streaming\":true,\"extensions\":[{\"uri\":\"https://a2ui.org/a2a-extension/a2ui/v1.0\",\"description\":\"\",\"required\":false}]},\"securitySchemes\":{},\"securityRequirements\":[],\"defaultInputModes\":[\"text/plain\",\"application/a2ui+json\"],\"defaultOutputModes\":[\"text/plain\",\"application/a2ui+json\"],\"skills\":[{\"id\":\"test\",\"name\":\"Test\",\"description\":\"Test\",\"tags\":[\"test\"],\"examples\":[],\"inputModes\":[],\"outputModes\":[],\"securityRequirements\":[]}],\"signatures\":[]}"
+  },
+  {
+    "method": "POST",
+    "path": "/rpc",
+    "headers": {
+      "A2A-Version": "1.0",
+      "Accept-Encoding": "identity",
+      "Content-Type": "application/json"
+    },
+    "requestBody": "{\"jsonrpc\":\"2.0\",\"id\":\"missing\",\"method\":\"GetTask\",\"params\":{\"id\":\"missing-task\",\"tenant\":\"qt-test\"}}",
+    "status": 200,
+    "responseHeaders": [
+      [
+        "X-Powered-By",
+        "Express"
+      ],
+      [
+        "Content-Type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "Content-Length",
+        "213"
+      ],
+      [
+        "ETag",
+        "W/\"d5-tvaLrx6MvJ7m3XDfMCW2QI5DXvk\""
+      ],
+      [
+        "Date",
+        "Fri, 04 Dec 2026 00:30:37 GMT"
+      ],
+      [
+        "Connection",
+        "keep-alive"
+      ],
+      [
+        "Keep-Alive",
+        "timeout=5"
+      ]
+    ],
+    "responseBody": "{\"jsonrpc\":\"2.0\",\"id\":\"missing\",\"error\":{\"code\":-32001,\"message\":\"Task not found: missing-task\",\"data\":[{\"@type\":\"type.googleapis.com/google.rpc.ErrorInfo\",\"reason\":\"TASK_NOT_FOUND\",\"domain\":\"a2a-protocol.org\"}]}}"
+  },
+  {
+    "method": "POST",
+    "path": "/rpc",
+    "headers": {
+      "A2A-Version": "1.0",
+      "Accept-Encoding": "identity",
+      "Content-Type": "application/json"
+    },
+    "requestBody": "{\"jsonrpc\":\"2.0\",\"id\":\"values\",\"method\":\"SendStreamingMessage\",\"params\":{\"tenant\":\"qt-test\",\"message\":{\"messageId\":\"input-values\",\"contextId\":\"values-context\",\"role\":\"ROLE_USER\",\"parts\":[{\"text\":\"values\"}]}}}",
+    "status": 200,
+    "responseHeaders": [
+      [
+        "X-Powered-By",
+        "Express"
+      ],
+      [
+        "Content-Type",
+        "text/event-stream"
+      ],
+      [
+        "Cache-Control",
+        "no-cache"
+      ],
+      [
+        "Connection",
+        "keep-alive"
+      ],
+      [
+        "X-Accel-Buffering",
+        "no"
+      ],
+      [
+        "Date",
+        "Fri, 04 Dec 2026 00:30:37 GMT"
+      ],
+      [
+        "Transfer-Encoding",
+        "chunked"
+      ]
+    ],
+    "responseBody": "data: {\"jsonrpc\":\"2.0\",\"id\":\"values\",\"result\":{\"message\":{\"messageId\":\"bce0cca2-9b94-40d0-baed-d837b8a9aad1\",\"contextId\":\"values-context\",\"role\":\"ROLE_AGENT\",\"parts\":[{\"text\":\"Grüße 🌍\"},{\"data\":null},{\"data\":true},{\"data\":1},{\"data\":\"scalar\"},{\"data\":{\"ordinary\":1}},{\"data\":{\"version\":\"1.0\",\"updateDataModel\":{\"surfaceId\":\"decision\",\"value\":{\"numbers\":[9007199254740991,9007199254740992,9007199254740992]}}},\"metadata\":{\"mimeType\":\"application/a2ui+json\"},\"mediaType\":\"application/a2ui+json\"},{\"data\":{\"version\":\"1.0\",\"updateDataModel\":{\"surfaceId\":\"decision\",\"value\":{\"numbers\":[9007199254740991,9007199254740992,9007199254740992]}}},\"mediaType\":\"application/a2ui+json\"},{\"data\":{\"version\":\"1.0\",\"updateDataModel\":{\"surfaceId\":\"decision\",\"value\":{\"numbers\":[9007199254740991,9007199254740992,9007199254740992]}}},\"metadata\":{\"mimeType\":\"application/a2ui+json\"}},{\"data\":[{\"version\":\"1.0\",\"updateDataModel\":{\"surfaceId\":\"decision\",\"value\":{\"numbers\":[9007199254740991,9007199254740992,9007199254740992]}}},{\"version\":\"1.0\",\"updateDataModel\":{\"surfaceId\":\"decision\",\"value\":{\"numbers\":[9007199254740991,9007199254740992,9007199254740992]}}}],\"mediaType\":\"application/a2ui+json\"}]}}}\n\n"
+  }
+]

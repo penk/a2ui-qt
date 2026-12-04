@@ -1,0 +1,8 @@
+{
+  "name": "a2ui-qt-a2a-test-agents",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": { "node": "22.16.0" },
+  "dependencies": { "@a2a-js/sdk": "1.3.0", "express": "5.1.0" }
+}

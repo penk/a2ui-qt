@@ -246,6 +246,12 @@ RpcReply decodeReply(QByteArrayView bytes, QStringView expectedId, bool streamed
     }
     return reply;
 }
+std::optional<qint32> decodeCardError(QByteArrayView bytes, Limits limits)
+{
+    const auto value = parse(bytes, limits.cardBytes, limits);
+    if (!value.contains(QStringLiteral("error"))) return {};
+    return decodeReply(bytes, {}, false, limits).errorCode;
+}
 QString extensionUri() { return QStringLiteral("https://a2ui.org/a2a-extension/a2ui/v1.0"); }
 bool isA2uiPart(const QJsonObject &part, WireVersion wire)
 {
@@ -365,76 +371,114 @@ AgentCard decodeCard(QByteArrayView bytes, Limits limits,
             if (inner.contains(QStringLiteral("supportedCatalogIds"))) result.supportedCatalogIds = strings(inner.value(QStringLiteral("supportedCatalogIds")), limits);
         }
     }
-    // Refuse ambiguous dual declarations; never hide a malformed alternative behind
-    // an anonymous or supported one. The card's top-level legacy version is the
-    // schema discriminator even when supportedInterfaces selects a 1.0 service.
-    require(!(card.contains(QStringLiteral("security")) && card.contains(QStringLiteral("securityRequirements"))));
-    require(!card.contains(legacy ? QStringLiteral("securityRequirements") : QStringLiteral("security")));
-    const auto schemesValue = card.value(QStringLiteral("securitySchemes"));
-    if (!schemesValue.isUndefined()) require(schemesValue.isObject());
-    const auto schemes = schemesValue.toObject();
-    require(schemes.size() <= limits.listItems, Error::Limit);
-    QSet<QString> bearerSchemes;
-    for (auto it = schemes.begin(); it != schemes.end(); ++it) {
-        require(!it.key().isEmpty() && it.value().isObject());
-        const auto scheme = it.value().toObject();
-        if (legacy) {
-            require(scheme.value(QStringLiteral("type")).isString());
-            if (scheme.value(QStringLiteral("type")) == QLatin1String("http")) {
-                require(scheme.value(QStringLiteral("scheme")).isString());
-                if (scheme.value(QStringLiteral("scheme")).toString().compare(QLatin1String("bearer"), Qt::CaseInsensitive) == 0)
-                    bearerSchemes.insert(it.key());
+    // Hybrid cards can carry both schemas. Compare their complete requirements
+    // and scheme declarations before choosing a policy; never guess between them.
+    const bool oldDeclared = card.contains(QStringLiteral("security"));
+    const bool newDeclared = card.contains(QStringLiteral("securityRequirements"));
+    const bool dual = oldDeclared && newDeclared;
+    struct SecurityPolicy {
+        bool anonymous = true, bearer = false;
+        QSet<QByteArray> alternatives;
+        QJsonObject schemes;
+    };
+    const auto securityPolicy = [&](bool old) {
+        SecurityPolicy policy;
+        const auto schemesValue = card.value(QStringLiteral("securitySchemes"));
+        require(schemesValue.isUndefined() || schemesValue.isObject());
+        const auto schemes = schemesValue.toObject();
+        require(schemes.size() <= limits.listItems, Error::Limit);
+        QSet<QString> bearerSchemes;
+        const QMap<QString, QString> choices{
+            {QStringLiteral("httpAuthSecurityScheme"), QStringLiteral("http")},
+            {QStringLiteral("apiKeySecurityScheme"), QStringLiteral("apiKey")},
+            {QStringLiteral("oauth2SecurityScheme"), QStringLiteral("oauth2")},
+            {QStringLiteral("openIdConnectSecurityScheme"), QStringLiteral("openIdConnect")},
+            {QStringLiteral("mtlsSecurityScheme"), QStringLiteral("mutualTLS")}};
+        for (auto it = schemes.begin(); it != schemes.end(); ++it) {
+            require(!it.key().isEmpty() && it.value().isObject());
+            const auto scheme = it.value().toObject();
+            QJsonObject details;
+            QString type;
+            if (old) {
+                require(scheme.value(QStringLiteral("type")).isString());
+                type = scheme.value(QStringLiteral("type")).toString();
+                require(choices.values().contains(type));
+                details = scheme; details.remove(QStringLiteral("type"));
+                for (auto choice = choices.begin(); choice != choices.end(); ++choice) {
+                    if (details.contains(choice.key())) require(dual);
+                    details.remove(choice.key());
+                }
+            } else {
+                int count = 0;
+                for (auto choice = choices.begin(); choice != choices.end(); ++choice) {
+                    if (!scheme.contains(choice.key())) continue;
+                    ++count; require(scheme.value(choice.key()).isObject());
+                    details = scheme.value(choice.key()).toObject(); type = choice.value();
+                }
+                require(count == 1 && (dual || !scheme.contains(QStringLiteral("type"))));
+                if (type == QLatin1String("apiKey") && details.contains(QStringLiteral("location")))
+                    details.insert(QStringLiteral("in"), details.take(QStringLiteral("location")));
             }
-        } else {
-            int choices = 0;
-            for (const auto *key : {"httpAuthSecurityScheme", "apiKeySecurityScheme", "oauth2SecurityScheme", "openIdConnectSecurityScheme", "mtlsSecurityScheme"}) {
-                if (!scheme.contains(QLatin1String(key))) continue;
-                ++choices; require(scheme.value(QLatin1String(key)).isObject());
+            // Descriptions and empty protobuf defaults don't change credentials.
+            details.remove(QStringLiteral("description"));
+            for (auto field = details.begin(); field != details.end();) {
+                if (field.value() == QJsonValue(QString())) field = details.erase(field);
+                else ++field;
             }
-            require(choices == 1 && !scheme.contains(QStringLiteral("type")));
-            if (scheme.contains(QStringLiteral("httpAuthSecurityScheme"))) {
-                const auto http = scheme.value(QStringLiteral("httpAuthSecurityScheme")).toObject();
-                require(http.value(QStringLiteral("scheme")).isString());
-                if (http.value(QStringLiteral("scheme")).toString().compare(QLatin1String("bearer"), Qt::CaseInsensitive) == 0)
-                    bearerSchemes.insert(it.key());
+            if (type == QLatin1String("http")) {
+                require(details.value(QStringLiteral("scheme")).isString());
+                const auto protocol = details.value(QStringLiteral("scheme")).toString().toLower();
+                details.insert(QStringLiteral("scheme"), protocol);
+                if (protocol == QLatin1String("bearer")) bearerSchemes.insert(it.key());
             }
+            policy.schemes.insert(it.key(), QJsonObject{{QStringLiteral("type"), type}, {QStringLiteral("details"), details}});
         }
-    }
-    const auto security = card.value(legacy ? QStringLiteral("security") : QStringLiteral("securityRequirements"));
-    if (!security.isUndefined()) {
+        const auto security = card.value(old ? QStringLiteral("security") : QStringLiteral("securityRequirements"));
+        if (security.isUndefined()) return policy;
         require(security.isArray());
         require(security.toArray().size() <= limits.listItems, Error::Limit);
-        bool anonymous = security.toArray().isEmpty(), bearer = false;
+        policy.anonymous = security.toArray().isEmpty();
         for (const auto &alternative : security.toArray()) {
             require(alternative.isObject());
             auto requirements = alternative.toObject();
-            if (!legacy) {
+            if (!old) {
                 const auto value = requirements.value(QStringLiteral("schemes"));
                 require(value.isUndefined() || value.isObject());
-                require(requirements.isEmpty() || requirements.size() == 1);
+                require(requirements.isEmpty() || (requirements.size() == 1 && requirements.contains(QStringLiteral("schemes"))));
                 requirements = value.toObject();
             }
             require(requirements.size() <= limits.listItems, Error::Limit);
-            if (requirements.isEmpty()) anonymous = true;
+            if (requirements.isEmpty()) policy.anonymous = true;
             bool supported = !requirements.isEmpty();
+            QJsonObject normalized;
             for (auto it = requirements.begin(); it != requirements.end(); ++it) {
                 require(schemes.contains(it.key()));
                 QJsonValue scopes = it.value();
-                if (!legacy) {
+                if (!old) {
                     require(scopes.isObject());
                     const auto wrapper = scopes.toObject();
                     require(wrapper.isEmpty() || (wrapper.size() == 1 && wrapper.contains(QStringLiteral("list"))));
                     scopes = wrapper.value(QStringLiteral("list"));
                     if (scopes.isUndefined()) scopes = QJsonArray{};
                 }
-                const auto names = strings(scopes, limits);
+                auto names = strings(scopes, limits); names.sort(); names.removeDuplicates();
+                normalized.insert(it.key(), QJsonArray::fromStringList(names));
                 supported = supported && bearerSchemes.contains(it.key()) && names.isEmpty();
             }
-            bearer = bearer || supported;
+            policy.alternatives.insert(QJsonDocument(normalized).toJson(QJsonDocument::Compact));
+            policy.bearer = policy.bearer || supported;
         }
-        require(anonymous || bearer, Error::UnsupportedBinding);
-        result.requiresBearer = !anonymous;
+        // [] and [{}] both declare anonymous access.
+        if (policy.anonymous) policy.alternatives.insert(QByteArray("{}"));
+        return policy;
+    };
+    const auto policy = securityPolicy(oldDeclared || (!newDeclared && legacy));
+    if (dual) {
+        const auto modernPolicy = securityPolicy(false);
+        require(policy.alternatives == modernPolicy.alternatives && policy.schemes == modernPolicy.schemes);
     }
+    require(policy.anonymous || policy.bearer, Error::UnsupportedBinding);
+    result.requiresBearer = !policy.anonymous;
     return result;
 }
 bool activate(const AgentCard &card, const QStringList &requested)
@@ -484,6 +528,7 @@ QJsonObject dataPart(QJsonObject data, WireVersion wire)
     else result.insert(QStringLiteral("mediaType"), QStringLiteral("application/a2ui+json"));
     return result;
 }
+static QString nativePartKind(const QJsonObject &part);
 QByteArray makeRequest(QString rpcId, QString messageId, QString contextId, QJsonArray parts,
     const Offer &offer, std::optional<QJsonObject> dataModel, QString taskId, Limits limits, WireVersion wire, QString tenant)
 {
@@ -493,9 +538,12 @@ QByteArray makeRequest(QString rpcId, QString messageId, QString contextId, QJso
     require(parts.size() <= limits.listItems, Error::Limit);
     for (const auto &value : parts) {
         require(value.isObject()); const auto part = value.toObject();
-        if (part.value(QStringLiteral("kind")) == QLatin1String("text")) require(part.value(QStringLiteral("text")).isString());
+        if (wire == WireVersion::V10 && !part.contains(QStringLiteral("kind"))) nativePartKind(part);
+        if (part.value(QStringLiteral("kind")) == QLatin1String("text")
+            || (wire == WireVersion::V10 && part.contains(QStringLiteral("text"))))
+            require(part.value(QStringLiteral("text")).isString() && !part.contains(QStringLiteral("data")) && !part.contains(QStringLiteral("file")));
         else {
-            require(offer.conversationUi && isA2uiPart(part) && part.value(QStringLiteral("data")).isObject());
+            require(offer.conversationUi && isA2uiPart(part, part.contains(QStringLiteral("kind")) ? WireVersion::V03 : wire) && part.value(QStringLiteral("data")).isObject());
             try { validateOutbound(part.value(QStringLiteral("data")).toObject()); }
             catch (const A2uiError &) { throw CodecError(Error::Malformed); }
         }
@@ -598,6 +646,33 @@ void EventDecoder::bind(QString context, QString task)
     require(m_task.isEmpty() || task == m_task);
     if (!task.isEmpty()) m_task = std::move(task);
 }
+static QString nativePartKind(const QJsonObject &part)
+{
+    require(!part.contains(QStringLiteral("kind")) && !part.contains(QStringLiteral("file"))
+        && !part.contains(QStringLiteral("content")));
+    QString kind; int contents = 0;
+    for (const auto *key : {"text", "data", "raw", "url"}) {
+        if (!part.contains(QLatin1String(key))) continue;
+        ++contents; kind = QString::fromUtf8(key);
+        if (kind != QLatin1String("data")) require(part.value(QLatin1String(key)).isString());
+    }
+    require(contents == 1);
+    for (const auto *key : {"mediaType", "filename"})
+        if (part.contains(QLatin1String(key))) require(part.value(QLatin1String(key)).isString());
+    isA2uiPart(part, WireVersion::V10); // includes conflicting MIME and metadata
+    return kind;
+}
+static void optionalObject(const QJsonObject &object, const char *key)
+{
+    const auto value = object.value(QLatin1String(key));
+    require(value.isUndefined() || value.isObject());
+}
+static void optionalList(const QJsonObject &object, const char *key, const Limits &limits)
+{
+    const auto value = object.value(QLatin1String(key));
+    if (value.isUndefined()) return;
+    require(value.isArray()); require(value.toArray().size() <= limits.listItems, Error::Limit);
+}
 QList<Item> EventDecoder::message(QJsonObject message, QString task)
 {
     const bool modern = m_wire == WireVersion::V10;
@@ -615,6 +690,14 @@ QList<Item> EventDecoder::message(QJsonObject message, QString task)
     require(message.value(QStringLiteral("parts")).isArray());
     const auto parts = message.value(QStringLiteral("parts")).toArray();
     require(parts.size() <= m_limits.listItems, Error::Limit);
+    optionalObject(message, "metadata");
+    for (const auto *key : {"extensions", "referenceTaskIds"}) {
+        optionalList(message, key, m_limits);
+        if (message.contains(QLatin1String(key))) strings(message.value(QLatin1String(key)), m_limits);
+    }
+    if (modern) for (const auto &part : parts) {
+        require(part.isObject()); nativePartKind(part.toObject());
+    }
     QList<Item> result;
     qsizetype retainedBytes = 0;
     const auto append = [&](Item item) {
@@ -631,20 +714,7 @@ QList<Item> EventDecoder::message(QJsonObject message, QString task)
     for (qsizetype i = prefix; i < parts.size(); ++i) {
         require(parts[i].isObject()); const auto part = parts[i].toObject();
         auto kind = part.value(QStringLiteral("kind"));
-        if (modern) {
-            require(!part.contains(QStringLiteral("kind")) && !part.contains(QStringLiteral("file"))
-                && !part.contains(QStringLiteral("content")));
-            int contents = 0;
-            for (const auto *key : {"text", "data", "raw", "url"}) {
-                if (!part.contains(QLatin1String(key))) continue;
-                ++contents; kind = QString::fromUtf8(key);
-                if (kind != QLatin1String("data")) require(part.value(QLatin1String(key)).isString());
-            }
-            require(contents == 1);
-            for (const auto *key : {"mediaType", "filename"})
-                if (part.contains(QLatin1String(key))) require(part.value(QLatin1String(key)).isString());
-            isA2uiPart(part, m_wire); // metadata and conflicting MIME are protocol checks
-        }
+        if (modern) kind = nativePartKind(part);
         require(kind.isString());
         if (kind == QLatin1String("text")) {
             require(!part.contains(QStringLiteral("data")) && !part.contains(QStringLiteral("file")) && part.value(QStringLiteral("text")).isString());
@@ -718,6 +788,7 @@ Event EventDecoder::decode(QJsonObject value, bool controlTask)
     }
     require(kind.isString());
     Event event; event.contextId = m_context;
+    optionalObject(value, "metadata");
     if (m_finalSeen) return event;
     if (kind == QLatin1String("message")) {
         require(!value.contains(QStringLiteral("status")) && !value.contains(QStringLiteral("artifact"))
@@ -741,6 +812,10 @@ Event EventDecoder::decode(QJsonObject value, bool controlTask)
         const auto artifact = value.value(QStringLiteral("artifact")).toObject();
         event.artifactId = id(artifact.value(QStringLiteral("artifactId")), m_limits);
         require(artifact.value(QStringLiteral("parts")).isArray());
+        optionalList(artifact, "parts", m_limits); optionalObject(artifact, "metadata");
+        if (modern) for (const auto &part : artifact.value(QStringLiteral("parts")).toArray()) {
+            require(part.isObject()); nativePartKind(part.toObject());
+        }
         require(!value.contains(QStringLiteral("status")));
         for (const auto &flag : {QStringLiteral("append"), QStringLiteral("lastChunk")})
             if (value.contains(flag)) require(value.value(flag).isBool());
@@ -750,8 +825,7 @@ Event EventDecoder::decode(QJsonObject value, bool controlTask)
     event.kind = task ? Event::Task : Event::Status;
     require(!value.contains(QStringLiteral("artifact")));
     if (task) {
-        if (value.contains(QStringLiteral("history"))) require(value.value(QStringLiteral("history")).isArray());
-        if (value.contains(QStringLiteral("artifacts"))) require(value.value(QStringLiteral("artifacts")).isArray());
+        optionalList(value, "history", m_limits); optionalList(value, "artifacts", m_limits);
     }
     require(value.value(QStringLiteral("status")).isObject()); const auto status = value.value(QStringLiteral("status")).toObject();
     auto state = status.value(QStringLiteral("state"));
@@ -783,7 +857,7 @@ Event EventDecoder::decode(QJsonObject value, bool controlTask)
         if (m_indeterminate) event.items.clear();
     }
     event.finishesTurn = event.final || terminal(event.state) || (modern && event.state == QLatin1String("auth-required"));
-    m_complete = event.finishesTurn || (modern && event.state == QLatin1String("input-required"));
+    m_complete = event.finishesTurn || event.state == QLatin1String("input-required");
     m_finalSeen = event.finishesTurn;
     return event;
 }

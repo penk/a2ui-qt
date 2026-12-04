@@ -1,0 +1,2 @@
+data: {"id":"id22","jsonrpc":"2.0","result":{"kind":"message","messageId":"id24","role":"agent","parts":[{"kind":"text","text":"plain reply"}],"contextId":"id2"}}
+

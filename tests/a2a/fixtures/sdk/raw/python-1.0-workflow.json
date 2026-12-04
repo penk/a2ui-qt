@@ -1,0 +1,136 @@
+{
+    "exchanges": [
+        {
+            "request": "GET http://127.0.0.1:44855/.well-known/agent-card.json HTTP/1.1\r\nhost: 127.0.0.1:44855\r\ncache-control: no-cache\r\npragma: no-cache\r\na2a-version: 1.0\r\naccept-encoding: identity\r\naccept: text/event-stream, application/json\r\nconnection: Keep-Alive\r\naccept-language: en,*\r\nuser-agent: Mozilla/5.0\r\n\r\n",
+            "response": "HTTP/1.1 200 Response\r\ndate: Fri, 04 Dec 2026 00:32:05 GMT\r\nserver: uvicorn\r\netag: W/\"25406fc3f57d59b4f6416cba8a49b7b23ecb25f16e75204868729f89ff44e65e\"\r\ncontent-type: application/json\r\nConnection: close\r\n\r\n{\"name\":\"Qt test executor\",\"description\":\"Deterministic interop fixture\",\"supportedInterfaces\":[{\"url\":\"http://127.0.0.1:44855/rpc\",\"protocolBinding\":\"JSONRPC\",\"tenant\":\"qt-test\",\"protocolVersion\":\"1.0\"}],\"version\":\"1\",\"capabilities\":{\"streaming\":true,\"extensions\":[{\"uri\":\"https://a2ui.org/a2a-extension/a2ui/v1.0\"}]},\"defaultInputModes\":[\"text/plain\",\"application/a2ui+json\"],\"defaultOutputModes\":[\"text/plain\",\"application/a2ui+json\"],\"skills\":[{\"id\":\"test\",\"name\":\"Test\",\"description\":\"Test\",\"tags\":[\"test\"]}]}"
+        },
+        {
+            "request": "POST http://127.0.0.1:44855/rpc HTTP/1.1\r\nhost: 127.0.0.1:44855\r\na2a-version: 1.0\r\naccept-encoding: identity\r\naccept: text/event-stream, application/json\r\na2a-extensions: https://a2ui.org/a2a-extension/a2ui/v1.0\r\ncontent-type: application/json\r\ncontent-length: 422\r\nconnection: Keep-Alive\r\naccept-language: en,*\r\nuser-agent: Mozilla/5.0\r\n\r\n{\"id\":\"4d500071-9f65-480d-a223-a975106d06c8\",\"jsonrpc\":\"2.0\",\"method\":\"SendStreamingMessage\",\"params\":{\"message\":{\"contextId\":\"b729f171-dfbf-449f-be4d-de0c0026672d\",\"messageId\":\"959b0b2c-0cf6-4733-b07b-56f19052c63a\",\"metadata\":{\"a2uiRendererCapabilities\":{\"1.0\":{\"supportedCatalogIds\":[\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\"]}}},\"parts\":[{\"text\":\"form\"}],\"role\":\"ROLE_USER\"},\"tenant\":\"qt-test\"}}",
+            "response": "HTTP/1.1 200 Response\r\ndate: Fri, 04 Dec 2026 00:32:05 GMT\r\nserver: uvicorn\r\ncache-control: no-store\r\nx-accel-buffering: no\r\ncontent-type: text/event-stream; charset=utf-8\r\nConnection: close\r\n\r\ndata: {\"result\": {\"task\": {\"id\": \"5d13de29-782a-4cb2-b614-6bd441cb658f\", \"contextId\": \"b729f171-dfbf-449f-be4d-de0c0026672d\", \"status\": {\"state\": \"TASK_STATE_SUBMITTED\"}}}, \"id\": \"4d500071-9f65-480d-a223-a975106d06c8\", \"jsonrpc\": \"2.0\"}\r\n\r\ndata: {\"result\": {\"statusUpdate\": {\"taskId\": \"5d13de29-782a-4cb2-b614-6bd441cb658f\", \"contextId\": \"b729f171-dfbf-449f-be4d-de0c0026672d\", \"status\": {\"state\": \"TASK_STATE_WORKING\", \"message\": {\"messageId\": \"33d1cf14-c738-4899-aa54-5fa71db49db5\", \"contextId\": \"b729f171-dfbf-449f-be4d-de0c0026672d\", \"role\": \"ROLE_AGENT\", \"parts\": [{\"text\": \"progress one\"}]}}}}, \"id\": \"4d500071-9f65-480d-a223-a975106d06c8\", \"jsonrpc\": \"2.0\"}\r\n\r\ndata: {\"result\": {\"statusUpdate\": {\"taskId\": \"5d13de29-782a-4cb2-b614-6bd441cb658f\", \"contextId\": \"b729f171-dfbf-449f-be4d-de0c0026672d\", \"status\": {\"state\": \"TASK_STATE_INPUT_REQUIRED\", \"message\": {\"messageId\": \"8d4efb47-12d4-48bd-bc63-e09852cdea6b\", \"contextId\": \"b729f171-dfbf-449f-be4d-de0c0026672d\", \"role\": \"ROLE_AGENT\", \"parts\": [{\"text\": \"choose\"}, {\"data\": {\"createSurface\": {\"sendDataModel\": true, \"catalogId\": \"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\", \"surfaceId\": \"decision\"}, \"version\": \"1.0\"}, \"metadata\": {\"mimeType\": \"application/a2ui+json\"}, \"mediaType\": \"application/a2ui+json\"}, {\"data\": {\"updateDataModel\": {\"value\": {\"choice\": \"\"}, \"surfaceId\": \"decision\"}, \"version\": \"1.0\"}, \"metadata\": {\"mimeType\": \"application/a2ui+json\"}, \"mediaType\": \"application/a2ui+json\"}, {\"data\": {\"updateComponents\": {\"components\": [{\"children\": [\"label\", \"choice\", \"submit\"], \"id\": \"root\", \"component\": \"Column\"}, {\"id\": \"label\", \"component\": \"Text\", \"text\": \"Choose a destination\"}, {\"id\": \"choice\", \"component\": \"TextField\", \"value\": {\"@path\": \"/choice\"}, \"label\": \"Destination\"}, {\"id\": \"submit\", \"action\": {\"event\": {\"name\": \"submit\"}}, \"component\": \"Button\", \"child\": \"submitLabel\"}, {\"id\": \"submitLabel\", \"component\": \"Text\", \"text\": \"Submit\"}], \"surfaceId\": \"decision\"}, \"version\": \"1.0\"}, \"metadata\": {\"mimeType\": \"application/a2ui+json\"}, \"mediaType\": \"application/a2ui+json\"}]}}}}, \"id\": \"4d500071-9f65-480d-a223-a975106d06c8\", \"jsonrpc\": \"2.0\"}\r\n\r\n"
+        },
+        {
+            "request": "POST http://127.0.0.1:44855/rpc HTTP/1.1\r\nhost: 127.0.0.1:44855\r\na2a-version: 1.0\r\naccept-encoding: identity\r\naccept: text/event-stream, application/json\r\na2a-extensions: https://a2ui.org/a2a-extension/a2ui/v1.0\r\ncontent-type: application/json\r\ncontent-length: 782\r\nconnection: Keep-Alive\r\naccept-language: en,*\r\nuser-agent: Mozilla/5.0\r\n\r\n{\"id\":\"76604456-4732-4488-b666-9873fd8a27ab\",\"jsonrpc\":\"2.0\",\"method\":\"SendStreamingMessage\",\"params\":{\"message\":{\"contextId\":\"b729f171-dfbf-449f-be4d-de0c0026672d\",\"messageId\":\"cdc9b065-8776-450a-bc4f-65d9b1865681\",\"metadata\":{\"a2uiRendererCapabilities\":{\"1.0\":{\"supportedCatalogIds\":[\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\"]}},\"a2uiRendererDataModel\":{\"surfaces\":{\"decision\":{\"choice\":\"Berlin\"}},\"version\":\"1.0\"}},\"parts\":[{\"data\":{\"action\":{\"context\":{},\"name\":\"submit\",\"sourceComponentId\":\"submit\",\"surfaceId\":\"decision\",\"timestamp\":\"2026-12-04T00:32:05.942Z\"},\"version\":\"1.0\"},\"mediaType\":\"application/a2ui+json\",\"metadata\":{\"mimeType\":\"application/a2ui+json\"}}],\"role\":\"ROLE_USER\",\"taskId\":\"5d13de29-782a-4cb2-b614-6bd441cb658f\"},\"tenant\":\"qt-test\"}}",
+            "response": "HTTP/1.1 200 Response\r\ndate: Fri, 04 Dec 2026 00:32:05 GMT\r\nserver: uvicorn\r\ncache-control: no-store\r\nx-accel-buffering: no\r\ncontent-type: text/event-stream; charset=utf-8\r\nConnection: close\r\n\r\ndata: {\"result\": {\"task\": {\"id\": \"5d13de29-782a-4cb2-b614-6bd441cb658f\", \"contextId\": \"b729f171-dfbf-449f-be4d-de0c0026672d\", \"status\": {\"state\": \"TASK_STATE_SUBMITTED\"}}}, \"id\": \"76604456-4732-4488-b666-9873fd8a27ab\", \"jsonrpc\": \"2.0\"}\r\n\r\ndata: {\"result\": {\"statusUpdate\": {\"taskId\": \"5d13de29-782a-4cb2-b614-6bd441cb658f\", \"contextId\": \"b729f171-dfbf-449f-be4d-de0c0026672d\", \"status\": {\"state\": \"TASK_STATE_COMPLETED\", \"message\": {\"messageId\": \"6c87ff7f-f3e8-4251-88ac-85dd0d27a96e\", \"contextId\": \"b729f171-dfbf-449f-be4d-de0c0026672d\", \"role\": \"ROLE_AGENT\", \"parts\": [{\"text\": \"accepted\"}, {\"data\": {\"updateComponents\": {\"components\": [{\"id\": \"label\", \"component\": \"Text\", \"text\": \"Accepted Berlin\"}], \"surfaceId\": \"decision\"}, \"version\": \"1.0\"}, \"metadata\": {\"mimeType\": \"application/a2ui+json\"}, \"mediaType\": \"application/a2ui+json\"}]}}}}, \"id\": \"76604456-4732-4488-b666-9873fd8a27ab\", \"jsonrpc\": \"2.0\"}\r\n\r\n"
+        },
+        {
+            "request": "POST http://127.0.0.1:44855/rpc HTTP/1.1\r\nhost: 127.0.0.1:44855\r\na2a-version: 1.0\r\naccept-encoding: identity\r\naccept: text/event-stream, application/json\r\na2a-extensions: https://a2ui.org/a2a-extension/a2ui/v1.0\r\ncontent-type: application/json\r\ncontent-length: 507\r\nconnection: Keep-Alive\r\naccept-language: en,*\r\nuser-agent: Mozilla/5.0\r\n\r\n{\"id\":\"1175d658-ff08-4a3a-9445-1541b34c27b9\",\"jsonrpc\":\"2.0\",\"method\":\"SendStreamingMessage\",\"params\":{\"message\":{\"contextId\":\"b729f171-dfbf-449f-be4d-de0c0026672d\",\"messageId\":\"55728b98-e901-40b3-82f5-dec9064de275\",\"metadata\":{\"a2uiRendererCapabilities\":{\"1.0\":{\"supportedCatalogIds\":[\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\"]}},\"a2uiRendererDataModel\":{\"surfaces\":{\"decision\":{\"choice\":\"Berlin\"}},\"version\":\"1.0\"}},\"parts\":[{\"text\":\"rpc\"}],\"role\":\"ROLE_USER\"},\"tenant\":\"qt-test\"}}",
+            "response": "HTTP/1.1 200 Response\r\ndate: Fri, 04 Dec 2026 00:32:05 GMT\r\nserver: uvicorn\r\ncache-control: no-store\r\nx-accel-buffering: no\r\ncontent-type: text/event-stream; charset=utf-8\r\nConnection: close\r\n\r\ndata: {\"result\": {\"task\": {\"id\": \"f8ae0b93-b095-4dc6-8910-adcf4104b749\", \"contextId\": \"b729f171-dfbf-449f-be4d-de0c0026672d\", \"status\": {\"state\": \"TASK_STATE_SUBMITTED\"}}}, \"id\": \"1175d658-ff08-4a3a-9445-1541b34c27b9\", \"jsonrpc\": \"2.0\"}\r\n\r\ndata: {\"result\": {\"statusUpdate\": {\"taskId\": \"f8ae0b93-b095-4dc6-8910-adcf4104b749\", \"contextId\": \"b729f171-dfbf-449f-be4d-de0c0026672d\", \"status\": {\"state\": \"TASK_STATE_WORKING\", \"message\": {\"messageId\": \"31fab657-ea2d-40be-bb7e-713d1aad784d\", \"contextId\": \"b729f171-dfbf-449f-be4d-de0c0026672d\", \"role\": \"ROLE_AGENT\", \"parts\": [{\"text\": \"calling renderer\"}, {\"data\": {\"callRendererFunction\": {\"callFunction\": {\"args\": {}, \"catalogId\": \"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\", \"@call\": \"notify\"}, \"functionCallId\": \"reverse\", \"surfaceId\": \"decision\"}, \"version\": \"1.0\"}, \"metadata\": {\"mimeType\": \"application/a2ui+json\"}, \"mediaType\": \"application/a2ui+json\"}]}}}}, \"id\": \"1175d658-ff08-4a3a-9445-1541b34c27b9\", \"jsonrpc\": \"2.0\"}\r\n\r\ndata: {\"result\": {\"statusUpdate\": {\"taskId\": \"f8ae0b93-b095-4dc6-8910-adcf4104b749\", \"contextId\": \"b729f171-dfbf-449f-be4d-de0c0026672d\", \"status\": {\"state\": \"TASK_STATE_COMPLETED\", \"message\": {\"messageId\": \"7d527e3c-940e-48ba-a9ce-488ec5b024af\", \"contextId\": \"b729f171-dfbf-449f-be4d-de0c0026672d\", \"role\": \"ROLE_AGENT\", \"parts\": [{\"text\": \"rpc done\"}]}}}}, \"id\": \"1175d658-ff08-4a3a-9445-1541b34c27b9\", \"jsonrpc\": \"2.0\"}\r\n\r\n"
+        },
+        {
+            "request": "POST http://127.0.0.1:44855/rpc HTTP/1.1\r\nhost: 127.0.0.1:44855\r\na2a-version: 1.0\r\naccept-encoding: identity\r\naccept: text/event-stream, application/json\r\na2a-extensions: https://a2ui.org/a2a-extension/a2ui/v1.0\r\ncontent-type: application/json\r\ncontent-length: 675\r\nconnection: Keep-Alive\r\naccept-language: en,*\r\nuser-agent: Mozilla/5.0\r\n\r\n{\"id\":\"ebcc90b4-af80-4960-9316-5bef16c436d3\",\"jsonrpc\":\"2.0\",\"method\":\"SendStreamingMessage\",\"params\":{\"message\":{\"contextId\":\"b729f171-dfbf-449f-be4d-de0c0026672d\",\"messageId\":\"131063b4-09b0-4432-8bc4-f2e3fd44d84c\",\"metadata\":{\"a2uiRendererCapabilities\":{\"1.0\":{\"supportedCatalogIds\":[\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\"]}},\"a2uiRendererDataModel\":{\"surfaces\":{\"decision\":{\"choice\":\"Berlin\"}},\"version\":\"1.0\"}},\"parts\":[{\"data\":{\"rendererFunctionResponse\":{\"functionCallId\":\"reverse\",\"value\":\"saved\"},\"version\":\"1.0\"},\"mediaType\":\"application/a2ui+json\",\"metadata\":{\"mimeType\":\"application/a2ui+json\"}}],\"role\":\"ROLE_USER\"},\"tenant\":\"qt-test\"}}",
+            "response": "HTTP/1.1 200 Response\r\ndate: Fri, 04 Dec 2026 00:32:05 GMT\r\nserver: uvicorn\r\ncache-control: no-store\r\nx-accel-buffering: no\r\ncontent-type: text/event-stream; charset=utf-8\r\nConnection: close\r\n\r\ndata: {\"result\": {\"message\": {\"messageId\": \"b7cb4836-bbe6-4b67-8fd6-131abbec469b\", \"contextId\": \"b729f171-dfbf-449f-be4d-de0c0026672d\", \"role\": \"ROLE_AGENT\", \"parts\": [{\"text\": \"reverse acknowledged\"}]}}, \"id\": \"ebcc90b4-af80-4960-9316-5bef16c436d3\", \"jsonrpc\": \"2.0\"}\r\n\r\n"
+        },
+        {
+            "request": "POST http://127.0.0.1:44855/rpc HTTP/1.1\r\nhost: 127.0.0.1:44855\r\na2a-version: 1.0\r\naccept-encoding: identity\r\naccept: text/event-stream, application/json\r\na2a-extensions: https://a2ui.org/a2a-extension/a2ui/v1.0\r\ncontent-type: application/json\r\ncontent-length: 826\r\nconnection: Keep-Alive\r\naccept-language: en,*\r\nuser-agent: Mozilla/5.0\r\n\r\n{\"id\":\"959501b6-1193-4b5e-a338-5aec575bef50\",\"jsonrpc\":\"2.0\",\"method\":\"SendStreamingMessage\",\"params\":{\"message\":{\"contextId\":\"b729f171-dfbf-449f-be4d-de0c0026672d\",\"messageId\":\"79765af0-f576-433e-993c-4d084d56a0f9\",\"metadata\":{\"a2uiRendererCapabilities\":{\"1.0\":{\"supportedCatalogIds\":[\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\"]}},\"a2uiRendererDataModel\":{\"surfaces\":{\"decision\":{\"choice\":\"Berlin\"}},\"version\":\"1.0\"}},\"parts\":[{\"data\":{\"callAgentFunction\":{\"callFunction\":{\"@call\":\"lookup\",\"args\":{},\"catalogId\":\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\"},\"functionCallId\":\"c1e402d8-b862-4103-a2b6-81f69fdce80a\",\"surfaceId\":\"decision\"},\"version\":\"1.0\"},\"mediaType\":\"application/a2ui+json\",\"metadata\":{\"mimeType\":\"application/a2ui+json\"}}],\"role\":\"ROLE_USER\"},\"tenant\":\"qt-test\"}}",
+            "response": "HTTP/1.1 200 Response\r\ndate: Fri, 04 Dec 2026 00:32:05 GMT\r\nserver: uvicorn\r\ncache-control: no-store\r\nx-accel-buffering: no\r\ncontent-type: text/event-stream; charset=utf-8\r\nConnection: close\r\n\r\ndata: {\"result\": {\"message\": {\"messageId\": \"163d1e6f-1e3e-4914-be8c-c0cbeabedbe0\", \"contextId\": \"b729f171-dfbf-449f-be4d-de0c0026672d\", \"role\": \"ROLE_AGENT\", \"parts\": [{\"data\": {\"agentFunctionResponse\": {\"functionCallId\": \"c1e402d8-b862-4103-a2b6-81f69fdce80a\", \"value\": 23.0}, \"version\": \"1.0\"}, \"metadata\": {\"mimeType\": \"application/a2ui+json\"}, \"mediaType\": \"application/a2ui+json\"}]}}, \"id\": \"959501b6-1193-4b5e-a338-5aec575bef50\", \"jsonrpc\": \"2.0\"}\r\n\r\n"
+        },
+        {
+            "request": "POST http://127.0.0.1:44855/rpc HTTP/1.1\r\nhost: 127.0.0.1:44855\r\na2a-version: 1.0\r\naccept-encoding: identity\r\naccept: text/event-stream, application/json\r\ncontent-type: application/json\r\ncontent-length: 382\r\nconnection: Keep-Alive\r\naccept-language: en,*\r\nuser-agent: Mozilla/5.0\r\n\r\n{\"id\":\"7b637a9c-44d1-4c76-a46c-49bb6446ffd6\",\"jsonrpc\":\"2.0\",\"method\":\"SendStreamingMessage\",\"params\":{\"message\":{\"contextId\":\"b729f171-dfbf-449f-be4d-de0c0026672d\",\"messageId\":\"2ddf7c63-eeae-4cd1-8ed3-fcb69e77b90b\",\"metadata\":{\"a2uiRendererDataModel\":{\"surfaces\":{\"decision\":{\"choice\":\"Berlin\"}},\"version\":\"1.0\"}},\"parts\":[{\"text\":\"plain\"}],\"role\":\"ROLE_USER\"},\"tenant\":\"qt-test\"}}",
+            "response": "HTTP/1.1 200 Response\r\ndate: Fri, 04 Dec 2026 00:32:05 GMT\r\nserver: uvicorn\r\ncache-control: no-store\r\nx-accel-buffering: no\r\ncontent-type: text/event-stream; charset=utf-8\r\nConnection: close\r\n\r\ndata: {\"result\": {\"message\": {\"messageId\": \"60bd1075-cdf3-4ce6-8d55-ad86366fb367\", \"contextId\": \"b729f171-dfbf-449f-be4d-de0c0026672d\", \"role\": \"ROLE_AGENT\", \"parts\": [{\"text\": \"plain reply\"}]}}, \"id\": \"7b637a9c-44d1-4c76-a46c-49bb6446ffd6\", \"jsonrpc\": \"2.0\"}\r\n\r\n"
+        },
+        {
+            "request": "POST http://127.0.0.1:44855/rpc HTTP/1.1\r\nhost: 127.0.0.1:44855\r\na2a-version: 1.0\r\naccept-encoding: identity\r\naccept: text/event-stream, application/json\r\na2a-extensions: https://a2ui.org/a2a-extension/a2ui/v1.0\r\ncontent-type: application/json\r\ncontent-length: 508\r\nconnection: Keep-Alive\r\naccept-language: en,*\r\nuser-agent: Mozilla/5.0\r\n\r\n{\"id\":\"cb790e4b-43f6-4cc6-93a1-451f417d13ce\",\"jsonrpc\":\"2.0\",\"method\":\"SendStreamingMessage\",\"params\":{\"message\":{\"contextId\":\"b729f171-dfbf-449f-be4d-de0c0026672d\",\"messageId\":\"49be78ec-b77e-46b8-afdd-eafe0aab9798\",\"metadata\":{\"a2uiRendererCapabilities\":{\"1.0\":{\"supportedCatalogIds\":[\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\"]}},\"a2uiRendererDataModel\":{\"surfaces\":{\"decision\":{\"choice\":\"Berlin\"}},\"version\":\"1.0\"}},\"parts\":[{\"text\":\"wait\"}],\"role\":\"ROLE_USER\"},\"tenant\":\"qt-test\"}}",
+            "response": "HTTP/1.1 200 Response\r\ndate: Fri, 04 Dec 2026 00:32:05 GMT\r\nserver: uvicorn\r\ncache-control: no-store\r\nx-accel-buffering: no\r\ncontent-type: text/event-stream; charset=utf-8\r\nConnection: close\r\n\r\ndata: {\"result\": {\"task\": {\"id\": \"6085943c-643e-4dfb-bd0f-7dbf8626061d\", \"contextId\": \"b729f171-dfbf-449f-be4d-de0c0026672d\", \"status\": {\"state\": \"TASK_STATE_SUBMITTED\"}}}, \"id\": \"cb790e4b-43f6-4cc6-93a1-451f417d13ce\", \"jsonrpc\": \"2.0\"}\r\n\r\ndata: {\"result\": {\"statusUpdate\": {\"taskId\": \"6085943c-643e-4dfb-bd0f-7dbf8626061d\", \"contextId\": \"b729f171-dfbf-449f-be4d-de0c0026672d\", \"status\": {\"state\": \"TASK_STATE_WORKING\", \"message\": {\"messageId\": \"858a72e3-4bcf-4c6b-8567-d84aa0bceb1a\", \"contextId\": \"b729f171-dfbf-449f-be4d-de0c0026672d\", \"role\": \"ROLE_AGENT\", \"parts\": [{\"text\": \"waiting\"}]}}}}, \"id\": \"cb790e4b-43f6-4cc6-93a1-451f417d13ce\", \"jsonrpc\": \"2.0\"}\r\n\r\ndata: {\"result\": {\"statusUpdate\": {\"taskId\": \"6085943c-643e-4dfb-bd0f-7dbf8626061d\", \"contextId\": \"b729f171-dfbf-449f-be4d-de0c0026672d\", \"status\": {\"state\": \"TASK_STATE_CANCELED\"}}}, \"id\": \"cb790e4b-43f6-4cc6-93a1-451f417d13ce\", \"jsonrpc\": \"2.0\"}\r\n\r\n"
+        },
+        {
+            "request": "POST http://127.0.0.1:44855/rpc HTTP/1.1\r\nhost: 127.0.0.1:44855\r\na2a-version: 1.0\r\naccept-encoding: identity\r\naccept: text/event-stream, application/json\r\ncontent-type: application/json\r\ncontent-length: 157\r\nconnection: Keep-Alive\r\naccept-language: en,*\r\nuser-agent: Mozilla/5.0\r\n\r\n{\"id\":\"5d04689e-b661-4b85-967a-ba3c617f3fd7\",\"jsonrpc\":\"2.0\",\"method\":\"CancelTask\",\"params\":{\"id\":\"6085943c-643e-4dfb-bd0f-7dbf8626061d\",\"tenant\":\"qt-test\"}}",
+            "response": "HTTP/1.1 200 Response\r\ndate: Fri, 04 Dec 2026 00:32:05 GMT\r\nserver: uvicorn\r\ncontent-type: application/json\r\nConnection: close\r\n\r\n{\"result\":{\"id\":\"6085943c-643e-4dfb-bd0f-7dbf8626061d\",\"contextId\":\"b729f171-dfbf-449f-be4d-de0c0026672d\",\"status\":{\"state\":\"TASK_STATE_CANCELED\"},\"history\":[{\"messageId\":\"858a72e3-4bcf-4c6b-8567-d84aa0bceb1a\",\"contextId\":\"b729f171-dfbf-449f-be4d-de0c0026672d\",\"role\":\"ROLE_AGENT\",\"parts\":[{\"text\":\"waiting\"}]}]},\"id\":\"5d04689e-b661-4b85-967a-ba3c617f3fd7\",\"jsonrpc\":\"2.0\"}"
+        },
+        {
+            "request": "POST http://127.0.0.1:44855/rpc HTTP/1.1\r\nhost: 127.0.0.1:44855\r\na2a-version: 1.0\r\naccept-encoding: identity\r\naccept: text/event-stream, application/json\r\na2a-extensions: https://a2ui.org/a2a-extension/a2ui/v1.0\r\ncontent-type: application/json\r\ncontent-length: 508\r\nconnection: Keep-Alive\r\naccept-language: en,*\r\nuser-agent: Mozilla/5.0\r\n\r\n{\"id\":\"1510207b-a2d0-4235-90d6-5780342801e2\",\"jsonrpc\":\"2.0\",\"method\":\"SendStreamingMessage\",\"params\":{\"message\":{\"contextId\":\"b729f171-dfbf-449f-be4d-de0c0026672d\",\"messageId\":\"e7ae88ef-02bf-42c4-8e6f-a0c4fd213e05\",\"metadata\":{\"a2uiRendererCapabilities\":{\"1.0\":{\"supportedCatalogIds\":[\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\"]}},\"a2uiRendererDataModel\":{\"surfaces\":{\"decision\":{\"choice\":\"Berlin\"}},\"version\":\"1.0\"}},\"parts\":[{\"text\":\"wait\"}],\"role\":\"ROLE_USER\"},\"tenant\":\"qt-test\"}}",
+            "response": "HTTP/1.1 200 Response\r\ndate: Fri, 04 Dec 2026 00:32:06 GMT\r\nserver: uvicorn\r\ncache-control: no-store\r\nx-accel-buffering: no\r\ncontent-type: text/event-stream; charset=utf-8\r\nConnection: close\r\n\r\ndata: {\"result\": {\"task\": {\"id\": \"35f2b348-c8ab-4da7-98a3-04fb65376c66\", \"contextId\": \"b729f171-dfbf-449f-be4d-de0c0026672d\", \"status\": {\"state\": \"TASK_STATE_SUBMITTED\"}}}, \"id\": \"1510207b-a2d0-4235-90d6-5780342801e2\", \"jsonrpc\": \"2.0\"}\r\n\r\ndata: {\"result\": {\"statusUpdate\": {\"taskId\": \"35f2b348-c8ab-4da7-98a3-04fb65376c66\", \"contextId\": \"b729f171-dfbf-449f-be4d-de0c0026672d\", \"status\": {\"state\": \"TASK_STATE_WORKING\", \"message\": {\"messageId\": \"fc0c2bde-4861-4615-bfe3-7be66ee2626a\", \"contextId\": \"b729f171-dfbf-449f-be4d-de0c0026672d\", \"role\": \"ROLE_AGENT\", \"parts\": [{\"text\": \"waiting\"}]}}}}, \"id\": \"1510207b-a2d0-4235-90d6-5780342801e2\", \"jsonrpc\": \"2.0\"}\r\n\r\n"
+        },
+        {
+            "request": "POST http://127.0.0.1:44855/rpc HTTP/1.1\r\nhost: 127.0.0.1:44855\r\na2a-version: 1.0\r\naccept-encoding: identity\r\naccept: text/event-stream, application/json\r\ncontent-type: application/json\r\ncontent-length: 172\r\nconnection: Keep-Alive\r\naccept-language: en,*\r\nuser-agent: Mozilla/5.0\r\n\r\n{\"id\":\"fe4f376f-e995-4ca0-ada7-52d484c5daac\",\"jsonrpc\":\"2.0\",\"method\":\"GetTask\",\"params\":{\"historyLength\":0,\"id\":\"35f2b348-c8ab-4da7-98a3-04fb65376c66\",\"tenant\":\"qt-test\"}}",
+            "response": "HTTP/1.1 200 Response\r\ndate: Fri, 04 Dec 2026 00:32:06 GMT\r\nserver: uvicorn\r\ncontent-type: application/json\r\nConnection: close\r\n\r\n{\"result\":{\"id\":\"35f2b348-c8ab-4da7-98a3-04fb65376c66\",\"contextId\":\"b729f171-dfbf-449f-be4d-de0c0026672d\",\"status\":{\"state\":\"TASK_STATE_WORKING\",\"message\":{\"messageId\":\"fc0c2bde-4861-4615-bfe3-7be66ee2626a\",\"contextId\":\"b729f171-dfbf-449f-be4d-de0c0026672d\",\"role\":\"ROLE_AGENT\",\"parts\":[{\"text\":\"waiting\"}]}}},\"id\":\"fe4f376f-e995-4ca0-ada7-52d484c5daac\",\"jsonrpc\":\"2.0\"}"
+        }
+    ],
+    "outcomes": [
+        {
+            "outcome": 1,
+            "turn": "2ab13471-c072-4c6c-b946-8e790cf8be20"
+        },
+        {
+            "outcome": 0,
+            "turn": "bfd727a1-ca7f-4ad0-aa2b-ee622a714d41"
+        },
+        {
+            "outcome": 0,
+            "turn": "af72e6b3-05b8-464c-b48a-6ec6207d6e5c"
+        },
+        {
+            "outcome": 0,
+            "turn": "3f00f86f-cc28-426b-81c8-9df10b55be34"
+        },
+        {
+            "outcome": 3,
+            "turn": "1547f519-a508-4d16-b89f-99205e1b043a"
+        },
+        {
+            "outcome": 6,
+            "turn": "241a384a-69ac-4a66-8d56-1dd1f3fbf26d"
+        }
+    ],
+    "statuses": [
+        {
+            "state": "TASK_STATE_SUBMITTED",
+            "taskId": "5d13de29-782a-4cb2-b614-6bd441cb658f"
+        },
+        {
+            "state": "TASK_STATE_WORKING",
+            "taskId": "5d13de29-782a-4cb2-b614-6bd441cb658f"
+        },
+        {
+            "state": "TASK_STATE_INPUT_REQUIRED",
+            "taskId": "5d13de29-782a-4cb2-b614-6bd441cb658f"
+        },
+        {
+            "state": "TASK_STATE_SUBMITTED",
+            "taskId": "5d13de29-782a-4cb2-b614-6bd441cb658f"
+        },
+        {
+            "state": "TASK_STATE_COMPLETED",
+            "taskId": "5d13de29-782a-4cb2-b614-6bd441cb658f"
+        },
+        {
+            "state": "TASK_STATE_SUBMITTED",
+            "taskId": "f8ae0b93-b095-4dc6-8910-adcf4104b749"
+        },
+        {
+            "state": "TASK_STATE_WORKING",
+            "taskId": "f8ae0b93-b095-4dc6-8910-adcf4104b749"
+        },
+        {
+            "state": "TASK_STATE_COMPLETED",
+            "taskId": "f8ae0b93-b095-4dc6-8910-adcf4104b749"
+        },
+        {
+            "state": "TASK_STATE_SUBMITTED",
+            "taskId": "6085943c-643e-4dfb-bd0f-7dbf8626061d"
+        },
+        {
+            "state": "TASK_STATE_WORKING",
+            "taskId": "6085943c-643e-4dfb-bd0f-7dbf8626061d"
+        },
+        {
+            "state": "TASK_STATE_CANCELED",
+            "taskId": "6085943c-643e-4dfb-bd0f-7dbf8626061d"
+        },
+        {
+            "state": "TASK_STATE_CANCELED",
+            "taskId": "6085943c-643e-4dfb-bd0f-7dbf8626061d"
+        },
+        {
+            "state": "TASK_STATE_SUBMITTED",
+            "taskId": "35f2b348-c8ab-4da7-98a3-04fb65376c66"
+        },
+        {
+            "state": "TASK_STATE_WORKING",
+            "taskId": "35f2b348-c8ab-4da7-98a3-04fb65376c66"
+        },
+        {
+            "state": "TASK_STATE_WORKING",
+            "taskId": "35f2b348-c8ab-4da7-98a3-04fb65376c66"
+        }
+    ]
+}

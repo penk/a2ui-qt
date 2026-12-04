@@ -1,0 +1,2 @@
+data: {"result": {"message": {"messageId": "id17", "contextId": "id2", "role": "ROLE_AGENT", "parts": [{"text": "reverse acknowledged"}]}}, "id": "id15", "jsonrpc": "2.0"}
+

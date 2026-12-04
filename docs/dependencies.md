@@ -35,8 +35,22 @@ and the plural rules. Sources and hashes are in the scripts.
 | OpenSSL command-line tools | generating TLS test certificates for A2A | Apache-2.0 |
 | Node.js and Yarn (optional) | preparing the upstream TypeScript A2A test agent | MIT, BSD-2-Clause |
 | Pinned upstream Python and TypeScript test agents (optional) | A2A interoperability tests | Apache-2.0 |
+| a2a-sdk 1.4.0, @a2a-js/sdk 1.3.0, A2UI helper 0.5.0 / agent SDK 0.13.0 / core 0.8.0 (test only) | A2A 1.0 and 0.3 compatibility tests | Apache-2.0 |
+| Starlette 1.10.0, uvicorn 0.55.0, Express 5.1.0, Node 22.16.0 (test only) | deterministic SDK test servers | BSD-3-Clause, BSD-3-Clause, MIT, MIT |
+| hatchling 1.28.0 and hatch-vcs 0.5.0 (test only) | building the pinned A2UI helper test wheels | MIT |
 | jsoncons (optional, `A2UI_SCHEMA_CROSSCHECK`) | comparing the schema validator | BSL-1.0 |
 | JSON-Schema-Test-Suite (optional, `A2UI_JSON_SCHEMA_TEST_SUITE`) | schema validator tests | MIT |
+
+The native A2A test peers live in `tests/a2a/agents`. Their Python and build
+requirements include resolved versions and SHA-256 package hashes; npm's lock
+includes resolved versions and integrity hashes. `prepare.py` checks the A2UI
+source archive hash for commit `cb1cadc248e1f9d36a6f23ff374106dac30d26e5`
+before building the helper wheels. It installs everything in a separate test
+environment and writes the wheel and Node executable hashes there.
+`python-manifest.json` records the resolved Python packages and their licenses.
+Node dependencies carry their license declarations in `package-lock.json`.
+The original 0.3 peers keep a2a-sdk 0.3.25 and @a2a-js/sdk 0.3.13 at the existing
+A2UI submodule snapshot. None of these packages links into the Qt libraries.
 
 The sample agent uses upstream's Python agent SDK and the packages pinned in
 `samples/agent/uv.lock`. The libraries don't depend on any of these.

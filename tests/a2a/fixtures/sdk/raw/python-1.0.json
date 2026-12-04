@@ -1,0 +1,107 @@
+[
+  {
+    "method": "GET",
+    "path": "/.well-known/agent-card.json",
+    "headers": {
+      "A2A-Version": "1.0",
+      "Accept-Encoding": "identity"
+    },
+    "requestBody": "",
+    "status": 200,
+    "responseHeaders": [
+      [
+        "date",
+        "Fri, 04 Dec 2026 00:30:36 GMT"
+      ],
+      [
+        "server",
+        "uvicorn"
+      ],
+      [
+        "etag",
+        "W/\"df4e4f7907de89bb9a1e0b572fb5196568529fa50d8c204fff04b52fdc616fc6\""
+      ],
+      [
+        "content-length",
+        "514"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ]
+    ],
+    "responseBody": "{\"name\":\"Qt test executor\",\"description\":\"Deterministic interop fixture\",\"supportedInterfaces\":[{\"url\":\"http://127.0.0.1:49047/rpc\",\"protocolBinding\":\"JSONRPC\",\"tenant\":\"qt-test\",\"protocolVersion\":\"1.0\"}],\"version\":\"1\",\"capabilities\":{\"streaming\":true,\"extensions\":[{\"uri\":\"https://a2ui.org/a2a-extension/a2ui/v1.0\"}]},\"defaultInputModes\":[\"text/plain\",\"application/a2ui+json\"],\"defaultOutputModes\":[\"text/plain\",\"application/a2ui+json\"],\"skills\":[{\"id\":\"test\",\"name\":\"Test\",\"description\":\"Test\",\"tags\":[\"test\"]}]}"
+  },
+  {
+    "method": "POST",
+    "path": "/rpc",
+    "headers": {
+      "A2A-Version": "1.0",
+      "Accept-Encoding": "identity",
+      "Content-Type": "application/json"
+    },
+    "requestBody": "{\"jsonrpc\":\"2.0\",\"id\":\"missing\",\"method\":\"GetTask\",\"params\":{\"id\":\"missing-task\",\"tenant\":\"qt-test\"}}",
+    "status": 200,
+    "responseHeaders": [
+      [
+        "date",
+        "Fri, 04 Dec 2026 00:30:36 GMT"
+      ],
+      [
+        "server",
+        "uvicorn"
+      ],
+      [
+        "content-length",
+        "213"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ]
+    ],
+    "responseBody": "{\"error\":{\"code\":-32001,\"message\":\"Task not found\",\"data\":[{\"@type\":\"type.googleapis.com/google.rpc.ErrorInfo\",\"reason\":\"TASK_NOT_FOUND\",\"domain\":\"a2a-protocol.org\",\"metadata\":{}}]},\"id\":\"missing\",\"jsonrpc\":\"2.0\"}"
+  },
+  {
+    "method": "POST",
+    "path": "/rpc",
+    "headers": {
+      "A2A-Version": "1.0",
+      "Accept-Encoding": "identity",
+      "Content-Type": "application/json"
+    },
+    "requestBody": "{\"jsonrpc\":\"2.0\",\"id\":\"values\",\"method\":\"SendStreamingMessage\",\"params\":{\"tenant\":\"qt-test\",\"message\":{\"messageId\":\"input-values\",\"contextId\":\"values-context\",\"role\":\"ROLE_USER\",\"parts\":[{\"text\":\"values\"}]}}}",
+    "status": 200,
+    "responseHeaders": [
+      [
+        "date",
+        "Fri, 04 Dec 2026 00:30:36 GMT"
+      ],
+      [
+        "server",
+        "uvicorn"
+      ],
+      [
+        "cache-control",
+        "no-store"
+      ],
+      [
+        "connection",
+        "keep-alive"
+      ],
+      [
+        "x-accel-buffering",
+        "no"
+      ],
+      [
+        "content-type",
+        "text/event-stream; charset=utf-8"
+      ],
+      [
+        "Transfer-Encoding",
+        "chunked"
+      ]
+    ],
+    "responseBody": "data: {\"result\": {\"message\": {\"messageId\": \"813723ac-0acc-403b-baf2-283877cc28a2\", \"contextId\": \"values-context\", \"role\": \"ROLE_AGENT\", \"parts\": [{\"text\": \"Grüße 🌍\"}, {\"data\": null}, {\"data\": true}, {\"data\": 1.0}, {\"data\": \"scalar\"}, {\"data\": {\"ordinary\": 1.0}}, {\"data\": {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"decision\", \"value\": {\"numbers\": [9007199254740991.0, 9007199254740992.0, 9007199254740992.0]}}}, \"metadata\": {\"mimeType\": \"application/a2ui+json\"}, \"mediaType\": \"application/a2ui+json\"}, {\"data\": {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"decision\", \"value\": {\"numbers\": [9007199254740991.0, 9007199254740992.0, 9007199254740992.0]}}}, \"mediaType\": \"application/a2ui+json\"}, {\"data\": {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"decision\", \"value\": {\"numbers\": [9007199254740991.0, 9007199254740992.0, 9007199254740992.0]}}}, \"metadata\": {\"mimeType\": \"application/a2ui+json\"}}, {\"data\": [{\"updateDataModel\": {\"surfaceId\": \"decision\", \"value\": {\"numbers\": [9007199254740991.0, 9007199254740992.0, 9007199254740992.0]}}, \"version\": \"1.0\"}, {\"updateDataModel\": {\"surfaceId\": \"decision\", \"value\": {\"numbers\": [9007199254740991.0, 9007199254740992.0, 9007199254740992.0]}}, \"version\": \"1.0\"}], \"mediaType\": \"application/a2ui+json\"}]}}, \"id\": \"values\", \"jsonrpc\": \"2.0\"}\r\n\r\n"
+  }
+]

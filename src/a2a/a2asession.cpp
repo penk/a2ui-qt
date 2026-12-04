@@ -607,7 +607,11 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
             }
         } catch (const CodecError &error) {
             if (r->httpStatus >= 400) fault(r, Http, r->httpStatus, QStringLiteral("HTTP request refused"));
-            else fault(r, Binding, int(error.code()), QStringLiteral("Invalid or oversized response"));
+            else fault(r, Binding, int(error.code()), error.code() == Error::UnsupportedBinding
+                ? QStringLiteral("Unsupported A2A binding or security policy; REST and gRPC are not supported")
+                : error.code() == Error::UnsupportedVersion ? QStringLiteral("No supported A2A protocol version")
+                : error.code() == Error::UnsupportedExtension ? QStringLiteral("Unsupported required A2A extension")
+                : QStringLiteral("Invalid or oversized response"));
         }
         catch (...) { fault(r, Binding, 0, QStringLiteral("Response processing failed")); }
         // The current pump owns r->pumping until it returns.
@@ -620,14 +624,12 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
     {
         // Only an explicit protocol-version error permits a single read-only retry.
         // TLS, HTTP authentication, malformed cards and endpoint refusals never do.
-        const auto value = QJsonDocument::fromJson(r->body).object();
-        if (value.contains(QStringLiteral("error"))) {
-            const auto reply = decodeReply(r->body, {}, false, limits);
-            if (reply.errorCode == -32009 && !discoveryLegacy) {
+        if (const auto error = decodeCardError(r->body, limits)) {
+            if (*error == -32009 && !discoveryLegacy) {
                 detach(r); discoveryLegacy = true;
                 Output out; out.lane = Discovery; start(std::move(out)); return;
             }
-            fault(r, JsonRpc, reply.errorCode.value_or(-32600), QStringLiteral("Agent card version refused")); return;
+            fault(r, JsonRpc, *error, QStringLiteral("Agent card version refused")); return;
         }
         if (r->httpStatus >= 400) { fault(r, Http, r->httpStatus, QStringLiteral("HTTP discovery refused")); return; }
         auto decoded = decodeCard(r->body, limits, [this](const QUrl &url) {

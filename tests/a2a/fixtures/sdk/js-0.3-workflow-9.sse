@@ -1,0 +1,4 @@
+data: {"id":"id30","jsonrpc":"2.0","result":{"kind":"task","id":"id32","contextId":"id2","status":{"state":"submitted"},"history":[{"kind":"message","messageId":"id31","role":"user","parts":[{"kind":"text","text":"wait"}],"contextId":"id2","metadata":{"a2uiRendererCapabilities":{"1.0":{"supportedCatalogIds":["https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"]}},"a2uiRendererDataModel":{"surfaces":{"decision":{"choice":"Berlin"}},"version":"1.0"}}}]}}
+
+data: {"id":"id30","jsonrpc":"2.0","result":{"kind":"status-update","taskId":"id32","contextId":"id2","status":{"state":"working","message":{"kind":"message","messageId":"id33","role":"agent","parts":[{"kind":"text","text":"waiting"}],"contextId":"id2"}},"final":false}}
+
