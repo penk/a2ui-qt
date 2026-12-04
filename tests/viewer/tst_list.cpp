@@ -246,6 +246,16 @@ private slots:
             QVERIFY2((high + .05) / (low + .05) >= 3 && contrastingPixels >= 10, name);
         }
         QCOMPARE(session.errorCount(), 2);
+        // The screenshot wait does not guarantee that asynchronous delegates
+        // have finished, especially on slower devices or under build load.
+        QElapsedTimer cleanup;
+        cleanup.start();
+        auto *controller = engine.incubationController();
+        while (controller && controller->incubatingObjectCount() && cleanup.elapsed() < 5000) {
+            controller->incubateFor(5);
+            QCoreApplication::processEvents();
+        }
+        QVERIFY(!controller || controller->incubatingObjectCount() == 0);
     }
     void replay_data()
     {
