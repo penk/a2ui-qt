@@ -1,0 +1,21 @@
+{
+  "supportedVersions": [
+    "2026-07-28",
+    "2025-11-25"
+  ],
+  "capabilities": {
+    "tools": {
+      "listChanged": true
+    },
+    "resources": {}
+  },
+  "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+      "name": "fixture",
+      "version": "1"
+    }
+  },
+  "resultType": "complete",
+  "ttlMs": 0,
+  "cacheScope": "private"
+}

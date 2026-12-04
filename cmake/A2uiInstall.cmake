@@ -16,7 +16,7 @@ install(FILES "${PROJECT_BINARY_DIR}/A2uiConfig.cmake" "${PROJECT_BINARY_DIR}/A2
     DESTINATION "${_package_dir}" COMPONENT Development)
 
 set(_a2ui_install_components Core Contract Basic Quick Transport)
-foreach(optional IN ITEMS A2a Data DataGraphs)
+foreach(optional IN ITEMS A2a Mcp Data DataGraphs)
     if(TARGET A2ui${optional})
         list(APPEND _a2ui_install_components ${optional})
     endif()
@@ -106,6 +106,11 @@ endif()
 if(A2UI_WITH_A2A)
     list(APPEND A2UI_PUBLIC_HEADERS a2a/a2asession.h)
     install(FILES "${PROJECT_BINARY_DIR}/src/a2a/a2uia2a_export.h"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/a2ui-qt" COMPONENT Development)
+endif()
+if(A2UI_WITH_MCP)
+    list(APPEND A2UI_PUBLIC_HEADERS mcp/types.h mcp/mcptransport.h mcp/mcpclient.h)
+    install(FILES "${PROJECT_BINARY_DIR}/src/mcp/a2uimcp_export.h"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/a2ui-qt" COMPONENT Development)
 endif()
 if(TARGET A2uiData)

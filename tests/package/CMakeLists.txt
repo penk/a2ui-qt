@@ -16,6 +16,6 @@ if(A2UI_PACKAGE_TESTS)
     add_test(NAME package-configure COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/configure.py"
         --source "${PROJECT_SOURCE_DIR}" --qt-dir "${Qt6_DIR}"
         --data "$<TARGET_EXISTS:A2uiData>" --graphs "$<TARGET_EXISTS:A2uiDataGraphs>"
-        --a2a "$<TARGET_EXISTS:A2uiA2a>")
+        --a2a "$<TARGET_EXISTS:A2uiA2a>" --mcp "$<TARGET_EXISTS:A2uiMcp>")
     set_tests_properties(package-configure PROPERTIES LABELS package TIMEOUT 180)
 endif()

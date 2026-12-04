@@ -1,0 +1,43 @@
+# MCP
+
+Build the optional `A2ui::Mcp` target with `-DA2UI_WITH_MCP=ON` and discover
+it with `find_package(A2ui REQUIRED COMPONENTS Core Mcp)`. It uses Qt Core
+and Network and runs with a `QCoreApplication`. Core itself remains QtCore-only.
+The whole source project's configure still requires the Quick development kit.
+
+`mcp/mcpclient.h` provides discovery, a complete tools snapshot, `callTool`,
+`readResource`, and cancellation handles. It supports exactly `2026-07-28`
+and `2025-11-25`. A client owns one unparented `McpTransport` on its thread.
+All methods, handles, callbacks and signal handlers belong to that thread.
+Handlers may close or delete the client and must not throw. Retain the
+move-only `RequestHandle` until completion; dropping it cancels local waiting.
+Destroying the client drops callbacks. Explicit `close()` settles outstanding
+calls as cancelled before releasing their payloads.
+
+Modern clients use `server/discover`, per-request version/client metadata,
+and mandatory `resultType` validation. Older clients initialize once and send
+`notifications/initialized`. Automatic selection permits a single older
+opening only when the discovery transport establishes a permitted fallback.
+A modern peer that advertises only older versions does not establish that it
+accepts initialization. Select the older revision explicitly in that case.
+
+Tool descriptors retain their raw JSON, schemas, annotations and metadata.
+Schemas outside Core's closed 2020-12 profile disable the individual tool.
+Arguments and supplied structured results are validated. Resources are owned
+JSON/text/blob values; resource identifiers are never fetched as network URLs.
+The low-level host API performs no rendering, catalog registration, grants,
+resource hydration or data-model writes. Discovery supplies no authority.
+
+Requests have fresh string IDs and settle once. Queue, frame, JSON structure,
+result, pagination, deadline and cancellation-identity limits are set before
+opening. A cancelled dispatched request keeps a tombstone until that client
+generation closes; exhaustion closes the generation. Late cancelled replies
+are discarded. Other unknown, duplicate or mismatched IDs fail the protocol.
+There is no automatic replay or process restart. Cancellation cannot prove a
+remote effect did not happen. Errors contain local reasons and numeric remote
+codes, without remote stack traces or request arguments.
+
+Optional features (Apps, Tasks, sampling, roots, elicitation and subscriptions)
+are not advertised. Modern interaction results fail explicitly; older server
+requests receive method-not-found, except `ping`. No MCP protocol code enters
+Core or customer component implementations.

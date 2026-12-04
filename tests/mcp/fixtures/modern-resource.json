@@ -1,0 +1,12 @@
+{
+  "contents": [
+    {
+      "uri": "a2ui://fixture/layout",
+      "mimeType": "application/a2ui+json",
+      "text": "[]"
+    }
+  ],
+  "resultType": "complete",
+  "ttlMs": 0,
+  "cacheScope": "private"
+}

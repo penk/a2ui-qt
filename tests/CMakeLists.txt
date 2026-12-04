@@ -179,3 +179,12 @@ endif()
 if(A2UI_WITH_DATA)
     add_subdirectory(data)
 endif()
+
+if(A2UI_WITH_MCP)
+    add_subdirectory(mcp)
+endif()
+if(A2UI_INSTALL)
+    add_test(NAME mcp-package COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/mcp/package.py"
+        --build "${PROJECT_BINARY_DIR}" --enabled "${A2UI_WITH_MCP}" --qt-dir "${Qt6_DIR}")
+    set_tests_properties(mcp-package PROPERTIES LABELS package TIMEOUT 120 RUN_SERIAL TRUE)
+endif()

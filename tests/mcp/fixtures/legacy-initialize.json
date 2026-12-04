@@ -1,0 +1,11 @@
+{
+  "protocolVersion": "2025-11-25",
+  "capabilities": {
+    "tools": {},
+    "resources": {}
+  },
+  "serverInfo": {
+    "name": "fixture",
+    "version": "1"
+  }
+}

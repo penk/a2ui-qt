@@ -1,0 +1,11 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "hello"
+    }
+  ],
+  "structuredContent": "hello",
+  "isError": false,
+  "resultType": "complete"
+}

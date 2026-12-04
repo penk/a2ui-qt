@@ -1,0 +1,32 @@
+{
+  "tools": [
+    {
+      "name": "echo",
+      "description": "Echo a value",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "x-mcp-header": "Value"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "string"
+      },
+      "_meta": {
+        "ui": {
+          "resourceUri": "ui://unused"
+        }
+      }
+    }
+  ],
+  "resultType": "complete",
+  "ttlMs": 0,
+  "cacheScope": "private"
+}
