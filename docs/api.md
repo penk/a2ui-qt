@@ -1330,7 +1330,9 @@ No automatic reconnect is performed.
 ## A2A
 
 Header: `a2a/a2asession.h`, optional component `A2ui::A2a`. See [A2A](a2a.md)
-for the protocol, security and limits.
+for the protocol, security and limits. A2A 0.3 and 1.0 use JSON-RPC and SSE.
+The session selects a compatible interface automatically in card order;
+`Options` has no version override. The choice stays fixed until close/reopen.
 
 The session uses an empty processor and owns its network manager. Call it on
 the processor's thread and destroy it before the processor. The constructor
@@ -1347,7 +1349,7 @@ refuses a processor that another session already uses.
 | `observeInterruptedTask()` | Asks for the status of the interrupted task, without changing the UI. |
 | `close()` | Revokes pending calls, aborts requests and removes the agent's surfaces. Safe to call twice. |
 | `stateChanged()`, `contextChanged()`, `taskChanged()` | Emitted when the property changes. |
-| `taskStatus(QString taskId, QString wireState)` | The agent reported a task status. |
+| `taskStatus(QString taskId, QString wireState)` | The agent reported the selected version's wire state, such as `working` (0.3) or `TASK_STATE_WORKING` (1.0). |
 | `textReceived(QString turnId, QString text)` | Plain text from the agent's main reply. |
 | `turnFinished(QString turnId, Outcome)` | How a message ended. Emitted once per message. |
 | `failure(QString turnId, Layer, int code, QString safeReason)` | Something failed locally. Never contains text from the agent. The turn ID is empty for requests that don't belong to a message. |
@@ -1357,7 +1359,10 @@ States are `Closed`, `Discovering`, `Ready`, `Streaming`, `InputRequired`,
 `Completed`, `NeedsInput`, `NeedsAuth`, `Cancelled`, `Rejected`, `TaskFailed`,
 `Incomplete` and `RequestFailed`. Failure layers are `Network`, `Http`,
 `JsonRpc`, `Task`, `Binding` and `Core`. HTTP and JSON-RPC failures carry their
-own codes; other codes are local.
+own codes; other codes are local. On both wires, clean EOF at input-required
+reports `NeedsInput`; EOF while working reports `Incomplete`. A 1.0
+auth-required state reports `NeedsAuth` even if the stream remains open.
+Close and reopen with credentials to continue.
 
 UI the agent sends without an offer is ignored, with one `Binding` failure for
 the turn. UI in another A2UI version is ignored with a `Binding` failure per

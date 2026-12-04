@@ -15,7 +15,8 @@
   the column title and sort direction.
 - Rows wrap prose cards before the text becomes too narrow to read. Short
   text and rows with enough space keep their layout.
-- `A2ui::A2a`, an optional A2A 0.3 client. It reads the agent card, streams
+- `A2ui::A2a`, an optional A2A 0.3 and 1.0 JSON-RPC/SSE client. It selects
+  a compatible interface from the agent card in order, streams
   replies, lets the app answer questions from the agent, cancels tasks and
   carries function calls both ways. The viewer connects with `--a2a URL`.
 - The optional Data catalog: line, bar, pie and sparkline charts, a sortable

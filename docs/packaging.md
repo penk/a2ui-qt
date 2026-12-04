@@ -38,7 +38,7 @@ The same target names work with `add_subdirectory()` and FetchContent.
 | `BUILD_SHARED_LIBS` | `ON` | `OFF` builds static libraries |
 | `A2UI_BUILD_TESTS`, `A2UI_BUILD_SAMPLES`, `A2UI_BUILD_TOOLS`, `A2UI_INSTALL` | `ON` at top level | |
 | `A2UI_WITH_MULTIMEDIA` | `ON` | playback is built when Qt Multimedia is found; the app must also enable it |
-| `A2UI_WITH_A2A` | `OFF` | builds the optional A2A 0.3 client |
+| `A2UI_WITH_A2A` | `OFF` | builds the optional A2A 0.3 and 1.0 client |
 | `A2UI_WITH_DATA` | `ON` | Data catalog |
 | `A2UI_WITH_GRAPHS` | `OFF` | separate backend, only when Qt Graphs is found |
 | `A2UI_WITH_WEBSOCKETS` | `ON` | used when Qt WebSockets is found |

@@ -1,7 +1,7 @@
 # A2A
 
 `A2ui::A2a` connects a `MessageProcessor` to an agent over
-[A2A](https://a2a-protocol.org) 0.3. Build with `-DA2UI_WITH_A2A=ON` and link
+[A2A](https://a2a-protocol.org) 0.3 or 1.0 JSON-RPC and SSE. Build with `-DA2UI_WITH_A2A=ON` and link
 `A2ui::A2a`. It needs Qt Network.
 
 ## Viewer
@@ -51,7 +51,20 @@ Text from the agent arrives in `textReceived()`. Show it as plain text.
 
 ## Messages and tasks
 
-`open()` reads the agent card and starts a conversation. `sendText()` queues a
+`open()` reads the public agent card without credentials, advertising
+`A2A-Version: 1.0`. Only an explicit version-not-supported error permits one
+card refetch with `0.3`. Authentication, TLS and malformed-card failures don't
+trigger a downgrade.
+
+The session selects the first compatible JSON-RPC interface in the card's
+`supportedInterfaces` order. It accepts protocol versions `1.0` / `1.0.1` and
+`0.3` / `0.3.0`, including legacy 0.3 cards with `url` and
+`additionalInterfaces`. The card's agent software `version` doesn't select the
+protocol. Every candidate must meet the endpoint and security rules below.
+The selected version, endpoint and optional 1.0 tenant stay fixed until the
+conversation closes. There is no version override or automatic send retry.
+
+`sendText()` queues a
 message and returns its ID, or an empty string if it can't be sent. Messages
 go out one at a time. `turnFinished()` reports how each one ended.
 
@@ -69,6 +82,14 @@ If the agent sends UI that wasn't offered, the session ignores it and emits
 `failure()` once for that turn, on the `Binding` layer. UI in a version other
 than 1.0 is ignored too, with a `failure()` for each item. Neither ends the
 turn, so text and valid UI in the same reply still arrive.
+
+`taskStatus(taskId, wireState)` reports the selected protocol's state name:
+for example, `working` on 0.3 and `TASK_STATE_WORKING` on 1.0. The public session
+states and turn outcomes are the same on both versions. Terminal task states
+end a turn. A clean EOF at input-required produces `NeedsInput`, including
+0.3 compatibility adapters that send `final:false`; EOF while submitted or
+working interrupts the turn. On 1.0, auth-required ends the turn even if the
+agent keeps its stream open. Authentication still requires close/reopen.
 
 `cancelTask()` asks the agent to cancel. `close()` ends the conversation
 locally, revokes pending function calls and removes the agent's surfaces.
@@ -95,8 +116,22 @@ the endpoint only, not when reading the card. `Options::httpProxy` sets a
 proxy; otherwise Qt's application proxy is used. Cookies, caching and
 credential reuse are off.
 
+The client supports anonymous and bearer authentication. Alternatives are OR;
+schemes within an alternative are AND. An anonymous alternative needs no
+credential; otherwise the session only supports bearer requirements with no
+scopes. OAuth, API keys and mTLS requirements aren't supported. The card's
+security schema is independent of the selected interface version, including
+hybrid cards. Malformed declarations and conflicting schemas fail discovery.
+
+RPCs carry the selected `A2A-Version`. On 1.0, the session uses
+`A2A-Extensions` and includes the selected interface's tenant in every request.
+A supported required extension stays active on text-only and control requests,
+but only renderer capability metadata offers UI for a turn. On 0.3, the
+extension header is `X-A2A-Extensions`.
+
 Errors carry a local reason and a numeric code, never text or data from the
-agent.
+agent. Version and method errors never cause a side-effecting request to be
+resent.
 
 ## Limits
 
@@ -124,12 +159,32 @@ data part.
 
 ## Compatibility
 
-Supported: A2A 0.3.0 JSON-RPC with `message/stream`, A2UI 1.0, text-only
-agents, input-required, function calls both ways, cancellation.
+Supported: A2A 0.3 JSON-RPC with `message/stream`, `tasks/get` and
+`tasks/cancel`, and A2A 1.0 JSON-RPC with `SendStreamingMessage`, `GetTask` and
+`CancelTask`. Both support A2UI 1.0, text-only agents, input-required and
+function calls in both directions. Cancellation requests don't guarantee that
+the task will cancel.
 
 A2UI messages are sent one per data part, like the upstream Python and
-TypeScript SDKs. Single messages and lists are both accepted.
+TypeScript SDKs. Single messages and lists are both accepted, in order.
+This preserves helper compatibility even though the extension specification
+calls for arrays. On 1.0, outgoing data parts carry both `mediaType` and
+`metadata.mimeType`; incoming parts may use either. Conflicting MIME values
+cause a protocol failure. A2A 1.0 permits arbitrary JSON data, including null;
+A2UI payloads still have to contain an envelope object or a list of envelopes.
+Both SDKs' numeric representations can round integers beyond 2^53 before
+sending them. The client can't recover precision that an SDK has already lost.
 
-Not supported: A2A 1.x, `message/send`, REST, gRPC, files, push
-notifications, signed or extended agent cards, restoring UI after a
-reconnect. Artifacts and task history are ignored.
+Not supported: nonstreaming `message/send` / `SendMessage`, REST, gRPC, files,
+push notifications, signed or extended agent cards, automatic resubscription,
+or restoring UI after a reconnect. REST/gRPC-only cards fail discovery.
+Artifacts and task history are ignored; UI delivered only in artifacts won't
+render.
+
+Interop tests use a2a-sdk 1.4.0 and @a2a-js/sdk 1.3.0 executors on their native
+1.0 and 0.3 compatibility routes. The Python executor also uses the public
+A2UI helper 0.5.0 API. The unchanged upstream 0.3 agents remain in the live test
+matrix. These executors don't establish that upstream's unmodified Python e2e
+sample works with SDK 1.4.0; that sample still uses removed imports.
+Test setup and dependency pins are in [tests/a2a/agents](../tests/a2a/agents)
+and [dependencies](dependencies.md).
