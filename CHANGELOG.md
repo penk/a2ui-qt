@@ -1,7 +1,24 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
+- `A2ui::A2a`, an optional A2A 0.3 and 1.0 JSON-RPC/SSE client. It picks the
+  first compatible interface the agent card lists, streams replies, lets the app
+  answer questions from the agent, cancels tasks and carries function calls both
+  ways. The viewer connects with `--a2a URL`.
+- The optional Data catalog: line, bar, pie and sparkline charts, a sortable
+  table, Grid, Stack, Progress and Stat, with six example surfaces. Charts draw
+  with Qt Quick Shapes, or with Qt Graphs when the app selects it.
+- `Video` and `AudioPlayer` play through Qt Multimedia, if it was found at build
+  time and the app turns playback on. Nothing downloads before the user presses
+  Play.
+- Media downloads into memory within size limits, and every redirect goes
+  through the allowlist. Only self-contained files play. Hiding the view stops
+  playback.
+- Players have play/pause, seeking, the playback time, a buffering indicator
+  and error text.
+- Tested on a Raspberry Pi 5 with the official touch display, under Wayland and
+  EGLFS. See [Raspberry Pi 5](docs/raspberry-pi.md).
 - A `List` creates and binds only the rows its view asks for, so a long list
   mounts in about the time of one screenful.
 - Validating a component update takes time in proportion to the update, not to
@@ -13,25 +30,10 @@
   or keyboard focus.
 - Unlabelled controls keep their own accessible names. Table headings expose
   the column title and sort direction.
-- Rows wrap prose cards before the text becomes too narrow to read. Short
-  text and rows with enough space keep their layout.
-- `A2ui::A2a`, an optional A2A 0.3 and 1.0 JSON-RPC/SSE client. It selects
-  a compatible interface from the agent card in order, streams
-  replies, lets the app answer questions from the agent, cancels tasks and
-  carries function calls both ways. The viewer connects with `--a2a URL`.
-- The optional Data catalog: line, bar, pie and sparkline charts, a sortable
-  table, Grid, Stack, Progress and Stat, with six example surfaces. Charts draw
-  with Qt Quick Shapes, or with Qt Graphs when the app selects it.
 - Surfaces follow the host's font and palette, including in popups, and update
   when they change.
-- `Video` and `AudioPlayer` play through Qt Multimedia, if it was found at build
-  time and the app turns playback on. Nothing downloads before the user presses
-  Play.
-- Media downloads into memory within size limits, and every redirect goes
-  through the allowlist. Only self-contained files play. Hiding the view stops
-  playback.
-- Players have play/pause, seeking, the playback time, a buffering indicator
-  and error text.
+- Rows wrap prose cards before the text becomes too narrow to read. Short
+  text and rows with enough space keep their layout.
 - DateTimeInput accepts literal `min` and `max` bounds. Catalog validation now
   checks the `date`, `time`, `date-time` and `uri` formats.
 - Catalogs load when a property accepts more than one dynamic type (for
