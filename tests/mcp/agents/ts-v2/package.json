@@ -1,0 +1,19 @@
+{
+  "name": "a2ui-qt-mcp-ts-v2-test-peer",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": "22.16.0",
+    "npm": "10.9.2"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
+    "@modelcontextprotocol/client": "2.4.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "typescript": "5.8.3",
+    "@types/node": "22.16.0"
+  }
+}

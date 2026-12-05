@@ -1,0 +1,40 @@
+{
+  "layout": [
+    {
+      "version": "1.0",
+      "createSurface": {
+        "surfaceId": "peer-a",
+        "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+        "components": [
+          {
+            "id": "root",
+            "component": "Text",
+            "text": {
+              "@path": "/display"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "version": "1.0",
+      "createSurface": {
+        "surfaceId": "peer-b",
+        "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+        "components": [
+          {
+            "id": "root",
+            "component": "Text",
+            "text": {
+              "@path": "/display"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "actualUri": "a2ui://peer/layout",
+  "descriptorUri": "a2ui://peer/unused",
+  "dataUri": "a2ui://peer/data",
+  "mimeType": "application/a2ui+json"
+}

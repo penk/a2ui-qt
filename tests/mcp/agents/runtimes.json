@@ -1,0 +1,16 @@
+{
+  "python": "3.13.5",
+  "uv": "0.7.19",
+  "node": "22.16.0",
+  "npm": "10.9.2",
+  "nodeLinuxArm64Archive": {
+    "url": "https://nodejs.org/dist/v22.16.0/node-v22.16.0-linux-arm64.tar.xz",
+    "sha256": "eab80cb88f8fda1e65f5e8d0420c9809bdb320b03fd34976ab7161b6e703b910"
+  },
+  "a2ui": {
+    "revision": "53a931343970b374ee4a213ef036282afd5f27b4",
+    "url": "https://codeload.github.com/a2ui-project/a2ui/tar.gz/53a931343970b374ee4a213ef036282afd5f27b4",
+    "sha256": "291a0228aa9fc43169df04746a9988a74c2c997467a4669713d8ba3bd098f565"
+  },
+  "sourceDateEpoch": 1796369559
+}

@@ -35,3 +35,32 @@ target_compile_definitions(tst-mcp-legacy-sse PRIVATE A2UI_MCP_FIXTURES="${CMAKE
 a2ui_target_defaults(tst-mcp-legacy-sse)
 add_test(NAME mcp-legacy-sse COMMAND tst-mcp-legacy-sse)
 set_tests_properties(mcp-legacy-sse PROPERTIES TIMEOUT 120)
+
+add_test(NAME mcp-peer-tools COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/agents/test_tools.py")
+set_tests_properties(mcp-peer-tools PROPERTIES ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+
+option(A2UI_MCP_LIVE_TESTS "Test prepared pinned MCP SDK peers" OFF)
+set(A2UI_MCP_PEERS "" CACHE PATH "Prepared MCP peer environments (tests/mcp/agents/prepare.py)")
+set(A2UI_MCP_NODE "" CACHE FILEPATH "Pinned Node executable used to prepare MCP peers")
+if(A2UI_MCP_LIVE_TESTS)
+    foreach(path A2UI_MCP_PEERS A2UI_MCP_NODE)
+        if(NOT EXISTS "${${path}}")
+            message(FATAL_ERROR "${path} must name a prepared local path")
+        endif()
+    endforeach()
+    if(NOT EXISTS "${A2UI_MCP_PEERS}/build-manifest.json")
+        message(FATAL_ERROR "Prepare the hash-locked MCP peers first (tests/mcp/agents/prepare.py)")
+    endif()
+    qt_add_executable(tst-mcp-live tst_live.cpp)
+    target_link_libraries(tst-mcp-live PRIVATE A2uiMcp Qt6::Test Qt6::Network)
+    target_compile_definitions(tst-mcp-live PRIVATE A2UI_MCP_PEERS="${A2UI_MCP_PEERS}"
+        A2UI_MCP_NODE="${A2UI_MCP_NODE}" A2UI_MCP_RESULTS="${PROJECT_BINARY_DIR}/mcp-results")
+    a2ui_target_defaults(tst-mcp-live)
+    add_test(NAME mcp-live COMMAND tst-mcp-live)
+    add_test(NAME mcp-sdk-clients COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/agents/sdk_clients.py"
+        --peers "${A2UI_MCP_PEERS}" --node "${A2UI_MCP_NODE}" --output "${PROJECT_BINARY_DIR}/mcp-sdk-clients")
+    set_tests_properties(mcp-sdk-clients PROPERTIES LABELS "mcp-live;e2e" TIMEOUT 120 RUN_SERIAL TRUE
+        ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+    set_tests_properties(mcp-live PROPERTIES LABELS "mcp-live;e2e" TIMEOUT 300 RUN_SERIAL TRUE
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic")
+endif()

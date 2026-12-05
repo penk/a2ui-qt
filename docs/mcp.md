@@ -195,3 +195,11 @@ sending; stdio children never restart automatically.
 OAuth, tasks, sampling and elicitation are unavailable. HTML apps cannot render. There is no `transformData` or published
 upstream functions profile. Cancellation stops local waiting and rejects late
 results; it does not undo remote effects.
+
+## Testing against real servers
+
+Prepare the pinned Python and TypeScript SDK peers with
+[`tests/mcp/agents/prepare.py`](../tests/mcp/agents/README.md), pass its printed
+CMake settings with `-DA2UI_WITH_MCP=ON`, then build and run
+`ctest --test-dir build -L mcp-live --output-on-failure`. The opt-in tests check
+both protocol revisions, native A2UI resources, granted actions and cancellation.

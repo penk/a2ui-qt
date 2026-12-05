@@ -38,6 +38,12 @@ and the plural rules. Sources and hashes are in the scripts.
 | a2a-sdk 1.4.0, @a2a-js/sdk 1.3.0, A2UI helper 0.5.0 / agent SDK 0.13.0 / core 0.8.0 (test only) | A2A 1.0 and 0.3 compatibility tests | Apache-2.0 |
 | Starlette 1.10.0, uvicorn 0.55.0, Express 5.1.0, Node 22.16.0 (test only) | deterministic SDK test servers | BSD-3-Clause, BSD-3-Clause, MIT, MIT |
 | hatchling 1.28.0 and hatch-vcs 0.5.0 (test only) | building the pinned A2UI helper test wheels | MIT |
+| mcp 1.30.0 / 2.3.0 (test only) | MCP peers over both protocol revisions | MIT |
+| @modelcontextprotocol/sdk 1.30.1, @modelcontextprotocol/server and client 2.4.0 (test only) | MCP TypeScript peers and explicit version negotiation | MIT (1.x), Apache-2.0 (2.x) |
+| Node 22.16.0, npm 10.9.2, uv 0.7.19, Python 3.13.5 (test only) | isolated MCP peer preparation | MIT, Artistic-2.0, MIT/Apache-2.0, PSF |
+| Zod 4.6.7, TypeScript 5.8.3, @types/node 22.16.0 (test only) | MCP fixture schemas and compilation | MIT, Apache-2.0, MIT |
+| antlr4-python3-runtime 4.13.2, Babel 2.19.0, regex 2026.12.2 (test only) | frozen A2UI helper wheel runtime | BSD-3-Clause, BSD-3-Clause, Apache-2.0/CNRI-Python |
+| jsonschema 4.26.0, referencing 0.37.0, Pydantic 2.14.4, PyYAML 6.0.4 (test only) | frozen MCP peer helper validation | MIT, MIT, MIT, MIT |
 | jsoncons (optional, `A2UI_SCHEMA_CROSSCHECK`) | comparing the schema validator | BSL-1.0 |
 | JSON-Schema-Test-Suite (optional, `A2UI_JSON_SCHEMA_TEST_SUITE`) | schema validator tests | MIT |
 
@@ -51,6 +57,15 @@ environment and writes the wheel and Node executable hashes there.
 Node dependencies carry their license declarations in `package-lock.json`.
 The original 0.3 peers keep a2a-sdk 0.3.25 and @a2a-js/sdk 0.3.13 at the existing
 A2UI submodule snapshot. None of these packages links into the Qt libraries.
+
+The MCP peers live in `tests/mcp/agents`. Preparation verifies the archive for
+A2UI commit `53a931343970b374ee4a213ef036282afd5f27b4` before extraction,
+checks exact runtime versions, installs complete Python hash locks and npm
+integrity locks, and builds the Apache-2.0 A2UI core 0.8.0 / agent SDK 0.13.0
+helper wheels. Executable, wheel, fixture and dependency manifests stay in the
+external preparation directory. Python manifests include package licenses;
+npm locks contain license declarations. The recipe and calculator sources
+remain unchanged. None of these test packages links into the Qt libraries.
 
 The sample agent uses upstream's Python agent SDK and the packages pinned in
 `samples/agent/uv.lock`. The libraries don't depend on any of these.
