@@ -6,6 +6,7 @@
 #include "jsonlines.h"
 #include "viewerintegration.h"
 #include "viewersession.h"
+#include <QFontInfo>
 #include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -157,7 +158,11 @@ QJsonArray tree(QQuickItem *root)
 }
 } // namespace
 
-void ViewerMcpTest::initTestCase() { qmlRegisterType<JsonLines>("A2uiViewer.Models", 1, 0, "JsonLines"); }
+void ViewerMcpTest::initTestCase()
+{
+    QFontInfo(QFont(QStringLiteral("Sans Serif"))).family();
+    qmlRegisterType<JsonLines>("A2uiViewer.Models", 1, 0, "JsonLines");
+}
 void ViewerMcpTest::init() { QTest::failOnWarning(QRegularExpression(QStringLiteral(".*"))); }
 void ViewerMcpTest::flags_data()
 {
