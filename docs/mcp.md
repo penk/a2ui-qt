@@ -239,7 +239,8 @@ Set `Limits` and transport options before opening; `BindingOptions` controls
 UI work. Oversized input fails. Requests time out and never retry after
 sending; stdio children never restart automatically.
 
-OAuth, tasks, sampling and elicitation are unavailable. HTML apps cannot render.
+OAuth, tasks, sampling and elicitation are unavailable. HTML MCP Apps show
+the fixed unsupported notice; HTML never runs.
 Cancellation stops local waiting and rejects late
 results; it does not undo remote effects.
 

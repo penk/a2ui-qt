@@ -227,12 +227,12 @@ supported.
 | ✅ | Accessibility |
 | ✅ | JSON Lines and WebSocket |
 | ✅ | [A2A](https://a2a-protocol.org) 0.3 / 1.0 client, optional |
+| ✅ | [MCP](docs/mcp.md) client: tools, A2UI resources and the MCP catalog functions over stdio, Streamable HTTP and legacy SSE, optional |
 | ✅ | CMake package, shared and static builds |
 | ✅ | API reference |
 | ✅ | macOS (Qt 6.11) and Linux on arm64 and x86-64 (Qt 6.8) |
 | ✅ | [Raspberry Pi 5](docs/raspberry-pi.md) with the official touch display, under Wayland and EGLFS (Qt 6.8) |
 | 🚧 | Optional Qt Graphs backend ([Qt 6.8.2 leaks under sanitizers](docs/dependencies.md#qt-graphs)) |
-| 🚧 | [MCP](docs/mcp.md) client: tools and A2UI resources over stdio and Streamable HTTP, optional |
 | ⬜ | Action context entries evaluated in the order the agent wrote them |
 | ⬜ | Catalog export |
 | ⬜ | Windows |
