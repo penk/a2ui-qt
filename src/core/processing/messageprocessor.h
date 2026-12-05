@@ -132,6 +132,7 @@ private:
     void setOutboundListenerWithOrigin(OutboundListener, std::function<bool(std::weak_ptr<SurfaceLifetime>)> = {},
         std::function<bool(QStringView)> = {});
     OutboundListener m_outbound;
+    std::function<bool(std::weak_ptr<SurfaceLifetime>)> m_peerSurfaceAdmission;
     std::function<bool(QStringView)> m_actionAdmission;
     // Consumed by the next processed input; a nested host input is not the peer's.
     std::shared_ptr<bool> m_peerInput = std::make_shared<bool>(false);

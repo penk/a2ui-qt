@@ -235,6 +235,20 @@ private slots:
             QStringLiteral("-out"), QStringLiteral("server.pem"), QStringLiteral("-days"), QStringLiteral("1"),
             QStringLiteral("-extfile"), QStringLiteral("extensions")}), "openssl x509: sign server certificate");
     }
+    void refusesHostOwnedProcessor()
+    {
+        Server server;
+        MessageProcessor processor({Catalog::basic(QStringLiteral("basic"))});
+        processor.processMessages(object(R"({"version":"1.0","createSurface":{"surfaceId":"host","catalogId":"basic","dataModel":{"secret":"s3"}}})"));
+        const QPointer<SurfaceModel> host(processor.model().surface(u"host"));
+        const auto data = host->dataModel().jsonSnapshot();
+        QVERIFY_THROWS_EXCEPTION(A2uiStateError, A2aSession(processor, server.options()));
+        QCOMPARE(processor.model().surface(u"host"), host.data());
+        QVERIFY(!host->isDisposed());
+        QCOMPARE(host->dataModel().jsonSnapshot(), data);
+        QCOMPARE(server.connections, 0);
+        QVERIFY(server.requests.isEmpty());
+    }
     void nullErrorId()
     {
         const auto reply = decodeReply(R"({"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"secret"}})", u"request", false);

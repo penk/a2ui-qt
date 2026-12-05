@@ -698,6 +698,11 @@ void MessageProcessor::apply(const AgentToRendererMessage &message, const std::o
             m_rpc.handleCallRendererFunction(m, data);
         } else {
             const auto id = body.value(QStringLiteral("surfaceId")).toString();
+            if constexpr (!std::is_same_v<T, CreateSurfaceMessage>) {
+                if (peerInput && m_peerSurfaceAdmission
+                    && (!surface || !m_peerSurfaceAdmission(detail::SurfaceAccess::lifetime(*surface))))
+                    throw A2uiIntegrityError(QStringLiteral("Surface not found for message: ") + id);
+            }
             if constexpr (std::is_same_v<T, DeleteSurfaceMessage>) {
                 m_model.deleteSurface(id);
             } else if constexpr (std::is_same_v<T, CreateSurfaceMessage>) {

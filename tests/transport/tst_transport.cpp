@@ -103,6 +103,7 @@ private slots:
     void sessionRejectsExistingListener();
     void sessionPreservesLocalSurface();
     void sessionKeepsLocalSurfaceTraffic();
+    void peerCannotMutateHostSurface();
     void stoppedSessionCannotClearReplacement();
     void sessionHandoffDuringCancellation();
     void sessionReadyReentrancy();
@@ -144,6 +145,8 @@ private slots:
     void deferredFramesAreBounded_data();
     void deferredFramesAreBounded();
     void deferredFramesDropOnEpochChange();
+    void incomingOwnershipSurvivesListenerChange_data();
+    void incomingOwnershipSurvivesListenerChange();
 };
 void TransportTest::jsonlFairnessAndEof()
 {
@@ -1036,6 +1039,63 @@ void TransportTest::sessionKeepsLocalSurfaceTraffic()
     QCOMPARE(reply.value(QStringLiteral("error")).toObject().value(QStringLiteral("surfaceId")).toString(), QStringLiteral("s"));
 }
 
+
+void TransportTest::peerCannotMutateHostSurface()
+{
+    MessageProcessor processor({Catalog::basic(QStringLiteral("basic"))});
+    const auto host = QJsonDocument::fromJson(R"({"version":"1.0","createSurface":{"surfaceId":"s","catalogId":"basic","dataModel":{"x":"host"},"components":[{"id":"root","component":"Text","text":"host"}]}})").object();
+    processor.processMessages(host);
+    const QPointer<SurfaceModel> original(processor.model().surface(u"s"));
+    const auto components = original->componentsModel().snapshot();
+    const auto data = original->dataModel().jsonSnapshot();
+    LifetimeTransport transport;
+    TransportSession session(processor, transport);
+    transport.feed(hello(false));
+    QSignalSpy sent(&session, &TransportSession::outbound);
+    const auto send = [&](QString operation, QJsonObject body) {
+        transport.feed(message({{QStringLiteral("version"), QStringLiteral("1.0")}, {operation, body}}));
+    };
+    for (const auto &operation : {QStringLiteral("updateDataModel"), QStringLiteral("updateComponents"), QStringLiteral("deleteSurface")}) {
+        const auto body = [&](QString id) {
+            QJsonObject value{{QStringLiteral("surfaceId"), id}};
+            if (operation == QLatin1String("updateDataModel")) {
+                value.insert(QStringLiteral("path"), QStringLiteral("/x")); value.insert(QStringLiteral("value"), QStringLiteral("agent"));
+            } else if (operation == QLatin1String("updateComponents"))
+                value.insert(QStringLiteral("components"), QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("root")}, {QStringLiteral("component"), QStringLiteral("Text")}, {QStringLiteral("text"), QStringLiteral("agent")}}});
+            return value;
+        };
+        const auto before = sent.size();
+        send(operation, body(QStringLiteral("s")));
+        QCOMPARE(sent.size(), before + 1);
+        auto denied = sent.last().first().toJsonObject().value(QStringLiteral("message")).toObject().value(QStringLiteral("error")).toObject();
+        send(operation, body(QStringLiteral("unknown")));
+        QCOMPARE(sent.size(), before + 2);
+        auto unknown = sent.last().first().toJsonObject().value(QStringLiteral("message")).toObject().value(QStringLiteral("error")).toObject();
+        QCOMPARE(denied.value(QStringLiteral("code")), unknown.value(QStringLiteral("code")));
+        QCOMPARE(denied.value(QStringLiteral("message")).toString().replace(QStringLiteral(": s"), QStringLiteral(": unknown")),
+            unknown.value(QStringLiteral("message")).toString());
+        QCOMPARE(processor.model().surface(u"s"), original.data());
+        QVERIFY(!original->isDisposed());
+        QCOMPARE(original->componentsModel().snapshot(), components);
+        QCOMPARE(original->dataModel().jsonSnapshot(), data);
+    }
+    const auto before = sent.size();
+    transport.feed(message(host));
+    QCOMPARE(sent.size(), before + 1);
+    const auto collision = sent.last().first().toJsonObject().value(QStringLiteral("message")).toObject().value(QStringLiteral("error")).toObject();
+    QVERIFY(collision.value(QStringLiteral("message")).toString().contains(QStringLiteral("Surface already exists")));
+    QCOMPARE(processor.model().surface(u"s"), original.data());
+    QVERIFY(!original->isDisposed());
+    // Host input still has full authority while the peer is attached.
+    processor.processMessages(QJsonDocument::fromJson(R"({"version":"1.0","updateDataModel":{"surfaceId":"s","path":"/x","value":"host edit"}})").object());
+    QCOMPARE(original->dataModel().get(JsonPointer::parse(u"/x")), QJsonValue(QStringLiteral("host edit")));
+    QCOMPARE(sent.size(), before + 1);
+    session.stop();
+    QCoreApplication::processEvents();
+    QCOMPARE(processor.model().surface(u"s"), original.data());
+    QVERIFY(!original->isDisposed());
+}
+
 void TransportTest::stoppedSessionCannotClearReplacement()
 {
     MessageProcessor processor({sessionRpcCatalog()});
@@ -1739,6 +1799,31 @@ void TransportTest::sessionRpcSendDataModelMetadata()
     session.stop();
     QCOMPARE(processor.rpc().pendingCallCount(), 0);
     QCOMPARE(clock.pending(), 0);
+}
+
+void TransportTest::incomingOwnershipSurvivesListenerChange_data()
+{
+    QTest::addColumn<bool>("clear");
+    QTest::newRow("replacement") << false;
+    QTest::newRow("cleared") << true;
+}
+void TransportTest::incomingOwnershipSurvivesListenerChange()
+{
+    QFETCH(bool, clear);
+    MessageProcessor processor({sessionRpcCatalog()});
+    processor.processMessages(sessionRpcCreate());
+    const QPointer<SurfaceModel> host(processor.model().surface(u"s"));
+    LifetimeTransport transport; TransportSession session(processor, transport);
+    transport.feed(hello(false)); QVERIFY(session.isReady());
+    QJsonObject answer;
+    if (clear) processor.setOutboundListener({});
+    else processor.setOutboundListener([&](QJsonObject value) { answer = value; });
+    transport.feed(message(QJsonDocument::fromJson(R"({"version":"1.0","updateDataModel":{"surfaceId":"s","path":"/local","value":"agent"}})").object()));
+    QCOMPARE(processor.model().surface(u"s"), host.data());
+    QCOMPARE(host->dataModel().get(JsonPointer::parse(u"/local")), QJsonValue(11));
+    if (!clear) QVERIFY(answer.contains(QStringLiteral("error")));
+    session.stop(); QCoreApplication::processEvents();
+    QCOMPARE(processor.model().surface(u"s"), host.data());
 }
 
 QTEST_GUILESS_MAIN(TransportTest)

@@ -82,20 +82,24 @@ void PeerLifetime::installListener(std::function<void(QJsonObject)> listener, st
         const auto leave = qScopeGuard([callbacks] { callbacks->leave(); });
         return admit(surface);
     };
+    const auto admission = [weak](std::weak_ptr<SurfaceLifetime> origin) {
+        const auto self = weak.lock();
+        return self && self->ownsAttachment() && !self->concernsLocalSurface(origin);
+    };
+    // Incoming ownership follows the attachment, not the host's current listener.
+    ProcessorAccess::setPeerSurfaceAdmission(m_processor, admission);
     ProcessorAccess::setOutboundListener(m_processor,
         [weak, listener = std::move(listener)](QJsonObject message, std::weak_ptr<SurfaceLifetime> origin) {
             const auto self = weak.lock();
             if (self && self->ownsAttachment() && !self->concernsLocalSurface(origin)) listener(std::move(message));
-        }, [weak](std::weak_ptr<SurfaceLifetime> origin) {
-            const auto self = weak.lock();
-            return self && self->ownsAttachment() && !self->concernsLocalSurface(origin);
-        }, std::move(actionAdmission));
+        }, admission, std::move(actionAdmission));
 }
 void PeerLifetime::revoke(bool removeListener)
 {
     if (!ownsAttachment()) return;
     if (removeListener) {
         attachments.remove(model);
+        ProcessorAccess::setPeerSurfaceAdmission(m_processor, {});
         m_processor.setOutboundListener({});
     } else m_processor.cancelAgentCalls();
 }

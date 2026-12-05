@@ -22,6 +22,10 @@ public:
         std::function<bool(QStringView)> actionAdmission = {}) {
         processor.setOutboundListenerWithOrigin(std::move(listener), std::move(admission), std::move(actionAdmission));
     }
+    static void setPeerSurfaceAdmission(MessageProcessor &processor,
+        std::function<bool(std::weak_ptr<SurfaceLifetime>)> admission) {
+        processor.m_peerSurfaceAdmission = std::move(admission);
+    }
     // Errors caused by this input are the peer's, whichever surface it names.
     static void processPeerBytes(MessageProcessor &processor, QByteArrayView bytes) {
         const auto flag = processor.m_peerInput;

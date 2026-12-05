@@ -47,7 +47,8 @@ session.open();
 
 Show the surfaces with `A2uiSurface` as in [examples/hello](../examples/hello).
 The processor must be empty, live on the same thread and outlive the session.
-Use one processor per agent.
+Use one processor per agent. A processor with pre-existing surfaces is refused;
+incoming messages also pass the shared peer surface-ownership check.
 
 Text from the agent arrives in `textReceived()`. Show it as plain text.
 

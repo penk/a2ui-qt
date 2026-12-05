@@ -49,7 +49,8 @@ transport.start();
 A session owns the surfaces that are created while it is attached and deletes them
 when the connection is lost. Surfaces that existed before belong to the host: their
 data, actions, calls and errors are not sent to the agent. The agent does get errors
-for its own messages, whichever surface they name.
+for its own messages, whichever surface they name. Incoming agent messages cannot
+modify, delete or replace host-owned surfaces.
 
 A processor and a transport can each be used by one session at a time. The
 constructor throws `A2uiStateError` if either is taken or if the processor already

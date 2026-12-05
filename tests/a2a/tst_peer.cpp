@@ -42,7 +42,30 @@ private slots:
     void ticketPeerAndDestruction();
     void crossTypeOwnership();
     void cleanupIdentityAndDepth();
+    void incomingOwnership();
 };
+void PeerTest::incomingOwnership()
+{
+    MessageProcessor processor({Catalog::basic(QStringLiteral("basic"))});
+    processor.processMessages(create());
+    const QPointer<SurfaceModel> host(processor.model().surface(u"s"));
+    QObject endpoint;
+    auto peer = std::make_shared<PeerLifetime>(processor, endpoint);
+    QJsonArray errors;
+    peer->installListener([&](QJsonObject value) { errors.append(value); });
+    for (const auto &operation : {QStringLiteral("updateDataModel"), QStringLiteral("updateComponents"), QStringLiteral("deleteSurface")}) {
+        QJsonObject body{{QStringLiteral("surfaceId"), QStringLiteral("s")}};
+        if (operation == QLatin1String("updateDataModel")) body.insert(QStringLiteral("value"), QJsonObject{{QStringLiteral("x"), 1}});
+        if (operation == QLatin1String("updateComponents")) body.insert(QStringLiteral("components"), QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("root")}, {QStringLiteral("component"), QStringLiteral("Text")}, {QStringLiteral("text"), QStringLiteral("agent")}}});
+        const auto bytes = QJsonDocument(QJsonObject{{QStringLiteral("version"), QStringLiteral("1.0")}, {operation, body}}).toJson();
+        QVERIFY_THROWS_EXCEPTION(A2uiIntegrityError, ProcessorAccess::processPeerBytes(processor, bytes));
+        QCOMPARE(processor.model().surface(u"s"), host.data());
+        QVERIFY(!host->isDisposed());
+        QCOMPARE(host->dataModel().jsonSnapshot(), QJsonValue(QJsonObject{}));
+    }
+    QCOMPARE(errors.size(), 3);
+    peer->revoke(true);
+}
 void PeerTest::ticketExpiryAndReuse()
 {
     rpc_test::Clock clock; ProcessorOptions options; options.rpcScheduler = clock.scheduler();

@@ -1303,7 +1303,8 @@ uses both dependencies without owning them. Destroy the session first. It
 takes over the processor's outbound listener and owns surfaces created during
 attachment, including surfaces created through direct processor calls.
 Pre-existing surfaces stay host-owned. Their data, actions, calls and errors are
-not sent to the agent.
+not sent to the agent. Incoming agent messages cannot modify, delete or replace
+these surfaces.
 An agent still receives the errors that its own messages cause.
 
 | Member | Description |
