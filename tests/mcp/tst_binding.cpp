@@ -752,6 +752,22 @@ private slots:
         f.wire->answerCall(1); QCOMPARE(f.binding->pendingOperations(),0); QCOMPARE(f.completions.size(),1);
     }
 
+    void unsupportedUiVersionHasClearError_data()
+    {
+        QTest::addColumn<bool>("resource"); QTest::newRow("inline") << false; QTest::newRow("resource") << true;
+    }
+    void unsupportedUiVersionHasClearError()
+    {
+        QFETCH(bool,resource); BindingFixture f; f.allow(); f.action({{QStringLiteral("targetDataPath"),QStringLiteral("/answer")}});
+        auto message = uiCreate(QStringLiteral("old")); message.insert(QStringLiteral("version"),QStringLiteral("v0.9"));
+        if (resource) { f.wire->answerCall(0,withReference(toolReply())); f.wire->answerRead(0,resourceReply({message})); }
+        else f.wire->answerCall(0,uiReply({message}));
+        QVERIFY(!f.processor.model().surface(u"old")); QVERIFY(f.data().get(u"/answer").isUndefined());
+        QCOMPARE(f.errors.size(),1); QCOMPARE(f.errors[0].code,QStringLiteral("EXECUTION_ERROR"));
+        QVERIFY(f.errors[0].message.contains(QStringLiteral("requires explicit A2UI version 1.0")));
+        QCOMPARE(f.binding->pendingOperations(),0); QCOMPARE(f.client->pendingRequests(),0);
+    }
+
 };
 QTEST_GUILESS_MAIN(BindingTest)
 #include "tst_binding.moc"

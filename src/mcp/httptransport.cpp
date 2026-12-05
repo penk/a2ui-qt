@@ -27,7 +27,7 @@ namespace a2ui::mcp {
 namespace {
 QUrl origin(QUrl url)
 {
-    url.setPath({});
+    url.setPath({}); url.setQuery({}); url.setFragment({});
     url.setPort(url.port(url.scheme() == QLatin1String("https") ? 443 : 80));
     return url;
 }
@@ -41,6 +41,30 @@ bool allowedUrl(const QUrl &url, bool loopback)
     return url.scheme() == QLatin1String("https")
         || (loopback && url.scheme() == QLatin1String("http")
             && (QHostAddress(url.host()).isLoopback() || url.host() == QLatin1String("localhost")));
+}
+bool legacyEndpoint(const QUrl &configured, QByteArrayView data, qsizetype limit, QUrl &endpoint)
+{
+    if (data.isEmpty() || data.size() > limit) return false;
+    for (char c : data) if (static_cast<unsigned char>(c) <= 0x20 || c == 0x7f) return false;
+    const auto relative = QUrl::fromEncoded(data.toByteArray(),QUrl::StrictMode);
+    if (!relative.isValid() || relative.hasFragment() || !relative.userInfo().isEmpty()
+        || relative.authority().contains(QLatin1Char('@'))) return false;
+    const auto resolved = configured.resolved(relative);
+    auto plain = resolved; plain.setQuery({});
+    if (!allowedUrl(plain,true) || origin(resolved) != origin(configured)
+        || resolved.toEncoded().size() > limit || resolved.query(QUrl::FullyEncoded).toUtf8().size() > limit) return false;
+    // The host-selected GET directory is the reviewed POST namespace. Decode
+    // before comparing, refusing traversal and alternate path separators.
+    const auto path = resolved.path(QUrl::FullyDecoded);
+    const auto base = configured.path(QUrl::FullyDecoded);
+    const auto prefix = base.left(base.lastIndexOf(QLatin1Char('/'))+1);
+    if (!path.startsWith(prefix.isEmpty() ? QStringLiteral("/") : prefix) || path.contains(QLatin1Char('\\'))) return false;
+    for (const auto &part : path.split(QLatin1Char('/')))
+        if (part == QLatin1String(".") || part == QLatin1String("..")) return false;
+    for (QChar c : path+resolved.query(QUrl::FullyDecoded))
+        if (c.unicode() < 0x20 || c.unicode() == 0x7f) return false;
+    endpoint = resolved;
+    return true;
 }
 bool validToken(QByteArrayView token)
 {
@@ -113,15 +137,22 @@ struct HttpTransport::Private : std::enable_shared_from_this<Private> {
         explicit Exchange(qsizetype limit) : decoder(limit) {}
     };
     QMap<QString,std::shared_ptr<Exchange>> exchanges;
+    std::shared_ptr<Exchange> stream;
+    QUrl postEndpoint;
+    bool legacySse() const { return options.mode == HttpOptions::LegacySse; }
     Private(HttpTransport *o, HttpOptions opts) : owner(o), options(std::move(opts)) {}
     bool alive(quint64 epoch) const { return owner && active && generation == epoch; }
     bool current(const std::shared_ptr<Exchange> &exchange, quint64 epoch) const
-    { return alive(epoch) && exchanges.value(exchange->key) == exchange; }
+    { return alive(epoch) && (exchanges.value(exchange->key) == exchange || stream == exchange); }
     void arm()
     {
         if (!timer) return;
         qint64 remaining = INT_MAX;
-        if (!active || exchanges.isEmpty()) { timer->stop(); return; }
+        if (!active || (exchanges.isEmpty() && (!stream || !postEndpoint.isEmpty()))) { timer->stop(); return; }
+        if (stream && postEndpoint.isEmpty()) {
+            remaining = std::min(remaining,qint64(options.limits.openTimeoutMs)-stream->elapsed.elapsed());
+            if (!stream->headers) remaining = std::min(remaining,qint64(options.headerTimeoutMs)-stream->elapsed.elapsed());
+        }
         for (const auto &exchange : exchanges) {
             remaining = std::min(remaining,qint64(options.limits.callTimeoutMs)-exchange->elapsed.elapsed());
             remaining = std::min(remaining,qint64(options.limits.idleTimeoutMs)-exchange->idle.elapsed());
@@ -132,6 +163,10 @@ struct HttpTransport::Private : std::enable_shared_from_this<Private> {
     void expire()
     {
         const auto epoch = generation;
+        if (stream && postEndpoint.isEmpty() && ((!stream->headers && stream->elapsed.elapsed() >= options.headerTimeoutMs)
+            || stream->elapsed.elapsed() >= options.limits.openTimeoutMs)) {
+            fail({Error::Timeout,QStringLiteral("Legacy SSE endpoint timed out")}); return;
+        }
         for (const auto &exchange : exchanges.values()) {
             if (!current(exchange,epoch)) continue;
             if ((!exchange->headers && exchange->elapsed.elapsed() >= options.headerTimeoutMs)
@@ -141,9 +176,9 @@ struct HttpTransport::Private : std::enable_shared_from_this<Private> {
         }
         arm();
     }
-    QNetworkRequest baseRequest() const
+    QNetworkRequest baseRequest(const QUrl &endpoint) const
     {
-        QNetworkRequest request(options.endpoint);
+        QNetworkRequest request(endpoint);
         request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);
         request.setAttribute(QNetworkRequest::CookieLoadControlAttribute,QNetworkRequest::Manual);
         request.setAttribute(QNetworkRequest::CookieSaveControlAttribute,QNetworkRequest::Manual);
@@ -155,19 +190,20 @@ struct HttpTransport::Private : std::enable_shared_from_this<Private> {
         request.setRawHeader("Accept","application/json, text/event-stream");
         request.setRawHeader("Accept-Encoding","identity");
         request.setTransferTimeout(options.limits.idleTimeoutMs);
-        if (options.endpoint.scheme() == QLatin1String("http") && options.endpoint.host() == QLatin1String("localhost")) {
-            auto dial = options.endpoint; dial.setHost(QStringLiteral("127.0.0.1"));
-            request.setUrl(dial); request.setRawHeader("Host",options.endpoint.authority().toUtf8());
+        if (endpoint.scheme() == QLatin1String("http") && endpoint.host() == QLatin1String("localhost")) {
+            auto dial = endpoint; dial.setHost(QStringLiteral("127.0.0.1"));
+            request.setUrl(dial); request.setRawHeader("Host",endpoint.authority().toUtf8());
         }
-        if (options.endpoint.scheme() == QLatin1String("https")) {
+        if (endpoint.scheme() == QLatin1String("https")) {
             auto ssl = request.sslConfiguration(); ssl.setPeerVerifyMode(QSslSocket::VerifyPeer);
             request.setSslConfiguration(ssl);
         }
         return request;
     }
-    void remove(const std::shared_ptr<Exchange> &exchange)
+    void remove(std::shared_ptr<Exchange> exchange)
     {
-        exchanges.remove(exchange->key);
+        if (stream == exchange) stream.reset();
+        else exchanges.remove(exchange->key);
         arm();
         if (exchange->reply) {
             if (!exchange->reply->isFinished()) exchange->reply->abort();
@@ -200,14 +236,15 @@ struct HttpTransport::Private : std::enable_shared_from_this<Private> {
         const auto oldSession = std::exchange(session,{});
         const auto oldToken = std::exchange(lastToken,{});
         const auto oldEra = era;
-        principal.clear(); era = Version::Auto; legacyAllowed = false;
+        principal.clear(); era = Version::Auto; legacyAllowed = false; postEndpoint.clear();
+        if (stream) remove(stream);
         const auto pending = exchanges.values();
         for (const auto &exchange : pending) remove(exchange);
         auto manager = network.data(); network.clear();
         if (!manager) return;
         manager->disconnect();
-        if (terminate && options.terminateSessionOnClose && oldEra == Version::V20251125 && !oldSession.isEmpty()) {
-            auto request = baseRequest();
+        if (!legacySse() && terminate && options.terminateSessionOnClose && oldEra == Version::V20251125 && !oldSession.isEmpty()) {
+            auto request = baseRequest(options.endpoint);
             request.setRawHeader("MCP-Protocol-Version","2025-11-25");
             request.setRawHeader("Mcp-Session-Id",oldSession);
             if (!oldToken.isEmpty()) request.setRawHeader("Authorization","Bearer " + oldToken);
@@ -226,6 +263,81 @@ struct HttpTransport::Private : std::enable_shared_from_this<Private> {
             manager->deleteLater();
             if (owner) emit owner->closed();
         }
+    }
+    void streamEvent(const detail::SseEvent &event, quint64 epoch)
+    {
+        if (event.data.isEmpty() && event.type != QLatin1String("endpoint")) return;
+        if (postEndpoint.isEmpty()) {
+            QUrl endpoint;
+            if (event.type != QLatin1String("endpoint")
+                || !legacyEndpoint(options.endpoint,event.data,options.limits.identifierBytes,endpoint)) {
+                fail({Error::InvalidMessage,QStringLiteral("Invalid legacy SSE endpoint event")}); return;
+            }
+            postEndpoint = endpoint;
+            arm();
+            if (owner) emit owner->opened();
+            return;
+        }
+        if (event.type == QLatin1String("endpoint")) {
+            fail({Error::InvalidMessage,QStringLiteral("Repeated legacy SSE endpoint event")}); return;
+        }
+        if (event.type != QLatin1String("message")) return;
+        detail::Message message;
+        if (auto error = detail::parse(event.data,options.limits,message)) { fail(error); return; }
+        if (message.id.isString()) if (auto pending = exchanges.value(message.id.toString())) {
+            if (event.data.size() > options.limits.exchangeBytes-pending->bytes) {
+                requestError(pending,{Error::LimitExceeded,QStringLiteral("Legacy SSE exchange budget exceeded")}); return;
+            }
+            pending->bytes += event.data.size();
+        }
+        if (alive(epoch) && owner) emit owner->received(event.data,{});
+    }
+    bool authorize(QNetworkRequest &request, quint64 epoch)
+    {
+        if (!options.bearerToken) return true;
+        QByteArray token;
+        try { token = options.bearerToken(origin(options.endpoint)); }
+        catch (...) {
+            if (alive(epoch)) fail({Error::AuthenticationError,QStringLiteral("MCP credential provider failed")});
+            return false;
+        }
+        if (!alive(epoch)) return false;
+        if (!validToken(token)) { fail({Error::AuthenticationError,QStringLiteral("Invalid MCP bearer credential")}); return false; }
+        const auto identity = QCryptographicHash::hash(token,QCryptographicHash::Sha256);
+        if (!principal.isEmpty() && principal != identity) {
+            fail({Error::AuthenticationError,QStringLiteral("Credential identity changed; reopen required")}); return false;
+        }
+        principal = identity; lastToken = token;
+        if (!token.isEmpty()) request.setRawHeader("Authorization","Bearer " + token);
+        return true;
+    }
+    void startStream()
+    {
+        const auto epoch = generation;
+        auto exchange = std::make_shared<Exchange>(options.limits.frameBytes);
+        exchange->key = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        exchange->method = QStringLiteral("GET"); exchange->version = Version::V20251125;
+        auto request = baseRequest(options.endpoint);
+        if (!authorize(request,epoch)) return;
+        request.setRawHeader("Accept","text/event-stream");
+        request.setTransferTimeout(0); // A quiet notification stream is not a request timeout.
+        exchange->reply = network->get(request);
+        exchange->reply->setReadBufferSize(64*1024);
+        exchange->elapsed.start(); exchange->idle.start(); stream = exchange;
+        auto weak = weak_from_this(); auto reply = exchange->reply.data();
+        QObject::connect(reply,&QNetworkReply::metaDataChanged,owner,[weak,exchange,epoch] {
+            if (auto self = weak.lock(); self && self->current(exchange,epoch)) self->headers(exchange);
+        });
+        QObject::connect(reply,&QIODevice::readyRead,owner,[weak,exchange,epoch] {
+            if (auto self = weak.lock()) self->read(exchange,epoch);
+        });
+        QObject::connect(reply,&QNetworkReply::finished,owner,[weak,exchange,epoch] {
+            if (auto self = weak.lock()) self->completed(exchange,epoch);
+        });
+        QObject::connect(reply,&QNetworkReply::sslErrors,owner,[weak,epoch](const QList<QSslError> &) {
+            if (auto self = weak.lock(); self && self->alive(epoch)) self->fail({Error::NetworkError,QStringLiteral("MCP TLS verification failed")});
+        });
+        arm();
     }
     bool headers(const std::shared_ptr<Exchange> &exchange)
     {
@@ -251,11 +363,20 @@ struct HttpTransport::Private : std::enable_shared_from_this<Private> {
         if (exchange->status == 401 || exchange->status == 403) {
             fail({Error::AuthenticationError,QStringLiteral("MCP authentication failed"),0,exchange->status}); return false;
         }
+        if (legacySse() && stream != exchange && exchange->status == 404) {
+            fail({Error::HttpError,QStringLiteral("Legacy SSE endpoint unavailable"),0,404}); return false;
+        }
         if (exchange->status == 404 && exchange->version == Version::V20251125 && !session.isEmpty()) {
             fail({Error::HttpError,QStringLiteral("MCP session expired"),0,404}); return false;
         }
         if (exchange->status >= 300 && exchange->status < 400) {
             fail({Error::HttpError,QStringLiteral("MCP redirect refused"),0,exchange->status}); return false;
+        }
+        if (legacySse() && stream != exchange && exchange->status >= 200 && exchange->status < 300) {
+            if (exchange->status != 202) {
+                requestError(exchange,{Error::InvalidMessage,QStringLiteral("Legacy SSE POST requires HTTP 202")}); return false;
+            }
+            return true;
         }
         const auto length = reply->header(QNetworkRequest::ContentLengthHeader);
         if (length.isValid() && (length.toLongLong() < 0 || length.toLongLong() > options.limits.exchangeBytes - exchange->bytes)) {
@@ -263,6 +384,9 @@ struct HttpTransport::Private : std::enable_shared_from_this<Private> {
         }
         // Error bodies are bounded and inspected only after their complete EOF.
         if (exchange->status < 200 || exchange->status >= 300) return true;
+        if (legacySse() && sessions) {
+            fail({Error::InvalidMessage,QStringLiteral("Session headers are not used by legacy SSE")}); return false;
+        }
         if (sessions) {
             bool valid = sessions == 1 && !receivedSession.isEmpty() && receivedSession.size() <= options.limits.identifierBytes;
             for (char c : receivedSession) valid = valid && c >= 0x21 && c <= 0x7e;
@@ -285,26 +409,35 @@ struct HttpTransport::Private : std::enable_shared_from_this<Private> {
             }
         }
         exchange->sse = mediaType == "text/event-stream";
+        if (stream == exchange && (exchange->status != 200 || !exchange->sse)) {
+            fail({Error::InvalidMessage,QStringLiteral("Legacy SSE GET requires an event stream")}); return false;
+        }
         return true;
     }
     void read(const std::shared_ptr<Exchange> &exchange, quint64 epoch)
     {
-        if (!current(exchange,epoch) || !headers(exchange) || !current(exchange,epoch)) return;
+        if (!current(exchange,epoch) || !exchange->reply || !headers(exchange) || !current(exchange,epoch)) return;
         auto reply = exchange->reply;
         qsizetype handled = 0;
         while (current(exchange,epoch) && reply->bytesAvailable() > 0 && handled < 256 * 1024) {
             const auto chunk = reply->read(16 * 1024);
             if (chunk.isEmpty()) break;
             handled += chunk.size();
-            if (chunk.size() > options.limits.exchangeBytes - exchange->bytes) {
+            if (stream != exchange && chunk.size() > options.limits.exchangeBytes - exchange->bytes) {
                 requestError(exchange,{Error::LimitExceeded,QStringLiteral("HTTP exchange budget exceeded")}); return;
             }
-            exchange->bytes += chunk.size(); exchange->idle.restart();
+            if (stream != exchange) exchange->bytes += chunk.size();
+            exchange->idle.restart();
             arm();
             if (exchange->sse && exchange->status >= 200 && exchange->status < 300) {
                 QList<detail::SseEvent> events;
                 if (auto error = exchange->decoder.append(chunk,events)) { requestError(exchange,error); return; }
                 for (const auto &event : events) {
+                    if (stream == exchange) {
+                        streamEvent(event,epoch);
+                        if (!current(exchange,epoch)) return;
+                        continue;
+                    }
                     if (event.type != QLatin1String("message") || event.data.isEmpty()) continue;
                     if (owner) emit owner->received(event.data,exchange->id);
                     if (!current(exchange,epoch)) return;
@@ -325,7 +458,7 @@ struct HttpTransport::Private : std::enable_shared_from_this<Private> {
     }
     void completed(const std::shared_ptr<Exchange> &exchange, quint64 epoch)
     {
-        if (!current(exchange,epoch)) return;
+        if (!current(exchange,epoch) || !exchange->reply) return;
         read(exchange,epoch);
         if (!current(exchange,epoch)) return;
         if (exchange->reply->bytesAvailable() > 0) {
@@ -359,8 +492,17 @@ struct HttpTransport::Private : std::enable_shared_from_this<Private> {
             }
             requestError(exchange,{Error::HttpError,QStringLiteral("MCP HTTP request failed"),0,exchange->status}); return;
         }
+        if (stream == exchange) {
+            const auto error = exchange->decoder.finish();
+            fail(error ? error : Error{Error::Interrupted,QStringLiteral("Legacy SSE stream ended")}); return;
+        }
         if (exchange->reply->error() != QNetworkReply::NoError) {
             requestError(exchange,{Error::Interrupted,QStringLiteral("MCP response interrupted")}); return;
+        }
+        if (legacySse() && exchange->status == 202) {
+            if (exchange->id.isEmpty()) remove(exchange);
+            else { exchange->reply->deleteLater(); exchange->reply.clear(); exchange->body.clear(); arm(); }
+            return;
         }
         if (exchange->id.isEmpty() && exchange->status == 202 && exchange->body.isEmpty()) { remove(exchange); return; }
         if (exchange->sse) {
@@ -383,6 +525,8 @@ HttpTransport::HttpTransport(HttpOptions options, QObject *parent)
     const auto weak = std::weak_ptr<Private>(d);
     connect(d->timer,&QTimer::timeout,this,[weak] { if (auto self = weak.lock()) self->expire(); });
 }
+McpTransport::Kind HttpTransport::kind() const
+{ return d->legacySse() ? McpTransport::LegacySse : McpTransport::StreamableHttp; }
 HttpTransport::~HttpTransport()
 {
     auto self = d; self->owner.clear(); self->stop(false);
@@ -391,7 +535,8 @@ void HttpTransport::open()
 {
     auto self = d;
     if (self->active) return;
-    if (!allowedUrl(self->options.endpoint,self->options.allowLoopbackHttp)
+    if ((self->options.mode != HttpOptions::Streamable && self->options.mode != HttpOptions::LegacySse)
+        || !allowedUrl(self->options.endpoint,self->options.allowLoopbackHttp)
         || self->options.endpoint.toEncoded().size() > self->options.limits.identifierBytes
         || (self->options.endpoint.scheme() == QLatin1String("http") && self->options.bearerToken)
         || self->options.headerTimeoutMs <= 0 || self->options.limits.idleTimeoutMs <= 0
@@ -417,7 +562,8 @@ void HttpTransport::open()
         if (auto self = weak.lock(); self && self->alive(epoch))
             self->fail({Error::AuthenticationError,QStringLiteral("MCP proxy authentication is unsupported"),0,407});
     });
-    emit opened();
+    if (self->legacySse()) self->startStream();
+    else emit opened();
 }
 void HttpTransport::send(const OutboundMessage &message)
 {
@@ -428,7 +574,8 @@ void HttpTransport::send(const OutboundMessage &message)
         else if (self->owner) emit self->owner->requestFailed(message.id,error);
     };
     if (!self->active || !self->network) { reject({Error::NotReady,QStringLiteral("HTTP transport is closed")}); return; }
-    if (message.version != Version::V20260728 && message.version != Version::V20251125) {
+    if ((self->legacySse() && message.version != Version::V20251125)
+        || (message.version != Version::V20260728 && message.version != Version::V20251125)) {
         reject({Error::UnsupportedVersion,QStringLiteral("Unsupported HTTP MCP version")}); return;
     }
     if (self->era != Version::Auto && self->era != message.version
@@ -436,28 +583,16 @@ void HttpTransport::send(const OutboundMessage &message)
              && message.method == QLatin1String("initialize") && self->legacyAllowed)) {
         self->fail({Error::UnsupportedVersion,QStringLiteral("Version change outside discovery refused")}); return;
     }
+    if (self->legacySse() && self->postEndpoint.isEmpty()) {
+        reject({Error::NotReady,QStringLiteral("Legacy SSE endpoint is not ready")}); return;
+    }
     self->era = message.version;
     if (self->exchanges.size() >= self->options.limits.inFlight + self->options.limits.queued) {
         reject({Error::LimitExceeded,QStringLiteral("HTTP exchange capacity exceeded")}); return;
     }
     if (auto error = detail::checkValue(message.object,self->options.limits,self->options.limits.outgoingBytes)) { reject(error); return; }
-    auto request = self->baseRequest();
-    if (self->options.bearerToken) {
-        QByteArray token;
-        try { token = self->options.bearerToken(origin(self->options.endpoint)); }
-        catch (...) {
-            if (self->alive(epoch)) self->fail({Error::AuthenticationError,QStringLiteral("MCP credential provider failed")});
-            return;
-        }
-        if (!self->alive(epoch)) return;
-        if (!validToken(token)) { self->fail({Error::AuthenticationError,QStringLiteral("Invalid MCP bearer credential")}); return; }
-        const auto principal = QCryptographicHash::hash(token,QCryptographicHash::Sha256);
-        if (!self->principal.isEmpty() && self->principal != principal) {
-            self->fail({Error::AuthenticationError,QStringLiteral("Credential identity changed; reopen required")}); return;
-        }
-        self->principal = principal; self->lastToken = token;
-        if (!token.isEmpty()) request.setRawHeader("Authorization","Bearer " + token);
-    }
+    auto request = self->baseRequest(self->legacySse() ? self->postEndpoint : self->options.endpoint);
+    if (!self->authorize(request,epoch)) return;
     if (message.version == Version::V20260728 || message.method != QLatin1String("initialize"))
         request.setRawHeader("MCP-Protocol-Version",versionString(message.version).toUtf8());
     if (message.version == Version::V20251125 && !self->session.isEmpty()) request.setRawHeader("Mcp-Session-Id",self->session);

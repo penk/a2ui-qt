@@ -20,6 +20,10 @@ namespace a2ui::mcp {
 namespace {
 const QString mime = QStringLiteral("application/a2ui+json");
 const QString notice = QStringLiteral("This tool provides a web app that this client cannot display");
+const QString uiVersionReason = QStringLiteral("MCP UI requires explicit A2UI version 1.0");
+struct UiVersionError final : A2uiExpressionError {
+    UiVersionError() : A2uiExpressionError(uiVersionReason) {}
+};
 [[noreturn]] void reject(const char *reason) { throw A2uiExpressionError(QString::fromLatin1(reason)); }
 qsizetype jsonBytes(const QJsonValue &value)
 {
@@ -314,7 +318,8 @@ struct McpUiBinding::Private : std::enable_shared_from_this<Private> {
         bool documentHtml = false;
         for (const auto &message : messages) {
             const auto object = message.toObject();
-            if (!message.isObject() || object.value(QStringLiteral("version")) != QJsonValue(QStringLiteral("1.0"))) reject("A2UI requires explicit version 1.0");
+            if (!message.isObject()) reject("Invalid A2UI message envelope");
+            if (object.value(QStringLiteral("version")) != QJsonValue(QStringLiteral("1.0"))) throw UiVersionError();
             for (const auto &kind : {QStringLiteral("createSurface"),QStringLiteral("updateComponents")}) {
                 for (const auto &component : object.value(kind).toObject().value(QStringLiteral("components")).toArray())
                     if (component.toObject().value(QStringLiteral("component")) == QJsonValue(QStringLiteral("McpApp"))) documentHtml = true;
@@ -511,7 +516,8 @@ struct McpUiBinding::Private : std::enable_shared_from_this<Private> {
                     peer.cache.insert(request->key,{document,self->clock.elapsed()+qMin<qint64>(ttl,86400000)});
                     peer.lru.append(request->key); peer.cacheBytes += document.bytes;
                 }
-            } catch (...) { failure = QStringLiteral("MCP resource validation failed"); }
+            } catch (const UiVersionError &) { failure = uiVersionReason; }
+            catch (...) { failure = QStringLiteral("MCP resource validation failed"); }
             const auto waiters = std::exchange(request->waiters,{});
             for (const auto &waiter : waiters) {
                 if (!self->owner || !self->active) break;
@@ -599,7 +605,8 @@ struct McpUiBinding::Private : std::enable_shared_from_this<Private> {
             // Keep inline data after templates, regardless of wire order.
             op->inlineMessages = inlineMessages;
             resourcesNext(op,0);
-        } catch (...) { finish(op,QStringLiteral("MCP result validation failed")); }
+        } catch (const UiVersionError &) { finish(op,uiVersionReason); }
+        catch (...) { finish(op,QStringLiteral("MCP result validation failed")); }
     }
     FunctionResult invoke(const QJsonObject &args, FunctionInvocationContext &context)
     {

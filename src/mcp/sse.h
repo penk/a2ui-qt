@@ -6,7 +6,7 @@
 
 namespace a2ui::mcp::detail {
 struct SseEvent { QString type; QByteArray data; };
-// Private request-scoped decoder. Event IDs/retry are ignored, never resumed.
+// Private bounded decoder. Event IDs/retry are ignored, never resumed.
 class A2UIMCP_EXPORT SseDecoder {
 public:
     explicit SseDecoder(qsizetype limit) : m_limit(limit) {}

@@ -404,6 +404,9 @@ void McpClient::open()
             && self->options.version != Version::V20251125)) {
         self->fail({Error::InvalidOptions, QStringLiteral("Invalid MCP client options or transport ownership")}); return;
     }
+    if (self->transport->kind() == McpTransport::LegacySse && self->options.version == Version::V20260728) {
+        self->fail({Error::UnsupportedVersion,QStringLiteral("Legacy SSE requires MCP 2025-11-25")}); return;
+    }
     ++self->generation;
     self->ledger.clear();
     self->clock.start();
@@ -414,14 +417,19 @@ void McpClient::open()
     self->connections.append(connect(transport, &McpTransport::opened, this, [weak, epoch] {
         if (auto self = weak.lock(); self && self->alive(epoch)) {
             self->setState(Discovering);
-            if (self->alive(epoch)) self->beginDiscovery(self->options.version == Version::V20251125);
+            if (self->alive(epoch)) self->beginDiscovery(self->options.version == Version::V20251125 || self->transport->kind() == McpTransport::LegacySse);
         }
     }));
     self->connections.append(connect(transport, &McpTransport::received, this, [weak, epoch](QByteArray data, QString id) {
         if (auto self = weak.lock(); self && self->alive(epoch)) self->receive(std::move(data), std::move(id));
     }));
     self->connections.append(connect(transport, &McpTransport::requestFailed, this, [weak, epoch](QString id, Error error) {
-        if (auto self = weak.lock(); self && self->alive(epoch)) self->settle(id, {{}, error});
+        if (auto self = weak.lock(); self && self->alive(epoch)) {
+            // Legacy replies share the GET stream: retain cancellation identity
+            // even when a POST or transport deadline ended this request first.
+            if (self->transport->kind() == McpTransport::LegacySse) self->cancel(id,error);
+            else self->settle(id, {{}, error});
+        }
     }));
     self->connections.append(connect(transport, &McpTransport::failed, this, [weak, epoch](Error error) {
         if (auto self = weak.lock(); self && self->alive(epoch)) self->fail(error);

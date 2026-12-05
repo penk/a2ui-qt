@@ -15,6 +15,7 @@
 - MCP servers keep separate resource caches and pending reads; one server
   changing tools or disconnecting leaves other servers' UI work intact. Cache
   space divides equally between registered clients.
+- MCP supports opt-in legacy HTTP+SSE with `HttpOptions::LegacySse` (2025-11-25 only).
 
 ## 0.2.0
 

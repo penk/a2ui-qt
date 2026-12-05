@@ -18,11 +18,11 @@ struct OutboundMessage {
 };
 
 // Owner-thread interface. Implementations emit complete JSON envelopes, never
-// fragments. An HTTP response is bound to exchangeId; stdio leaves it empty.
+// fragments. Streamable HTTP binds exchangeId; stdio and legacy SSE leave it empty.
 class A2UIMCP_EXPORT McpTransport : public QObject {
     Q_OBJECT
 public:
-    enum Kind { Stdio, StreamableHttp, Custom };
+    enum Kind { Stdio, StreamableHttp, Custom, LegacySse };
     explicit McpTransport(QObject *parent = nullptr) : QObject(parent) {}
     virtual Kind kind() const = 0;
     virtual void open() = 0;

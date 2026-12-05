@@ -1435,6 +1435,10 @@ for connection examples, grants and supported features.
 | `invalidateTemplates()`, `close()`, `pendingOperations()` | Clear cached resources, detach and remove owned UI, or count pending work. |
 | `surfaceAvailable(QString)`, `textReceived(QString)`, `unsupportedUi(QString)` | Report produced surfaces, plain text and the fixed HTML-app notice. |
 
+`HttpOptions::mode` defaults to `HttpOptions::Streamable`. The explicit
+`HttpOptions::LegacySse` mode selects 2025-11-25 over a GET event stream and
+server-supplied POST endpoint. Its initial GET has no bearer credential.
+
 Client methods, handles and completions use the client thread. Wait for Ready
 before calling tools. Keep returned handles until completion. Callbacks may
 close or destroy owners and must not throw. Direct client calls use host

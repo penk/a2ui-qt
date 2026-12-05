@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
 // SPDX-License-Identifier: Apache-2.0
 
+#include "tlshelpers.h"
 #include "bindinghelpers.h"
 #include <mcp/httptransport.h>
 #include <mcp/codec.h>
@@ -118,18 +119,7 @@ private slots:
     void initTestCase()
     {
         QVERIFY(tls.isValid());
-        const auto run = [&](QStringList arguments) {
-            QProcess process; process.setWorkingDirectory(tls.path()); process.start(QStringLiteral("openssl"),arguments);
-            return process.waitForFinished(60000) && process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0;
-        };
-        QVERIFY(run({QStringLiteral("req"),QStringLiteral("-x509"),QStringLiteral("-newkey"),QStringLiteral("rsa:2048"),QStringLiteral("-nodes"),QStringLiteral("-keyout"),QStringLiteral("ca.key"),QStringLiteral("-out"),QStringLiteral("ca.pem"),QStringLiteral("-days"),QStringLiteral("1"),QStringLiteral("-subj"),QStringLiteral("/CN=MCP Test CA")}));
-        QVERIFY(run({QStringLiteral("req"),QStringLiteral("-newkey"),QStringLiteral("rsa:2048"),QStringLiteral("-nodes"),QStringLiteral("-keyout"),QStringLiteral("server.key"),QStringLiteral("-out"),QStringLiteral("server.csr"),QStringLiteral("-subj"),QStringLiteral("/CN=localhost")}));
-        QFile extensions(tls.filePath(QStringLiteral("extensions"))); QVERIFY(extensions.open(QIODevice::WriteOnly));
-        extensions.write("subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n"); extensions.close();
-        QVERIFY(run({QStringLiteral("x509"),QStringLiteral("-req"),QStringLiteral("-in"),QStringLiteral("server.csr"),QStringLiteral("-CA"),QStringLiteral("ca.pem"),QStringLiteral("-CAkey"),QStringLiteral("ca.key"),QStringLiteral("-CAcreateserial"),QStringLiteral("-out"),QStringLiteral("server.pem"),QStringLiteral("-days"),QStringLiteral("1"),QStringLiteral("-extfile"),QStringLiteral("extensions")}));
-        QFile mismatch(tls.filePath(QStringLiteral("mismatch-extensions"))); QVERIFY(mismatch.open(QIODevice::WriteOnly));
-        mismatch.write("subjectAltName=DNS:other.test\nextendedKeyUsage=serverAuth\n"); mismatch.close();
-        QVERIFY(run({QStringLiteral("x509"),QStringLiteral("-req"),QStringLiteral("-in"),QStringLiteral("server.csr"),QStringLiteral("-CA"),QStringLiteral("ca.pem"),QStringLiteral("-CAkey"),QStringLiteral("ca.key"),QStringLiteral("-CAcreateserial"),QStringLiteral("-out"),QStringLiteral("mismatch.pem"),QStringLiteral("-days"),QStringLiteral("1"),QStringLiteral("-extfile"),QStringLiteral("mismatch-extensions")}));
+        QVERIFY(createMcpTlsFixture(tls.path()));
     }
     void lifecycle_data()
     {

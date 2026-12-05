@@ -28,3 +28,10 @@ target_compile_definitions(tst-mcp-http PRIVATE A2UI_MCP_FIXTURES="${CMAKE_CURRE
 a2ui_target_defaults(tst-mcp-http)
 add_test(NAME mcp-http COMMAND tst-mcp-http)
 set_tests_properties(mcp-http PROPERTIES TIMEOUT 120)
+
+qt_add_executable(tst-mcp-legacy-sse tst_legacy_sse.cpp)
+target_link_libraries(tst-mcp-legacy-sse PRIVATE A2uiMcp Qt6::Test Qt6::Network)
+target_compile_definitions(tst-mcp-legacy-sse PRIVATE A2UI_MCP_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+a2ui_target_defaults(tst-mcp-legacy-sse)
+add_test(NAME mcp-legacy-sse COMMAND tst-mcp-legacy-sse)
+set_tests_properties(mcp-legacy-sse PROPERTIES TIMEOUT 120)

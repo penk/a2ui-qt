@@ -97,6 +97,10 @@ int main(int argc, char **argv) {
     if (client.state() != a2ui::mcp::McpClient::Ready) return 2;
     a2ui::mcp::StdioTransport process(a2ui::mcp::StdioOptions{});
     a2ui::mcp::HttpTransport http(a2ui::mcp::HttpOptions{});
+    a2ui::mcp::HttpOptions legacyOptions;
+    legacyOptions.mode = a2ui::mcp::HttpOptions::LegacySse;
+    a2ui::mcp::HttpTransport legacy(legacyOptions);
+    if (legacy.kind() != a2ui::mcp::McpTransport::LegacySse) return 3;
     a2ui::MessageProcessor processor;
     a2ui::mcp::McpUiBinding binding(processor);
     processor.addCatalog(binding.createCatalog());

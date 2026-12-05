@@ -78,6 +78,18 @@ HTTP replies can use JSON or SSE. Redirects and URL credentials are refused;
 cookies and credential reuse are off.
 Connect `errorOccurred(Error)` to report failures.
 
+## Legacy HTTP+SSE
+
+Set `HttpOptions::mode` to `HttpOptions::LegacySse` and `endpoint` to the
+server's SSE URL. This opt-in mode uses MCP 2025-11-25 only.
+
+The initial GET can carry the host-supplied bearer token. Its endpoint event
+must stay on the same origin and inside the GET URL's directory. Only that
+server-supplied endpoint may contain a bounded query; it is checked before
+any POST or credential lookup for the POST. Replies arrive on the GET
+stream; POST acceptance does not complete a call. A quiet stream has no idle
+timeout. The client never reconnects or replays automatically.
+
 ## A button that calls a tool
 
 Call this helper once when the client is Ready, with a processor containing
@@ -174,7 +186,6 @@ Set `Limits` and transport options before opening; `BindingOptions` controls
 UI work. Oversized input fails. Requests time out and never retry after
 sending; stdio children never restart automatically.
 
-OAuth and legacy HTTP+SSE are unavailable, as are tasks, sampling and
-elicitation. HTML apps cannot render. There is no `transformData` or published
+OAuth, tasks, sampling and elicitation are unavailable. HTML apps cannot render. There is no `transformData` or published
 upstream functions profile. Cancellation stops local waiting and rejects late
 results; it does not undo remote effects.
