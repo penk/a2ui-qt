@@ -231,10 +231,10 @@ supported.
 | ✅ | macOS (Qt 6.11) and Linux on arm64 and x86-64 (Qt 6.8) |
 | ✅ | [Raspberry Pi 5](docs/raspberry-pi.md) with the official touch display, under Wayland and EGLFS (Qt 6.8) |
 | 🚧 | Optional Qt Graphs backend ([Qt 6.8.2 leaks under sanitizers](docs/dependencies.md#qt-graphs)) |
+| 🚧 | [MCP](docs/mcp.md) client: tools and A2UI resources over stdio and Streamable HTTP, optional |
 | ⬜ | Action context entries evaluated in the order the agent wrote them |
 | ⬜ | Catalog export |
 | ⬜ | Windows |
-| 🚧 | [MCP](docs/mcp.md) client: tools and A2UI resources over stdio and Streamable HTTP, optional |
 | ⬜ | AG-UI, Qt Widgets |
 
 ✅ works · 🚧 being worked on · ⬜ not yet
