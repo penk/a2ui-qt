@@ -73,15 +73,15 @@ ApplicationWindow {
     }
     component SmallButton: Button {
         id: smallButton
+        opacity: enabled ? 1 : 0.45
         font.pixelSize: 12
         implicitHeight: 32
         leftPadding: 12
         rightPadding: 12
         background: Rectangle {
             radius: 5
-            color: smallButton.checked ? gallery.selected : smallButton.hovered ? gallery.stroke : gallery.inset
+            color: !smallButton.enabled ? gallery.inset : smallButton.checked ? gallery.selected : smallButton.hovered ? gallery.stroke : gallery.inset
             border.color: smallButton.checked ? gallery.accent : gallery.stroke
-            opacity: smallButton.enabled ? 1 : 0.5
         }
         contentItem: Label { textFormat: Text.PlainText;
             text: smallButton.text
@@ -369,7 +369,7 @@ ApplicationWindow {
                                 Layout.fillWidth: streamHeader.columns === 1
                                 Layout.alignment: Qt.AlignRight
                                 spacing: 4
-                                SmallButton { objectName: "cancelMcpButton"; text: "Cancel calls"; visible: gallery.currentSession.isMcp; enabled: gallery.currentSession.mcpPending > 0; onClicked: gallery.currentSession.cancelMcp() }
+                                SmallButton { objectName: "cancelMcpButton"; text: "Cancel calls"; visible: gallery.currentSession.isMcp; enabled: gallery.currentSession.mcpOpen && gallery.currentSession.mcpPending > 0; onClicked: gallery.currentSession.cancelMcp() }
                                 SmallButton { objectName: "closeMcpButton"; text: "Close MCP"; visible: gallery.currentSession.isMcp; enabled: gallery.currentSession.mcpOpen; onClicked: gallery.currentSession.closeMcp() }
                                 SmallButton { objectName: "resetButton"; visible: !gallery.currentSession.live; text: "Reset"; onClicked: gallery.currentSession.reset() }
                                 SmallButton { objectName: "stepButton"; visible: !gallery.currentSession.live; text: "Step →"; enabled: gallery.currentSession.processed < gallery.currentSession.total && !gallery.currentSession.playing; onClicked: gallery.currentSession.step() }
