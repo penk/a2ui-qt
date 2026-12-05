@@ -1,0 +1,5 @@
+[
+  {"name":"show_form", "mode":"readOnlyBackground", "allowHydration":true,
+   "resourceUris":["a2ui://greeting/form"]},
+  {"name":"greet", "mode":"activatedAction", "allowTargetWrite":true}
+]

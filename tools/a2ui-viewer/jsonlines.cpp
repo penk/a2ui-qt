@@ -47,10 +47,36 @@ QVariant JsonLines::data(const QModelIndex &index, int role) const
 void JsonLines::setSource(const QString &source)
 {
     if (m_source == source) return;
-    beginResetModel(); m_source = source; m_lines = source.split(QLatin1Char('\n'));
-    if (!m_lines.isEmpty() && m_lines.last().isEmpty()) m_lines.removeLast();
-    m_columns = 0; for (const auto &line : std::as_const(m_lines)) m_columns = qMax(m_columns, int(line.size()));
-    endResetModel(); emit sourceChanged();
+    auto next = source.split(QLatin1Char('\n'));
+    if (!next.isEmpty() && next.last().isEmpty()) next.removeLast();
+    const auto common = qMin(m_lines.size(), next.size());
+    if (next.size() < m_lines.size()) {
+        beginRemoveRows({}, int(next.size()), int(m_lines.size() - 1));
+        m_lines.erase(m_lines.begin() + next.size(), m_lines.end());
+        endRemoveRows();
+    }
+    qsizetype first = -1, last = -1;
+    for (qsizetype i = 0; i < common; ++i)
+        if (m_lines[i] != next[i]) {
+            m_lines[i] = next[i];
+            if (first < 0)
+                first = i;
+            last = i;
+        }
+    if (first >= 0)
+        emit dataChanged(index(int(first)), index(int(last)));
+    if (next.size() > m_lines.size()) {
+        const auto begin = m_lines.size();
+        beginInsertRows({}, int(begin), int(next.size() - 1));
+        for (auto i = begin; i < next.size(); ++i)
+            m_lines.append(next[i]);
+        endInsertRows();
+    }
+    m_source = source;
+    m_columns = 0;
+    for (const auto &line : std::as_const(m_lines))
+        m_columns = qMax(m_columns, int(line.size()));
+    emit sourceChanged();
 }
 void JsonLines::setDark(bool dark)
 {

@@ -18,6 +18,9 @@
 - MCP supports opt-in legacy HTTP+SSE with `HttpOptions::LegacySse` (2025-11-25 only).
 - MCP tool calls use the call timeout while waiting quietly; matching progress
   keeps the idle deadline alive without extending the call deadline.
+- The viewer connects to MCP servers with explicit tool grants, a read-only
+  startup call and a separate session alongside A2A. A pinned stdio form sample
+  demonstrates a button that writes a tool result into its data model.
 
 ## 0.2.0
 

@@ -1,0 +1,7 @@
+{
+  "program": "../../build/mcp/venv/bin/python",
+  "arguments": ["-B", "server.py"],
+  "workingDirectory": ".",
+  "inheritEnvironment": [],
+  "environment": {"PYTHONNOUSERSITE":"1", "PYTHONDONTWRITEBYTECODE":"1", "PYTHONUTF8":"1"}
+}

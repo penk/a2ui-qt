@@ -86,6 +86,10 @@ which also has a stub mode that needs no API key:
 
 See [A2A](docs/a2a.md) for the API.
 
+The [MCP greeting form](samples/mcp/README.md) runs a pinned stdio server in
+the viewer and calls a granted tool from a native button. Build with
+`-DA2UI_WITH_MCP=ON` to try it.
+
 ## Charts and tables
 
 The optional [Data catalog](docs/data-components.md) adds charts, a sortable

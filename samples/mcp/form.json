@@ -1,0 +1,15 @@
+[
+  {"version":"1.0", "createSurface":{
+    "surfaceId":"greeting", "catalogId":"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+    "components":[
+      {"id":"root", "component":"Column", "children":["title","name","submit","result"]},
+      {"id":"title", "component":"Text", "text":"Greeting form"},
+      {"id":"name", "component":"TextField", "label":"Name", "value":{"@path":"/input/name"}},
+      {"id":"submit", "component":"Button", "child":"buttonLabel", "action":{"functionCall":{
+        "@call":"callMcpTool", "catalogId":"https://github.com/penk/a2ui-qt/catalogs/mcp/native/v1/catalog.json",
+        "args":{"name":"greet", "arguments":{"@path":"/input"}, "targetDataPath":"/answer"}}}},
+      {"id":"buttonLabel", "component":"Text", "text":"Greet"},
+      {"id":"result", "component":"Text", "text":{"@path":"/answer/structuredContent/message"}}
+    ]}},
+  {"version":"1.0", "updateDataModel":{"surfaceId":"greeting", "path":"/", "value":{"input":{"name":"Penk"}}}}
+]

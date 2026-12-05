@@ -11,12 +11,13 @@ import A2UI.Contract
 ApplicationWindow {
     id: gallery
     objectName: "gallery"
+    readonly property var currentSession: sessionPicker.currentIndex === 1 && viewerSession.sidecar ? viewerSession.sidecar : viewerSession
     width: initialWidth
     height: initialHeight
     minimumWidth: 640
     minimumHeight: 480
     visible: true
-    title: viewerSession.title + " · A2UI Gallery"
+    title: gallery.currentSession.title + " · A2UI Gallery"
     readonly property bool narrow: width < 1100
     readonly property real narrowPreviewHeight: Math.max(420, preview.naturalHeight + 210)
     property int appearance: initialAppearance
@@ -157,7 +158,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         implicitHeight: 34
                         placeholderText: "Search examples…"
-                        onTextEdited: viewerSession.search(text)
+                        onTextEdited: gallery.currentSession.search(text)
                         Accessible.name: "Search examples"
                     }
                     ListView {
@@ -166,7 +167,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         clip: true
-                        model: viewerSession.samples
+                        model: gallery.currentSession.samples
                         reuseItems: true
                         spacing: 4
                         ScrollBar.vertical: ScrollBar { }
@@ -187,7 +188,7 @@ ApplicationWindow {
                             required property string source
                             width: ListView.view.width
                             height: 48
-                            highlighted: source === viewerSession.fileName
+                            highlighted: source === gallery.currentSession.fileName
                             background: Rectangle {
                                 radius: 7
                                 color: sampleDelegate.highlighted ? gallery.selected : sampleDelegate.hovered ? gallery.inset : "transparent"
@@ -210,7 +211,7 @@ ApplicationWindow {
                                     wrapMode: Text.Wrap
                                 }
                             }
-                            onClicked: { samples.currentIndex = index; if (viewerSession.loadFile(source)) viewerSession.play() }
+                            onClicked: { samples.currentIndex = index; if (gallery.currentSession.loadFile(source)) gallery.currentSession.play() }
                         }
                     }
                     Label { textFormat: Text.PlainText;
@@ -238,14 +239,27 @@ ApplicationWindow {
                         anchors.margins: 18
                         spacing: 10
                         RowLayout {
-                            Label { textFormat: Text.PlainText; text: viewerSession.title; Layout.fillWidth: true; color: gallery.ink; font.pixelSize: 21; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                            Label { textFormat: Text.PlainText; text: gallery.currentSession.title; Layout.fillWidth: true; color: gallery.ink; font.pixelSize: 21; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                            ComboBox {
+                                id: sessionPicker
+                                objectName: "sessionPicker"
+                                visible: viewerSession.sidecar !== null
+                                model: ["Agent", "MCP"]
+                                implicitWidth: 100
+                                Accessible.name: "Session channel"
+                                delegate: ItemDelegate {
+                                    required property string modelData
+                                    text: modelData
+                                    contentItem: Label { text: parent.text; textFormat: Text.PlainText }
+                                }
+                            }
                             Rectangle {
                                 implicitWidth: statusText.implicitWidth + 20; implicitHeight: 25; radius: 12
-                                color: viewerSession.errorCount ? (gallery.dark ? "#4c292f" : "#fff0f0") : gallery.inset
-                                Label { textFormat: Text.PlainText; id: statusText; objectName: "previewStatus"; anchors.centerIn: parent; text: viewerSession.errorCount ? (viewerSession.errorCount === 1 ? "1 error" : viewerSession.errorCount + " errors") : "● Live preview"; color: viewerSession.errorCount ? gallery.danger : gallery.success; font.pixelSize: 10 }
+                                color: gallery.currentSession.errorCount ? (gallery.dark ? "#4c292f" : "#fff0f0") : gallery.inset
+                                Label { textFormat: Text.PlainText; id: statusText; objectName: "previewStatus"; anchors.centerIn: parent; text: gallery.currentSession.errorCount ? (gallery.currentSession.errorCount === 1 ? "1 error" : gallery.currentSession.errorCount + " errors") : "● Live preview"; color: gallery.currentSession.errorCount ? gallery.danger : gallery.success; font.pixelSize: 10 }
                             }
                         }
-                        Label { textFormat: Text.PlainText; text: viewerSession.description; Layout.fillWidth: true; color: gallery.muted; font.pixelSize: 11; elide: Text.ElideRight }
+                        Label { textFormat: Text.PlainText; text: gallery.currentSession.description; Layout.fillWidth: true; color: gallery.muted; font.pixelSize: 11; elide: Text.ElideRight }
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 4
@@ -306,11 +320,11 @@ ApplicationWindow {
                                         width: parent.width - 32
                                         height: preview.naturalHeight
                                         font: gallery.font
-                                        surface: viewerSession.surface
+                                        surface: gallery.currentSession.surface
                                     }
                                     Label { textFormat: Text.PlainText;
                                         anchors.centerIn: parent
-                                        visible: !integratedSurface || !viewerSession.surface
+                                        visible: !integratedSurface || !gallery.currentSession.surface
                                         text: !integratedSurface ? "Surface integration pending" : "Ready for the next message"
                                         color: gallery.muted
                                         font.pixelSize: 13
@@ -336,22 +350,24 @@ ApplicationWindow {
                                 objectName: "streamHeading"
                                 Layout.fillWidth: true
                                 SectionLabel { text: "MESSAGE STREAM"; Layout.fillWidth: true }
-                                Label { textFormat: Text.PlainText; text: viewerSession.processed + " / " + viewerSession.total; color: gallery.muted; font.family: "Menlo"; font.pixelSize: 11 }
+                                Label { textFormat: Text.PlainText; text: gallery.currentSession.processed + " / " + gallery.currentSession.total; color: gallery.muted; font.family: "Menlo"; font.pixelSize: 11 }
                             }
                             Flow {
                                 objectName: "streamButtons"
                                 Layout.fillWidth: streamHeader.columns === 1
                                 Layout.alignment: Qt.AlignRight
                                 spacing: 4
-                                SmallButton { objectName: "resetButton"; text: "Reset"; onClicked: viewerSession.reset() }
-                                SmallButton { objectName: "stepButton"; text: "Step →"; enabled: viewerSession.processed < viewerSession.total && !viewerSession.playing; onClicked: viewerSession.step() }
-                                SmallButton { objectName: "playButton"; text: viewerSession.playing ? "Pause" : "Play all"; enabled: viewerSession.playing || viewerSession.processed < viewerSession.total; onClicked: viewerSession.playing ? viewerSession.pause() : viewerSession.play() }
+                                SmallButton { objectName: "cancelMcpButton"; text: "Cancel calls"; visible: gallery.currentSession.isMcp; enabled: gallery.currentSession.mcpPending > 0; onClicked: gallery.currentSession.cancelMcp() }
+                                SmallButton { objectName: "closeMcpButton"; text: "Close MCP"; visible: gallery.currentSession.isMcp; enabled: gallery.currentSession.mcpOpen; onClicked: gallery.currentSession.closeMcp() }
+                                SmallButton { objectName: "resetButton"; text: "Reset"; onClicked: gallery.currentSession.reset() }
+                                SmallButton { objectName: "stepButton"; text: "Step →"; enabled: gallery.currentSession.processed < gallery.currentSession.total && !gallery.currentSession.playing; onClicked: gallery.currentSession.step() }
+                                SmallButton { objectName: "playButton"; text: gallery.currentSession.playing ? "Pause" : "Play all"; enabled: gallery.currentSession.playing || gallery.currentSession.processed < gallery.currentSession.total; onClicked: gallery.currentSession.playing ? gallery.currentSession.pause() : gallery.currentSession.play() }
                             }
                         }
                         ProgressBar {
                             id: streamProgress
                             Layout.fillWidth: true
-                            from: 0; to: Math.max(1, viewerSession.total); value: viewerSession.processed
+                            from: 0; to: Math.max(1, gallery.currentSession.total); value: gallery.currentSession.processed
                             implicitHeight: 3
                             background: Rectangle { implicitHeight: 3; color: gallery.stroke; radius: 1.5 }
                             contentItem: Item { Rectangle { width: streamProgress.visualPosition * parent.width; height: parent.height; color: gallery.accent; radius: 1.5 } }
@@ -362,7 +378,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             clip: true
-                            model: viewerSession.messages
+                            model: gallery.currentSession.messages
                             reuseItems: true
                             spacing: 8
                             ScrollBar.vertical: ScrollBar { }
@@ -430,13 +446,13 @@ ApplicationWindow {
                                 }
                             }
                             Layout.fillWidth: true
-                            model: viewerSession.surfaceIds
-                            currentIndex: viewerSession.surfaceIds.indexOf(viewerSession.activeSurfaceId)
+                            model: gallery.currentSession.surfaceIds
+                            currentIndex: gallery.currentSession.surfaceIds.indexOf(gallery.currentSession.activeSurfaceId)
                             displayText: currentText + (count > 1 ? " (" + count + " surfaces)" : "")
                             implicitHeight: 30
                             font.pixelSize: 10
                             palette.dark: gallery.ink
-                            onActivated: viewerSession.activeSurfaceId = currentText
+                            onActivated: gallery.currentSession.activeSurfaceId = currentText
                             Accessible.name: "Active surface"
                         }
                         Label { textFormat: Text.PlainText; text: "Updates with every field edit"; color: gallery.muted; font.pixelSize: 10 }
@@ -445,7 +461,7 @@ ApplicationWindow {
                             Layout.fillHeight: true
                             color: gallery.inset
                             radius: 6
-                            JsonPane { objectName: "liveDataJson"; anchors.fill: parent; source: viewerSession.dataJson; dark: gallery.dark }
+                            JsonPane { objectName: "liveDataJson"; anchors.fill: parent; source: gallery.currentSession.dataJson; dark: gallery.dark }
                         }
                     }
                 }
@@ -463,15 +479,15 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             TabButton {
                                 id: actionsTab
-                                text: "Actions · " + viewerSession.actionCount; font.pixelSize: 11
+                                text: "Actions · " + gallery.currentSession.actionCount; font.pixelSize: 11
                                 background: Rectangle { color: actionsTab.checked ? gallery.selected : gallery.inset; radius: 5 }
                                 contentItem: Label { textFormat: Text.PlainText; text: actionsTab.text; color: actionsTab.checked ? gallery.accent : gallery.muted; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font: actionsTab.font }
                             }
                             TabButton {
                                 id: errorsTab
-                                text: "Errors · " + viewerSession.errorCount; font.pixelSize: 11
+                                text: "Errors · " + gallery.currentSession.errorCount; font.pixelSize: 11
                                 background: Rectangle { color: errorsTab.checked ? gallery.selected : gallery.inset; radius: 5 }
-                                contentItem: Label { textFormat: Text.PlainText; text: errorsTab.text; color: errorsTab.checked ? gallery.accent : viewerSession.errorCount ? gallery.danger : gallery.muted; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font: errorsTab.font }
+                                contentItem: Label { textFormat: Text.PlainText; text: errorsTab.text; color: errorsTab.checked ? gallery.accent : gallery.currentSession.errorCount ? gallery.danger : gallery.muted; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font: errorsTab.font }
                             }
                         }
                         Label { textFormat: Text.PlainText; text: inspectorTabs.currentIndex === 0 ? "Timestamped, resolved context" : "Surface & outbound renderer errors"; color: gallery.muted; font.pixelSize: 10 }
@@ -481,7 +497,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             clip: true
-                            model: inspectorTabs.currentIndex === 0 ? viewerSession.actions : viewerSession.errors
+                            model: inspectorTabs.currentIndex === 0 ? gallery.currentSession.actions : gallery.currentSession.errors
                             reuseItems: true
                             spacing: 8
                             ScrollBar.vertical: ScrollBar { }
@@ -516,7 +532,7 @@ ApplicationWindow {
             anchors.leftMargin: 20
             anchors.rightMargin: 20
             Label { textFormat: Text.PlainText; text: integratedSurface ? "Qt Quick renderer" : "Surface stand-in"; color: gallery.muted; font.pixelSize: 10 }
-            Label { textFormat: Text.PlainText; objectName: "connectionStatus"; text: "  /  " + viewerSession.connectionStatus; color: gallery.muted; font.pixelSize: 10 }
+            Label { textFormat: Text.PlainText; objectName: "connectionStatus"; text: "  /  " + gallery.currentSession.connectionStatus; color: gallery.muted; font.pixelSize: 10 }
             Item { Layout.fillWidth: true }
             Label { textFormat: Text.PlainText; text: "A2UI 1.0  ·  Gallery workspace"; color: gallery.muted; font.pixelSize: 10 }
         }

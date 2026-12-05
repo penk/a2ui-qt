@@ -56,6 +56,10 @@ ViewerSession::ViewerSession(QObject *parent) : QObject(parent)
 ViewerSession::~ViewerSession()
 {
     m_timer.stop();
+#if A2UI_HAS_MCP
+    if (m_mcp) m_mcp->close();
+    m_mcp.reset();
+#endif
 #if A2UI_HAS_A2A
     m_a2a.reset();
 #endif
@@ -89,10 +93,14 @@ void ViewerSession::createProcessor()
 }
 void ViewerSession::attach(a2ui::SurfaceModel *surface)
 {
+#if A2UI_HAS_MCP
+    if (m_mcp && !m_mcp->presents(surface)) return; // Mount only after host grants are installed.
+#endif
     QQmlEngine::setObjectOwnership(surface, QQmlEngine::CppOwnership);
     auto &listeners = m_listeners[surface->id()];
     listeners.push_back(surface->dataModel().subscribe(a2ui::JsonPointer::parse(u"/"), [this](QJsonValue) { emit dataChanged(); }).handle);
     listeners.push_back(surface->errors().subscribe([this, id = surface->id()](const a2ui::A2uiErrorInfo &error) {
+        if (isMcp()) { appendError(QStringLiteral("MCP surface · ")+id,error.code+QStringLiteral(": Surface validation or function execution failed")); return; }
         appendError(QStringLiteral("Surface · ") + id, error.code + QStringLiteral(": ") + error.message
             + (error.path ? QStringLiteral(" [component/path: %1]").arg(*error.path) : QString{}));
     }));
@@ -106,11 +114,18 @@ void ViewerSession::attach(a2ui::SurfaceModel *surface)
     if (isLive() || !m_surface) m_surface = surface;
     emit surfaceChanged(); emit dataChanged();
 }
-QStringList ViewerSession::surfaceIds() const { return m_processor ? m_processor->model().surfaceIds() : QStringList{}; }
+QStringList ViewerSession::surfaceIds() const
+{
+    auto ids=m_processor?m_processor->model().surfaceIds():QStringList{};
+#if A2UI_HAS_MCP
+    if (m_mcp) ids.removeIf([this](const QString &id) {return m_mcp->isBootstrap(id);});
+#endif
+    return ids;
+}
 QString ViewerSession::activeSurfaceId() const { return m_surface ? m_surface->id() : QString{}; }
 void ViewerSession::setActiveSurfaceId(const QString &id)
 {
-    auto *next = m_processor->model().surface(id);
+    auto *next = surfaceIds().contains(id)?m_processor->model().surface(id):nullptr;
     if (next == m_surface) return;
     m_surface = next; emit surfaceChanged(); emit dataChanged();
 }
@@ -174,6 +189,9 @@ bool ViewerSession::loadDocument(const QJsonValue &document, const QString &file
 void ViewerSession::reset()
 {
     pause();
+#if A2UI_HAS_MCP
+    retireMcp();
+#endif
 #if A2UI_HAS_A2A
     m_a2a.reset();
 #endif
@@ -226,6 +244,9 @@ void ViewerSession::reportViewerError(const QString &origin, const QString &deta
 
 QString ViewerSession::connectionStatus() const
 {
+#if A2UI_HAS_MCP
+    if (m_mcp) return m_mcp->status();
+#endif
 #if A2UI_HAS_A2A
     if (m_a2a) return QString::fromLatin1(QMetaEnum::fromType<a2ui::a2a::A2aSession::State>().valueToKey(m_a2a->state()));
 #endif
@@ -276,5 +297,120 @@ void ViewerSession::connectA2a(a2ui::a2a::Options options, QString prompt)
     connect(m_a2a.get(), &a2ui::a2a::A2aSession::failure, this,
         [this](const QString &, a2ui::a2a::A2aSession::Layer, int, const QString &reason) { appendError(QStringLiteral("A2A"), reason); });
     m_a2a->open(); emit scenarioChanged(); emit connectionStatusChanged();
+}
+#endif
+
+void ViewerSession::setSidecar(ViewerSession *value)
+{
+    if (m_sidecar == value)
+        return;
+    if (m_sidecar)
+        disconnect(m_sidecar, &QObject::destroyed, this, nullptr);
+    m_sidecar = value;
+    if (value)
+        connect(value, &QObject::destroyed, this, [this] {
+            m_sidecar = nullptr;
+            emit sidecarChanged();
+        });
+    emit sidecarChanged();
+}
+bool ViewerSession::isMcp() const
+{
+#if A2UI_HAS_MCP
+    return bool(m_mcp);
+#else
+    return false;
+#endif
+}
+bool ViewerSession::mcpOpen() const
+{
+#if A2UI_HAS_MCP
+    return m_mcp && !m_mcp->closed();
+#else
+    return false;
+#endif
+}
+bool ViewerSession::mcpStopping() const
+{
+#if A2UI_HAS_MCP
+    return (m_mcp && m_mcp->stopping())
+        || std::any_of(m_retiredMcp.begin(), m_retiredMcp.end(),
+            [](const auto &connection) { return connection->stopping(); });
+#else
+    return false;
+#endif
+}
+qsizetype ViewerSession::mcpPending() const
+{
+#if A2UI_HAS_MCP
+    return m_mcp ? m_mcp->pending() : 0;
+#else
+    return 0;
+#endif
+}
+void ViewerSession::cancelMcp()
+{
+#if A2UI_HAS_MCP
+    if (m_mcp)
+        m_mcp->cancel();
+#endif
+}
+void ViewerSession::closeMcp()
+{
+#if A2UI_HAS_MCP
+    if (m_mcp)
+        m_mcp->close();
+#endif
+}
+#if A2UI_HAS_MCP
+void ViewerSession::reapMcpLater()
+{
+    if (m_retiredMcp.empty())
+        return;
+    QMetaObject::invokeMethod(
+        this,
+        [this] {
+            std::erase_if(m_retiredMcp, [](const auto &connection) { return !connection->stopping(); });
+        },
+        Qt::QueuedConnection);
+}
+void ViewerSession::retireMcp()
+{
+    if (!m_mcp)
+        return;
+    m_mcp->close();
+    // Keep asynchronous process cleanup observable after a processor reset.
+    // A closed connection no longer accesses its former processor.
+    m_retiredMcp.push_back(std::move(m_mcp));
+    reapMcpLater();
+}
+void ViewerSession::connectMcp(ViewerMcpOptions options)
+{
+    m_input = {};
+    reset();
+    m_title = QStringLiteral("MCP server");
+    m_description = QStringLiteral("A2UI 1.0 over MCP");
+    m_fileName.clear();
+    m_processor->setOutboundListener({});
+    m_mcp = std::make_unique<ViewerMcpConnection>(*m_processor, std::move(options));
+    m_processor->addCatalog(m_mcp->catalog());
+    connect(m_mcp.get(), &ViewerMcpConnection::surfaceReady, this, &ViewerSession::attach);
+    connect(m_mcp.get(), &ViewerMcpConnection::statusChanged, this, [this] {
+        emit connectionStatusChanged();
+        reapMcpLater();
+    });
+    connect(m_mcp.get(), &ViewerMcpConnection::safeError, this,
+        [this](const QString &reason) { appendError(QStringLiteral("MCP"), reason); });
+    connect(m_mcp.get(), &ViewerMcpConnection::textReceived, this, [this](const QString &value) {
+        m_messages.append(
+            { { QStringLiteral("title"), QStringLiteral("MCP result") }, { QStringLiteral("detail"), value },
+                { QStringLiteral("status"), QStringLiteral("received") },
+                { QStringLiteral("number"), ++m_processed } },
+            128);
+        emit progressChanged();
+    });
+    m_mcp->start();
+    emit scenarioChanged();
+    emit connectionStatusChanged();
 }
 #endif

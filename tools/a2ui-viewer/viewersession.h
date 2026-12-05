@@ -8,6 +8,9 @@
 #include <QPointer>
 #include <QTimer>
 #include <transport/transportsession.h>
+#if A2UI_HAS_MCP
+#include "viewermcp.h"
+#endif
 #if A2UI_HAS_A2A
 #include <a2a/a2asession.h>
 #endif
@@ -47,6 +50,10 @@ class ViewerSession : public QObject
     Q_PROPERTY(int errorCount READ errorCount NOTIFY errorsChanged)
     Q_PROPERTY(int actionCount READ actionCount NOTIFY actionsChanged)
     Q_PROPERTY(bool playing READ playing NOTIFY progressChanged)
+    Q_PROPERTY(ViewerSession *sidecar READ sidecar NOTIFY sidecarChanged)
+    Q_PROPERTY(bool isMcp READ isMcp NOTIFY connectionStatusChanged)
+    Q_PROPERTY(bool mcpOpen READ mcpOpen NOTIFY connectionStatusChanged)
+    Q_PROPERTY(qsizetype mcpPending READ mcpPending NOTIFY connectionStatusChanged)
     Q_PROPERTY(QString connectionStatus READ connectionStatus NOTIFY connectionStatusChanged)
 public:
     explicit ViewerSession(QObject *parent = nullptr);
@@ -75,6 +82,17 @@ public:
     #if A2UI_HAS_A2A
     void connectA2a(a2ui::a2a::Options, QString prompt);
 #endif
+    ViewerSession *sidecar() const { return m_sidecar; }
+    void setSidecar(ViewerSession *);
+    bool isMcp() const;
+    bool mcpOpen() const;
+    bool mcpStopping() const;
+    qsizetype mcpPending() const;
+    Q_INVOKABLE void cancelMcp();
+    Q_INVOKABLE void closeMcp();
+#if A2UI_HAS_MCP
+    void connectMcp(ViewerMcpOptions);
+#endif
     void discoverExamples(const QString &directory);
     void addCatalog(a2ui::Catalog catalog) { m_processor->addCatalog(catalog); m_catalogs.append(std::move(catalog)); }
     Q_INVOKABLE void search(const QString &query);
@@ -94,8 +112,12 @@ signals:
     void errorsChanged();
     void actionsChanged();
     void connectionStatusChanged();
+    void sidecarChanged();
 private:
     bool isLive() const {
+#if A2UI_HAS_MCP
+        if (m_mcp) return true;
+#endif
 #if A2UI_HAS_A2A
         if (m_a2a) return true;
 #endif
@@ -117,6 +139,13 @@ private:
 #if A2UI_HAS_A2A
     std::unique_ptr<a2ui::a2a::A2aSession> m_a2a;
 #endif
+#if A2UI_HAS_MCP
+    void retireMcp();
+    void reapMcpLater();
+    std::unique_ptr<ViewerMcpConnection> m_mcp;
+    std::vector<std::unique_ptr<ViewerMcpConnection>> m_retiredMcp;
+#endif
+    QPointer<ViewerSession> m_sidecar;
     QList<a2ui::Catalog> m_catalogs;
     QPointer<a2ui::SurfaceModel> m_surface;
     std::map<QString, std::vector<a2ui::Subscription>> m_listeners;

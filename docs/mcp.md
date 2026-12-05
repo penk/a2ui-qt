@@ -196,6 +196,37 @@ OAuth, tasks, sampling and elicitation are unavailable. HTML apps cannot render.
 upstream functions profile. Cancellation stops local waiting and rejects late
 results; it does not undo remote effects.
 
+## Viewer
+
+Build with `-DA2UI_WITH_MCP=ON`. Connect to a Streamable HTTP server with:
+
+```sh
+./build/tools/a2ui-viewer/a2ui-viewer --mcp https://mcp.example/mcp --mcp-tools grants.json
+```
+
+Set `A2UI_MCP_BEARER_TOKEN` for HTTPS authentication; A2A uses its own token.
+For an anonymous local server, use `--mcp http://127.0.0.1:8000/mcp
+--mcp-loopback`. Add `--mcp-legacy-sse` for a legacy server's SSE URL.
+
+For stdio, `--mcp-stdio-config FILE` reads a trusted process configuration.
+The [greeting form sample](../samples/mcp/README.md) includes one, a pinned
+server and a grants file:
+
+```sh
+./build/tools/a2ui-viewer/a2ui-viewer --mcp-stdio-config samples/mcp/stdio.json --mcp-tools samples/mcp/grants.json --mcp-call show_form
+```
+
+No tools are granted by default. `--mcp-tools FILE` supplies grants for each
+hydrated surface; the sample documents the file format. `--mcp-call TOOL`
+requires a `readOnlyBackground` grant and starts a host bootstrap, without
+user activation. `--mcp-call-args FILE` reads its arguments as a literal JSON
+object. The viewer validates these files before starting a process or request.
+
+Use **Cancel calls** or **Close MCP** below the preview. Plain text results
+appear in the log. With `--a2a` and MCP together, the **Agent / MCP** selector
+switches between separate sessions and processors. Replay and other live
+transports cannot share that invocation.
+
 ## Testing against real servers
 
 Prepare the pinned Python and TypeScript SDK peers with

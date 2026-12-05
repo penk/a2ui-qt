@@ -38,7 +38,7 @@ and the plural rules. Sources and hashes are in the scripts.
 | a2a-sdk 1.4.0, @a2a-js/sdk 1.3.0, A2UI helper 0.5.0 / agent SDK 0.13.0 / core 0.8.0 (test only) | A2A 1.0 and 0.3 compatibility tests | Apache-2.0 |
 | Starlette 1.10.0, uvicorn 0.55.0, Express 5.1.0, Node 22.16.0 (test only) | deterministic SDK test servers | BSD-3-Clause, BSD-3-Clause, MIT, MIT |
 | hatchling 1.28.0 and hatch-vcs 0.5.0 (test only) | building the pinned A2UI helper test wheels | MIT |
-| mcp 1.30.0 / 2.3.0 (test only) | MCP peers over both protocol revisions | MIT |
+| mcp 1.30.0 / 2.3.0 (tests), mcp 2.3.0 (optional sample) | MCP peers and the stdio greeting form | MIT |
 | @modelcontextprotocol/sdk 1.30.1, @modelcontextprotocol/server and client 2.4.0 (test only) | MCP TypeScript peers and explicit version negotiation | MIT (1.x), Apache-2.0 (2.x) |
 | Node 22.16.0, npm 10.9.2, uv 0.7.19, Python 3.13.5 (test only) | isolated MCP peer preparation | MIT, Artistic-2.0, MIT/Apache-2.0, PSF |
 | Zod 4.6.7, TypeScript 5.8.3, @types/node 22.16.0 (test only) | MCP fixture schemas and compilation | MIT, Apache-2.0, MIT |
@@ -66,6 +66,10 @@ helper wheels. Executable, wheel, fixture and dependency manifests stay in the
 external preparation directory. Python manifests include package licenses;
 npm locks contain license declarations. The recipe and calculator sources
 remain unchanged. None of these test packages links into the Qt libraries.
+
+The MCP greeting form in `samples/mcp` pins MCP 2.3.0 and its transitive
+dependencies in `uv.lock`, with package hashes. Its environment stays under
+`build/mcp`; no Python package links into the Qt libraries.
 
 The sample agent uses upstream's Python agent SDK and the packages pinned in
 `samples/agent/uv.lock`. The libraries don't depend on any of these.

@@ -17,6 +17,12 @@ active until the next surface is created. Replays keep the selected surface.
 | `--step N` | process N messages, then pause |
 | `--ws URL` | connect to an agent over WebSocket |
 | `--a2a URL` | connect to an A2A 0.3 agent; requires `A2UI_WITH_A2A=ON` |
+| `--mcp URL` | connect to a Streamable HTTP server; requires `A2UI_WITH_MCP=ON` |
+| `--mcp-loopback` | allow anonymous `http://127.0.0.1` for MCP |
+| `--mcp-legacy-sse` | use the legacy HTTP+SSE transport |
+| `--mcp-stdio-config FILE` | start the trusted stdio process from a JSON file |
+| `--mcp-tools FILE` | apply explicit tool grants to hydrated MCP surfaces |
+| `--mcp-call TOOL`, `--mcp-call-args FILE` | start a read-only host call with optional JSON arguments |
 | `--prompt TEXT` | initial A2A message, default `Hello` |
 | `--a2a-offer-ui` | offer A2UI 1.0 to an agent whose card does not advertise it |
 | `--a2a-loopback` | allow plain HTTP to this machine |
@@ -33,3 +39,8 @@ Viewer binaries built with Qt Graphs fall under GPLv3 unless you use a commercia
 Remote images are disabled.
 
 Below 1100 pixels wide, the panels stack in a scrollable column.
+
+MCP reads HTTPS bearer credentials from `A2UI_MCP_BEARER_TOKEN`. See the
+[MCP form sample](../../samples/mcp/README.md) for trusted configuration and
+grants. Combining `--a2a` and MCP keeps separate processors; the session
+selector switches their previews.

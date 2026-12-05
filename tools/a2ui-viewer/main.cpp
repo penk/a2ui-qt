@@ -92,10 +92,19 @@ int main(int argc, char *argv[])
 #endif
     parser.addOption({QStringLiteral("viewport"), QStringLiteral("Preview width: Full, Phone, Tablet or HMI"), QStringLiteral("NAME"), QStringLiteral("Full")});
     parser.addOption({QStringLiteral("palette"), QStringLiteral("Surface palette as a JSON object of Qt color roles"), QStringLiteral("FILE")});
+#if A2UI_HAS_MCP
+    addViewerMcpOptions(parser);
+#endif
     parser.process(app);
     QFontInfo(QFont(QStringLiteral("Sans Serif"))).family();
     const auto fail = [](const QString &message) { QTextStream(stderr) << message << '\n'; return 2; };
-    const bool live = parser.isSet(QStringLiteral("stdio")) || parser.isSet(QStringLiteral("ws")) || parser.isSet(QStringLiteral("a2a"));
+    bool mcpEnabled=false;
+#if A2UI_HAS_MCP
+    ViewerMcpOptions mcpOptions;
+    try {mcpOptions=parseViewerMcpOptions(parser,qgetenv("A2UI_MCP_BEARER_TOKEN"));mcpEnabled=mcpOptions.enabled;}
+    catch (const a2ui::A2uiError &error) {return fail(error.info().message);}
+#endif
+    const bool live = mcpEnabled || parser.isSet(QStringLiteral("stdio")) || parser.isSet(QStringLiteral("ws")) || parser.isSet(QStringLiteral("a2a"));
     if (live && (parser.isSet(QStringLiteral("replay")) || parser.isSet(QStringLiteral("step"))
         || parser.isSet(QStringLiteral("screenshot")) || parser.isSet(QStringLiteral("list"))))
         return fail(QStringLiteral("Live transport cannot be combined with replay/step/screenshot/list"));
@@ -149,7 +158,8 @@ int main(int argc, char *argv[])
     std::unique_ptr<a2ui::transport::Transport> transport;
     auto engineOwner = std::make_unique<QQmlApplicationEngine>();
     auto &engine = *engineOwner;
-    ViewerSession session; // Destroy the session before its transport and endpoints.
+    ViewerSession session; // Destroy sessions before their transports and endpoints.
+    std::unique_ptr<ViewerSession> mcpSidecar;
     session.addCatalog(a2ui::Catalog(a2ui::CatalogApi::fromJson(catalogsample::document())));
 #ifdef A2UI_VIEWER_DATA
     session.addCatalog(a2ui::quick::A2uiDataCatalog::createCatalog(&engine));
@@ -158,8 +168,8 @@ int main(int argc, char *argv[])
     if (parser.isSet(QStringLiteral("graphs"))) a2ui::quick::registerDataGraphs(&engine);
 #endif
     const auto examples = parser.isSet(QStringLiteral("examples")) ? parser.value(QStringLiteral("examples")) : discoverExamples();
-    if (!QDir(examples).exists() || examples.isEmpty()) return fail(QStringLiteral("Examples directory not found; use --examples DIR"));
-    session.discoverExamples(examples);
+    if ((!QDir(examples).exists() || examples.isEmpty()) && !mcpEnabled) return fail(QStringLiteral("Examples directory not found; use --examples DIR"));
+    if (!examples.isEmpty() && QDir(examples).exists()) session.discoverExamples(examples);
     if (parser.isSet(QStringLiteral("list"))) {
         const auto *samples = session.samples();
         QTextStream output(stdout);
@@ -204,6 +214,15 @@ int main(int argc, char *argv[])
         return fail(QStringLiteral("A2A support requires A2UI_WITH_A2A=ON"));
 #endif
     }
+#if A2UI_HAS_MCP
+    if (mcpEnabled) {
+        if (parser.isSet(QStringLiteral("a2a"))) {
+            mcpSidecar=std::make_unique<ViewerSession>();
+            mcpSidecar->connectMcp(std::move(mcpOptions));
+            session.setSidecar(mcpSidecar.get());
+        } else session.connectMcp(std::move(mcpOptions));
+    }
+#endif
     qmlRegisterType<JsonLines>("A2uiViewer.Models", 1, 0, "JsonLines");
     qmlRegisterUncreatableType<a2ui::SurfaceModel>("A2uiViewer.Models", 1, 0, "SurfaceModel", QStringLiteral("Owned by ViewerSession"));
     int qmlWarnings = 0;
@@ -251,6 +270,10 @@ int main(int argc, char *argv[])
             app.exit(screenshotSaved ? 0 : 1);
         });
     }
+#if A2UI_HAS_MCP
+    std::unique_ptr<QObject> mcpShutdown;
+    if (mcpEnabled) mcpShutdown = coordinateViewerMcpShutdown(app, session, mcpSidecar.get());
+#endif
     const int result = app.exec();
     engineOwner.reset(); // Include teardown warnings in screenshot mode's verdict.
     if (parser.isSet(QStringLiteral("screenshot"))) {

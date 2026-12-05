@@ -382,6 +382,28 @@ private slots:
         QCOMPARE(session.surfaceIds().size(), 0);
         QCOMPARE(session.errorCount(), 0);
     }
+    void jsonInspectorUpdates()
+    {
+        JsonLines lines;
+        lines.setSource(QStringLiteral("{\n  \"value\": 123\n}\n"));
+        QPersistentModelIndex first(lines.index(0)), removed(lines.index(2));
+        QSignalSpy resets(&lines, &QAbstractItemModel::modelReset);
+        QSignalSpy removals(&lines, &QAbstractItemModel::rowsRemoved);
+        QSignalSpy insertions(&lines, &QAbstractItemModel::rowsInserted);
+        lines.setSource(QStringLiteral("{}"));
+        QVERIFY(first.isValid()); QVERIFY(!removed.isValid());
+        QCOMPARE(first.data(Qt::UserRole + 3).toString(), QStringLiteral("{}"));
+        QCOMPARE(lines.rowCount(), 1); QCOMPARE(lines.columns(), 2);
+        QCOMPARE(removals.size(), 1); QCOMPARE(removals[0][1].toInt(), 1); QCOMPARE(removals[0][2].toInt(), 2);
+        lines.setSource(QStringLiteral("{\n  \"value\": 456\n}\n"));
+        QCOMPARE(lines.rowCount(), 3); QVERIFY(first.isValid());
+        QCOMPARE(first.data(Qt::UserRole + 3).toString(), QStringLiteral("{"));
+        QCOMPARE(lines.data(lines.index(1), Qt::UserRole + 3).toString(), QStringLiteral("  \"value\": 456"));
+        QCOMPARE(lines.data(lines.index(2), Qt::UserRole + 2).toInt(), 3);
+        QCOMPARE(insertions.size(), 1); QCOMPARE(insertions[0][1].toInt(), 1); QCOMPARE(insertions[0][2].toInt(), 2);
+        lines.setSource({}); QCOMPARE(lines.rowCount(), 0); QVERIFY(!first.isValid());
+        QCOMPARE(resets.size(), 0);
+    }
     void discoveryAndEscaping()
     {
         ViewerSession session;
