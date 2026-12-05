@@ -94,6 +94,10 @@ public:
     Q_INVOKABLE void closeMcp();
 #if A2UI_HAS_MCP
     void connectMcp(ViewerMcpOptions);
+    // Call before opening an outer session. It gets a separate, default-deny
+    // binding; sidecar clients and grants are never shared with that processor.
+    void enablePublishedMcpCatalog();
+    std::optional<a2ui::Catalog> publishedMcpCatalog() const { return m_publishedCatalog; }
 #endif
     void discoverExamples(const QString &directory);
     void addCatalog(a2ui::Catalog catalog) { m_processor->addCatalog(catalog); m_catalogs.append(std::move(catalog)); }
@@ -146,6 +150,9 @@ private:
     void reapMcpLater();
     std::unique_ptr<ViewerMcpConnection> m_mcp;
     std::vector<std::unique_ptr<ViewerMcpConnection>> m_retiredMcp;
+    bool m_usePublishedMcp = false;
+    std::unique_ptr<a2ui::mcp::McpUiBinding> m_publishedBinding;
+    std::optional<a2ui::Catalog> m_publishedCatalog;
 #endif
     QPointer<ViewerSession> m_sidecar;
     QList<a2ui::Catalog> m_catalogs;

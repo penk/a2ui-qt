@@ -19,6 +19,8 @@ struct ViewerMcpGrant {
 };
 struct ViewerMcpOptions {
     bool enabled = false;
+    bool publishedCatalog = false;
+    a2ui::mcp::Version version = a2ui::mcp::Version::Auto;
     std::optional<a2ui::mcp::StdioOptions> stdio;
     a2ui::mcp::HttpOptions http;
     QList<ViewerMcpGrant> grants;
@@ -36,7 +38,7 @@ class ViewerMcpConnection final : public QObject {
 public:
     ViewerMcpConnection(a2ui::MessageProcessor &, ViewerMcpOptions, QObject *parent = nullptr);
     ~ViewerMcpConnection() override;
-    a2ui::Catalog catalog();
+    a2ui::Catalog catalog(bool published = false);
     void start();
     void cancel();
     void close();

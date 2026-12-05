@@ -3,13 +3,15 @@
 a2ui-qt implements the A2UI v1.0 protocol. The installed CMake targets are
 `A2ui::Core`, `A2ui::Quick`, `A2ui::Contract`, `A2ui::Basic` and
 `A2ui::Transport`, with optional `A2ui::Data`, `A2ui::DataGraphs`,
-`A2ui::A2a` and `A2ui::Mcp`. Request their corresponding components with
+`A2ui::A2a`, `A2ui::Mcp` and `A2ui::McpQuick`. Request their corresponding components with
 `find_package(A2ui REQUIRED COMPONENTS Quick Transport)`. Includes use paths
 such as `<core/processing/messageprocessor.h>`, `<quick/surface/a2uisurface.h>`
 and `<transport/transportsession.h>`. Core uses namespace `a2ui`, Quick uses
 `a2ui::quick`, the component contract uses `a2ui::quick::contract`, and transport
 uses `a2ui::transport`. MCP uses `a2ui::mcp`. QML imports are `A2UI` and
-`A2UI.Contract`. `A2UI.Basic` contains the bundled implementations. C++20 and Qt 6.8 or later are required.
+`A2UI.Contract`. `A2UI.Basic` contains the bundled implementations. The optional `A2UI.Mcp`
+module contains the fixed McpApp notice; `quick/registry/mcpappnotice.h`
+provides `a2ui::quick::mcpAppNoticeUrl()` for registration. C++20 and Qt 6.8 or later are required.
 
 Processors, models, resolvers and their subscriptions belong to one owner
 thread. Quick objects belong to the GUI thread. Transport objects, devices and
@@ -1429,6 +1431,7 @@ for connection examples, grants and supported features.
 | `HttpTransport(HttpOptions, QObject *parent = nullptr)` | Uses a host-selected endpoint, optional loopback HTTP and bearer provider. |
 | `McpUiBinding(MessageProcessor &, BindingOptions = {}, QObject *parent = nullptr)` | Borrows a processor; destroy the binding before its dependencies. |
 | `createCatalog()`, `McpUiBinding::catalogId()` | Return the native function catalog and its ID. |
+| `createPublishedCatalog() const` | Explicit opt-in to the published MCP catalog ID, five functions and McpApp wire schema; hosts register a fixed notice view. |
 | `addClient(QString hostId, McpClient &)`, `removeClient(QStringView hostId)` | Add or remove a borrowed client. |
 | `setGrants(QList<ToolGrant>)` | Replaces permissions, preserving matching grants and cancelling calls for changed or removed grants. |
 | `revokeSurface(const InvocationOrigin &)` | Withdraws that surface's grants and pending work. |

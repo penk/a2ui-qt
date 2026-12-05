@@ -60,6 +60,10 @@ public:
     // limits 10000 match steps, depth
     // 10000, heap 4096 KiB, JIT disabled. Budget exhaustion is an error.
     Catalog createCatalog() const;
+    // Explicit published-ID compatibility profile, with the same five
+    // functions and McpApp's wire schema. Hosts register a fixed notice view;
+    // no HTML runtime or bridge is supplied. Register before creating surfaces.
+    Catalog createPublishedCatalog() const;
     void addClient(QString hostId, McpClient &);
     void removeClient(QStringView hostId);
     void setGrants(QList<ToolGrant>); // Retains matching leases; cancels removed/changed grants.

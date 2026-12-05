@@ -16,7 +16,7 @@ install(FILES "${PROJECT_BINARY_DIR}/A2uiConfig.cmake" "${PROJECT_BINARY_DIR}/A2
     DESTINATION "${_package_dir}" COMPONENT Development)
 
 set(_a2ui_install_components Core Contract Basic Quick Transport)
-foreach(optional IN ITEMS A2a Mcp Data DataGraphs)
+foreach(optional IN ITEMS A2a Mcp McpQuick Data DataGraphs)
     if(TARGET A2ui${optional})
         list(APPEND _a2ui_install_components ${optional})
     endif()
@@ -29,7 +29,7 @@ foreach(component IN LISTS _a2ui_install_components)
         LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Runtime NAMELINK_COMPONENT Development
         ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Development
         OBJECTS DESTINATION ${CMAKE_INSTALL_LIBDIR}/a2ui-qt/objects COMPONENT Development)
-    if(component MATCHES "^(Quick|Contract|Basic|Data|DataGraphs)$")
+    if(component MATCHES "^(Quick|Contract|Basic|McpQuick|Data|DataGraphs)$")
         qt_query_qml_module(${target} TARGET_PATH module_path QMLDIR module_qmldir
             TYPEINFO module_types QML_FILES module_files QML_FILES_DEPLOY_PATHS module_deploy
             RESOURCES module_resources RESOURCES_DEPLOY_PATHS resource_deploy)
@@ -111,6 +111,11 @@ endif()
 if(A2UI_WITH_MCP)
     list(APPEND A2UI_PUBLIC_HEADERS mcp/types.h mcp/mcptransport.h mcp/mcpclient.h mcp/mcpuibinding.h mcp/stdiotransport.h mcp/httptransport.h)
     install(FILES "${PROJECT_BINARY_DIR}/src/mcp/a2uimcp_export.h"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/a2ui-qt" COMPONENT Development)
+endif()
+if(TARGET A2uiMcpQuick)
+    list(APPEND A2UI_PUBLIC_HEADERS quick/registry/mcpappnotice.h)
+    install(FILES "${PROJECT_BINARY_DIR}/src/quick/catalog/mcp/a2uimcpquick_export.h"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/a2ui-qt" COMPONENT Development)
 endif()
 if(TARGET A2uiData)

@@ -3,6 +3,9 @@
 ## Unreleased
 
 - MCP's native catalog adds `transformData` with bounded JMESPath 2015 evaluation.
+- Hosts can opt in to the published MCP catalog ID; `McpApp` shows a fixed
+  notice and plain text title. The viewer adds `--mcp-published-catalog` and
+  an explicit `--mcp-version` choice for known servers.
 - Expressions reject function and argument names that are not identifiers.
 - `formatNumber` and `formatCurrency` give empty text, and `pluralize` the
   `other` form, when the bound value is missing or not a number, instead of

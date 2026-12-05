@@ -232,6 +232,10 @@ void addViewerMcpOptions(QCommandLineParser &parser)
                             QStringLiteral("URL") },
         { { QStringLiteral("mcp-loopback") }, QStringLiteral("Allow credential-free loopback HTTP for MCP") },
         { { QStringLiteral("mcp-legacy-sse") }, QStringLiteral("Use opt-in MCP legacy HTTP+SSE") },
+        { { QStringLiteral("mcp-published-catalog") },
+            QStringLiteral("Opt in to the published MCP catalog with a fixed web-app notice") },
+        { { QStringLiteral("mcp-version") }, QStringLiteral("MCP version: auto, 2025-11-25 or 2026-07-28"),
+            QStringLiteral("VERSION"), QStringLiteral("auto") },
         { { QStringLiteral("mcp-stdio-config") }, QStringLiteral("Trusted MCP process configuration"),
             QStringLiteral("FILE") },
         { { QStringLiteral("mcp-tools") }, QStringLiteral("Trusted MCP grants file"),
@@ -247,12 +251,16 @@ ViewerMcpOptions parseViewerMcpOptions(const QCommandLineParser &parser, QByteAr
     const bool http = parser.isSet(QStringLiteral("mcp")),
                process = parser.isSet(QStringLiteral("mcp-stdio-config"));
     result.enabled = http || process;
-    for (const auto *name : { "mcp", "mcp-stdio-config", "mcp-tools", "mcp-call", "mcp-call-args" })
+    result.publishedCatalog = parser.isSet(QStringLiteral("mcp-published-catalog"));
+    if (result.publishedCatalog && !result.enabled && !parser.isSet(QStringLiteral("a2a")))
+        reject("--mcp-published-catalog requires an MCP or A2A connection");
+    for (const auto *name : { "mcp", "mcp-stdio-config", "mcp-tools", "mcp-call", "mcp-call-args", "mcp-version" })
         if (parser.values(QLatin1String(name)).size() > 1)
             reject("MCP options may only be specified once");
     const bool ancillary = parser.isSet(QStringLiteral("mcp-loopback"))
         || parser.isSet(QStringLiteral("mcp-legacy-sse")) || parser.isSet(QStringLiteral("mcp-tools"))
-        || parser.isSet(QStringLiteral("mcp-call")) || parser.isSet(QStringLiteral("mcp-call-args"));
+        || parser.isSet(QStringLiteral("mcp-call")) || parser.isSet(QStringLiteral("mcp-call-args"))
+        || parser.isSet(QStringLiteral("mcp-version"));
     if (!result.enabled) {
         if (ancillary)
             reject("MCP options require --mcp or --mcp-stdio-config");
@@ -260,6 +268,12 @@ ViewerMcpOptions parseViewerMcpOptions(const QCommandLineParser &parser, QByteAr
     }
     if (http && process)
         reject("Choose --mcp or --mcp-stdio-config");
+    const auto version = parser.value(QStringLiteral("mcp-version"));
+    if (version == QLatin1String("2025-11-25")) result.version = Version::V20251125;
+    else if (version == QLatin1String("2026-07-28")) result.version = Version::V20260728;
+    else if (version != QLatin1String("auto")) reject("Unsupported --mcp-version");
+    if (parser.isSet(QStringLiteral("mcp-legacy-sse")) && result.version == Version::V20260728)
+        reject("Legacy HTTP+SSE requires MCP 2025-11-25");
     for (const auto *name : { "stdio", "ws", "replay", "step", "screenshot", "list", "dump-catalog" })
         if (parser.isSet(QLatin1String(name)))
             reject("MCP cannot be combined with "

@@ -6,15 +6,26 @@
 #include <quick/policy/a2uihost.h>
 #include <quick/registry/a2uibasiccatalog.h>
 #include <catalogsample.h>
+#if A2UI_HAS_MCP
+#include <quick/registry/mcpappnotice.h>
+#endif
 
 // The single integration seam for the gallery's renderer. The session owns the
 // executable Core catalog; this registers the matching native implementations.
-inline void prepareViewerIntegration(QQmlEngine &engine)
+inline void prepareViewerIntegration(QQmlEngine &engine, const a2ui::Catalog *publishedMcp = nullptr)
 {
     auto *host = new a2ui::quick::A2uiHost(&engine);
     host->configure(&engine); // Empty allowlist: remote content and media denied.
     a2ui::quick::A2uiBasicCatalog::createCatalog(&engine);
     catalogsample::install(&engine);
+#if A2UI_HAS_MCP
+    if (publishedMcp)
+        a2ui::quick::ImplementationRegistry::forEngine(&engine).registerComponent(
+            publishedMcp->api().id(), {publishedMcp->api().components().value(QStringLiteral("McpApp")),
+                a2ui::quick::mcpAppNoticeUrl(), {}});
+#else
+    Q_UNUSED(publishedMcp);
+#endif
 }
 inline constexpr bool viewerHasRealSurface = true;
 

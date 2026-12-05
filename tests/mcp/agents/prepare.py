@@ -9,10 +9,12 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tarfile
 import urllib.request
 
 ROOT = Path(__file__).resolve().parent
+sys.dont_write_bytecode = True
 PINS = json.loads((ROOT / 'runtimes.json').read_text())
 
 
@@ -53,6 +55,7 @@ def main():
     parser.add_argument('--uv', type=Path, required=True)
     parser.add_argument('--python', type=Path, required=True)
     parser.add_argument('--cache', type=Path)
+    parser.add_argument('--with-kanban', action='store_true', help='Build the unchanged scripted Kanban evaluation peer')
     args = parser.parse_args()
     destination = args.output.resolve()
     repository = ROOT.parents[2]
@@ -151,12 +154,17 @@ print(json.dumps({'python':platform.python_version(),'packages':[{'name':d.metad
             (destination/'filesystem-license.json').write_text(json.dumps(license,indent=2)+'\n')
     for name in ('python_server.py', 'payload.json'):
         shutil.copyfile(ROOT/name, destination/name)
+    additional = []
+    if args.with_kanban:
+        import kanban_prepare
+        additional = kanban_prepare.prepare(ROOT, destination, source, node, npm, uv, python,
+            builder, packages, env, run=run, output=output, digest=digest)
     manifest = {'source':PINS['a2ui'], 'runtimes':{name:actual for name,actual,_ in expected},
                 'executables':{name:{'path':str(path),'sha256':digest(path)} for name,path in [('node',node),('npm',npm.resolve()),('uv',uv),('python',python)]},
                 'wheels':{p.name:digest(p) for p in packages},
                 'locks':{str(p.relative_to(ROOT)):digest(p) for p in ROOT.rglob('*') if p.is_file() and (p.suffix=='.lock' or p.name=='package-lock.json')},
                 'fixtures':{str(p.relative_to(source)):digest(p) for p in (source/'samples/community/mcp').rglob('*') if p.is_file()},
-                'preparedFiles':{str(p.relative_to(destination)):digest(p) for p in [destination/'python_server.py',destination/'payload.json',*sorted(destination.glob('ts-*/dist/*.js')),destination/'filesystem/node_modules/@modelcontextprotocol/server-filesystem/dist/index.js',destination/'filesystem/node_modules/@modelcontextprotocol/server-filesystem/package.json',destination/'filesystem-LICENSE',destination/'filesystem-license.json']},
+                'preparedFiles':{str(p.relative_to(destination)):digest(p) for p in [destination/'python_server.py',destination/'payload.json',*sorted(destination.glob('ts-*/dist/*.js')),destination/'filesystem/node_modules/@modelcontextprotocol/server-filesystem/dist/index.js',destination/'filesystem/node_modules/@modelcontextprotocol/server-filesystem/package.json',destination/'filesystem-LICENSE',destination/'filesystem-license.json', *additional]},
                 'peerFiles':{str(p.relative_to(ROOT)):digest(p) for p in ROOT.rglob('*') if p.is_file() and p.suffix in ('.py','.json','.ts')}}
     (destination/'build-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
     print(f'-DA2UI_MCP_LIVE_TESTS=ON -DA2UI_MCP_PEERS={destination} -DA2UI_MCP_NODE={node}')

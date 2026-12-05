@@ -20,6 +20,28 @@ static QString json(const QJsonValue &value)
     return QString::fromUtf8(QJsonDocument(QJsonArray{value}).toJson(QJsonDocument::Compact)).mid(1).chopped(1);
 }
 static QString timestamp() { return QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss.zzz")); }
+static QString messageJson(QJsonValue value)
+{
+#if A2UI_HAS_MCP
+    auto envelope = value.toObject();
+    for (const auto &kind : {QStringLiteral("createSurface"), QStringLiteral("updateComponents")}) {
+        auto body = envelope.value(kind).toObject();
+        if (!body.value(QStringLiteral("components")).isArray()) continue;
+        auto components = body.value(QStringLiteral("components")).toArray();
+        for (qsizetype i = 0; i < components.size(); ++i) {
+            auto component = components[i].toObject();
+            if (component.value(QStringLiteral("component")) != QLatin1String("McpApp")) continue;
+            if (component.contains(QStringLiteral("htmlContent")))
+                component.insert(QStringLiteral("htmlContent"), QStringLiteral("[HTML omitted]"));
+            components[i] = component;
+        }
+        body.insert(QStringLiteral("components"), components);
+        envelope.insert(kind, body);
+    }
+    if (value.isObject()) value = envelope;
+#endif
+    return json(value);
+}
 
 int ViewerRecords::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : int(m_rows.size()); }
 QVariant ViewerRecords::data(const QModelIndex &index, int role) const
@@ -73,6 +95,10 @@ ViewerSession::~ViewerSession()
     m_live.reset();
     disconnect(&m_processor->model(), nullptr, this, nullptr);
     m_listeners.clear();
+#if A2UI_HAS_MCP
+    m_publishedBinding.reset();
+    m_publishedCatalog.reset();
+#endif
     m_processor.reset();
 }
 void ViewerSession::createProcessor()
@@ -84,6 +110,13 @@ void ViewerSession::createProcessor()
     options.validationConfig = std::nullopt;
     m_processor = std::make_unique<a2ui::MessageProcessor>(QList<a2ui::Catalog>{a2ui::Catalog::basic()}, options);
     for (const auto &catalog : m_catalogs) m_processor->addCatalog(catalog);
+#if A2UI_HAS_MCP
+    if (m_usePublishedMcp) {
+        m_publishedBinding = std::make_unique<a2ui::mcp::McpUiBinding>(*m_processor);
+        m_publishedCatalog = m_publishedBinding->createPublishedCatalog();
+        m_processor->addCatalog(*m_publishedCatalog);
+    }
+#endif
     m_processor->setOutboundListener([this](QJsonObject value) {
         if (value.contains(QStringLiteral("error"))) appendError(QStringLiteral("Outbound renderer"), json(value));
         else appendAction(value);
@@ -205,7 +238,12 @@ void ViewerSession::reset()
     m_live.reset(); emit connectionStatusChanged();
     // Unmount the Quick resolver synchronously before Core is destroyed.
     m_surface = nullptr; emit surfaceChanged(); emit dataChanged();
-    m_listeners.clear(); m_processor.reset();
+    m_listeners.clear();
+#if A2UI_HAS_MCP
+    m_publishedBinding.reset();
+    m_publishedCatalog.reset();
+#endif
+    m_processor.reset();
     m_actions.replace({}); m_errors.replace({});
     m_processed = 0;
     m_errorSerial = 0;
@@ -214,7 +252,7 @@ void ViewerSession::reset()
         QString type = QStringLiteral("Invalid message");
         const auto envelope = message.toObject();
         for (const auto &key : envelope.keys()) if (key != QLatin1String("version")) { type = key; break; }
-        rows.append({{QStringLiteral("title"), type}, {QStringLiteral("detail"), json(message)},
+        rows.append({{QStringLiteral("title"), type}, {QStringLiteral("detail"), messageJson(message)},
                      {QStringLiteral("status"), QStringLiteral("pending")}, {QStringLiteral("number"), rows.size() + 1}});
     }
     m_messages.replace(std::move(rows)); createProcessor();
@@ -278,7 +316,7 @@ void ViewerSession::connectTransport(a2ui::transport::Transport &transport)
     });
     connect(m_live.get(), &a2ui::transport::TransportSession::inbound, this, [this](QJsonObject value) {
         m_messages.append({{QStringLiteral("title"), QStringLiteral("Agent message")},
-            {QStringLiteral("detail"), json(value)}, {QStringLiteral("status"), QStringLiteral("processed")},
+            {QStringLiteral("detail"), messageJson(value)}, {QStringLiteral("status"), QStringLiteral("processed")},
             {QStringLiteral("number"), m_processed + 1}}, 1000);
         ++m_processed; emit progressChanged();
     });
@@ -393,6 +431,8 @@ void ViewerSession::retireMcp()
 }
 void ViewerSession::connectMcp(ViewerMcpOptions options)
 {
+    m_usePublishedMcp = false;
+    const bool published = options.publishedCatalog;
     m_input = {};
     reset();
     m_title = QStringLiteral("MCP server");
@@ -401,6 +441,10 @@ void ViewerSession::connectMcp(ViewerMcpOptions options)
     m_processor->setOutboundListener({});
     m_mcp = std::make_unique<ViewerMcpConnection>(*m_processor, std::move(options));
     m_processor->addCatalog(m_mcp->catalog());
+    if (published) {
+        m_publishedCatalog = m_mcp->catalog(true);
+        m_processor->addCatalog(*m_publishedCatalog);
+    }
     connect(m_mcp.get(), &ViewerMcpConnection::surfaceReady, this, &ViewerSession::attach);
     connect(m_mcp.get(), &ViewerMcpConnection::statusChanged, this, [this] {
         emit connectionStatusChanged();
@@ -428,5 +472,15 @@ void ViewerSession::connectMcp(ViewerMcpOptions options)
     m_mcp->start();
     emit scenarioChanged();
     emit connectionStatusChanged();
+}
+void ViewerSession::enablePublishedMcpCatalog()
+{
+    if (m_usePublishedMcp) return;
+    if (isLive() || !m_processor->model().surfaceIds().isEmpty())
+        throw a2ui::A2uiStateError(QStringLiteral("Enable the published MCP catalog before opening a session"));
+    m_usePublishedMcp = true;
+    m_publishedBinding = std::make_unique<a2ui::mcp::McpUiBinding>(*m_processor);
+    m_publishedCatalog = m_publishedBinding->createPublishedCatalog();
+    m_processor->addCatalog(*m_publishedCatalog);
 }
 #endif

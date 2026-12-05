@@ -160,6 +160,10 @@ int main(int argc, char *argv[])
     auto &engine = *engineOwner;
     ViewerSession session; // Destroy sessions before their transports and endpoints.
     std::unique_ptr<ViewerSession> mcpSidecar;
+#if A2UI_HAS_MCP
+    if (mcpOptions.publishedCatalog && parser.isSet(QStringLiteral("a2a")))
+        session.enablePublishedMcpCatalog();
+#endif
     session.addCatalog(a2ui::Catalog(a2ui::CatalogApi::fromJson(catalogsample::document())));
 #ifdef A2UI_VIEWER_DATA
     session.addCatalog(a2ui::quick::A2uiDataCatalog::createCatalog(&engine));
@@ -229,7 +233,12 @@ int main(int argc, char *argv[])
     bool screenshotSaved = false;
     int renderedGraphs = 0;
     engine.addImportPath(QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("../../qml")));
+#if A2UI_HAS_MCP
+    const auto publishedMcp = mcpSidecar ? mcpSidecar->publishedMcpCatalog() : session.publishedMcpCatalog();
+    prepareViewerIntegration(engine, publishedMcp ? &*publishedMcp : nullptr);
+#else
     prepareViewerIntegration(engine);
+#endif
     engine.rootContext()->setContextProperty(QStringLiteral("viewerSession"), &session);
     engine.rootContext()->setContextProperty(QStringLiteral("initialViewportWidth"), viewports.value(viewport));
     engine.rootContext()->setContextProperty(QStringLiteral("initialWidth"), width);

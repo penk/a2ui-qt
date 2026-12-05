@@ -69,7 +69,9 @@ The recipe succeeds at MCP and its v0.9 UI is refused with “requires explicit
 A2UI version 1.0”. The calculator returns a plain calculation; its HTML resource
 is absent in the frozen source and fails with the recorded remote error. The
 HTML build is deliberately not run. Neither sample is a native rendering pass.
-The filesystem sample and JMESPath corpus wait for the full function profile.
+The JMESPath corpus is pinned separately under `tests/mcp/fixtures/jmespath`.
+The published runtime profile is an explicit host opt-in and keeps the fixed
+unsupported notice for HTML apps.
 
 Refresh the captured SDK fixtures with one command after building the live target:
 
@@ -91,5 +93,25 @@ The preparation also installs the unchanged
 `@modelcontextprotocol/server-filesystem==2026.8.31` using its committed npm
 integrity lock. The package omits its named LICENSE file; preparation fetches
 the hash-pinned license from its published source revision (MIT/Apache-2.0
-transition) and writes it outside the repository. Its live test only lists tools against a fresh temporary root;
-it does not exercise the filesystem UI sample or its catalog functions.
+transition) and writes it outside the repository. `mcp-upstream` loads the
+unchanged filesystem payload against a fresh temporary root, performs a
+read-only host bootstrap, then tests native button actions and confinement.
+
+Add `--with-kanban` to preparation to build the frozen Kanban server and its
+scripted A2A agent. The complete Python hash lock and npm integrity lock are
+under `kanban/`. Preparation uses `npm ci --ignore-scripts --legacy-peer-deps`
+for the frozen single-file plugin's older Vite peer range, then compiles the
+unchanged server and app. It verifies every original source file afterward.
+The agent runs with `KANBAN_AGENT=scripted`, without a model or API key.
+`kanban-manifest.json` records source and app hashes; Python and Node license
+inventories stay in the external output directory.
+
+When A2A and the viewer are built, `mcp-upstream` carries the same `mcp-live`
+label. Its Kanban row mounts the viewer's `Main.qml` with separate outer and
+MCP sessions. The frozen agent's `streaming:false` card is refused by the
+existing A2A client before any turn. Its counters and Quick-Add controls do not
+arrive. The MCP sidecar, explicitly configured for 2025-11-25, bootstraps
+`open_board` and shows the fixed notice without reading HTML. It records the
+card, exact error, MCP HTTP traces, tree/props and source hashes under
+`mcp-upstream-results`. HTML drag/drop, selection and bridge traffic are unavailable.
+Build with `-DA2UI_WITH_A2A=ON` to include these viewer evaluations.

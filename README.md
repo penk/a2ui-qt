@@ -28,6 +28,7 @@ A2UI has three kinds of [SDK](https://a2ui.org/concepts/sdks/): core, renderer a
 | `A2ui::Quick` | Renderer | `A2uiSurface`, the [Basic Catalog](https://a2ui.org/specification/v1.0-basic-catalog-implementation-guide/) components, support for custom QML components | Qt Quick, Qt Multimedia (optional) |
 | `A2ui::A2a` | | [A2A 0.3 / 1.0 streaming client](docs/a2a.md), optional (`A2UI_WITH_A2A=ON`) | Qt Core, Qt Network |
 | `A2ui::Mcp` | | [MCP client](docs/mcp.md), optional (`A2UI_WITH_MCP=ON`) | Qt Core, Qt Network |
+| `A2ui::McpQuick` | Renderer | Fixed notice for published MCP apps, optional (`A2UI_WITH_MCP=ON`) | `A2ui::Contract`, Qt Quick Controls |
 | `A2ui::Data` | Renderer | Charts, virtualized table, layouts and status displays (optional) | `A2ui::Quick`, Qt Quick Shapes |
 | `A2ui::DataGraphs` | Renderer | Optional Qt Graphs drawing backend | `A2ui::Data`, Qt Graphs (GPLv3 or commercial) |
 | `A2ui::Transport` | | JSON Lines and WebSocket connection to an agent (optional) | Qt Core, Qt WebSockets |

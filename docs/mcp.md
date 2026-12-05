@@ -189,14 +189,36 @@ This profile has five renderer functions:
 
 Text bounds: 1 MiB JSON input/output, 256 items, 4096 subject code points; regex: 256 pattern code points, 16384 expansion units, 10000 match steps, depth 10000, 4 MiB engine heap; 50 ms checked between/after matches.
 
+## Published catalog opt-in
+
+`createPublishedCatalog()` provides all five functions and the `McpApp` wire
+schema under `https://a2ui.org/specification/v1_0/catalogs/mcp/catalog.json`.
+Register it before creating surfaces. A Quick host can register the bundled notice:
+
+```cpp
+auto published = binding.createPublishedCatalog();
+processor.addCatalog(published);
+a2ui::quick::ImplementationRegistry::forEngine(&engine).registerComponent(
+    published.api().id(),
+    {published.api().components().value(QStringLiteral("McpApp")),
+     a2ui::quick::mcpAppNoticeUrl(), {}});
+```
+
+Find the optional `McpQuick` package component and link `A2ui::McpQuick` as well
+as `A2ui::Quick` and `A2ui::Mcp`. Include
+`<quick/registry/implementationregistry.h>` and
+`<quick/registry/mcpappnotice.h>` for the Quick registration.
+The view reads `node.props.title` as plain text and shows the fixed unsupported
+notice. It has no HTML runtime or bridge. Native remains the default profile.
+
 ## Limits and unsupported features
 
 Set `Limits` and transport options before opening; `BindingOptions` controls
 UI work. Oversized input fails. Requests time out and never retry after
 sending; stdio children never restart automatically.
 
-OAuth, tasks, sampling and elicitation are unavailable. HTML apps cannot render. There is no published
-upstream functions profile. Cancellation stops local waiting and rejects late
+OAuth, tasks, sampling and elicitation are unavailable. HTML apps cannot render.
+Cancellation stops local waiting and rejects late
 results; it does not undo remote effects.
 
 ## Viewer
@@ -230,6 +252,12 @@ appear in the log. With `--a2a` and MCP together, the **Agent / MCP** selector
 switches between separate sessions and processors. Replay and other live
 transports cannot share that invocation.
 
+Add `--mcp-published-catalog` to opt in to the published profile. With A2A,
+the outer processor gets its own default-deny binding. MCP sidecar grants
+apply only to the sidecar's hydrated surfaces.
+`--mcp-version` accepts `auto` (the default), `2025-11-25` or `2026-07-28`.
+Use an explicit version for a known server that refuses automatic discovery.
+
 ## Testing against real servers
 
 Prepare the pinned Python and TypeScript SDK peers with
@@ -237,3 +265,6 @@ Prepare the pinned Python and TypeScript SDK peers with
 CMake settings with `-DA2UI_WITH_MCP=ON`, then build and run
 `ctest --test-dir build -L mcp-live --output-on-failure`. The opt-in tests check
 both protocol revisions, native A2UI resources, granted actions and cancellation.
+Preparation with `--with-kanban` also builds the unchanged scripted Kanban
+sample. The live label includes the confined filesystem payload and viewer
+sidecar evaluations when the viewer and A2A are built.

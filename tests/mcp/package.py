@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory(prefix='a2ui-mcp-package-') as directory:
     common = ['-G', 'Ninja', f'-DQt6_DIR={args.qt_dir}', f'-DCMAKE_PREFIX_PATH={prefix}']
     run('cmake', '--install', args.build, '--prefix', prefix)
     headers = list(prefix.rglob('*.h'))
-    for private in ('peerlifetime.h', 'invocationticket.h', 'processoraccess.h', 'codec.h', 'ledger.h', 'framing.h', 'stdioaccess.h', 'sse.h', 'nativefunctions.h', 'bindingaccess.h'):
+    for private in ('peerlifetime.h', 'invocationticket.h', 'processoraccess.h', 'codec.h', 'ledger.h', 'framing.h', 'stdioaccess.h', 'sse.h', 'nativefunctions.h', 'bindingaccess.h', 'jmespath.h'):
         if any(header.name == private for header in headers):
             raise RuntimeError(f'Internal header installed: {private}')
     (work / 'CMakeLists.txt').write_text('''cmake_minimum_required(VERSION 3.24)
@@ -104,6 +104,9 @@ int main(int argc, char **argv) {
     a2ui::MessageProcessor processor;
     a2ui::mcp::McpUiBinding binding(processor);
     processor.addCatalog(binding.createCatalog());
+    const auto published = binding.createPublishedCatalog();
+    if (published.api().functions().size() != 5 || !published.api().components().contains(QStringLiteral("McpApp"))) return 4;
+    processor.addCatalog(published);
     binding.addClient(QStringLiteral("peer"),client);
     binding.close();
     client.close();

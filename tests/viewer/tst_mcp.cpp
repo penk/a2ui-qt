@@ -106,7 +106,8 @@ struct Window {
     explicit Window(ViewerSession &session)
     {
         engine.addImportPath(QStringLiteral(A2UI_QML_DIR));
-        prepareViewerIntegration(engine);
+        const auto published = session.publishedMcpCatalog();
+        prepareViewerIntegration(engine, published ? &*published : nullptr);
         QObject::connect(&engine, &QQmlEngine::warnings, &engine, [this](const QList<QQmlError> &list) {
             for (const auto &error : list)
                 warnings.append(error.toString());
@@ -190,6 +191,12 @@ void ViewerMcpTest::flags_data()
     QTest::newRow("duplicate-option")
         << QStringList { QStringLiteral("--mcp"), QStringLiteral("https://example.test/mcp"),
                QStringLiteral("--mcp"), QStringLiteral("https://other.test/mcp") };
+    QTest::newRow("published-without-connection") << QStringList{QStringLiteral("--mcp-published-catalog")};
+    QTest::newRow("version-without-connection") << QStringList{QStringLiteral("--mcp-version"), QStringLiteral("2025-11-25")};
+    QTest::newRow("unsupported-version") << QStringList{QStringLiteral("--mcp"), QStringLiteral("https://example.test/mcp"),
+        QStringLiteral("--mcp-version"), QStringLiteral("2025-06-18")};
+    QTest::newRow("modern-legacy-sse") << QStringList{QStringLiteral("--mcp"), QStringLiteral("https://example.test/sse"),
+        QStringLiteral("--mcp-legacy-sse"), QStringLiteral("--mcp-version"), QStringLiteral("2026-07-28")};
 }
 void ViewerMcpTest::flags()
 {
@@ -825,6 +832,139 @@ void ViewerMcpTest::sidecarKeepsOuterProcessor()
     settle();
     QCOMPARE(outer.surface(), original);
     QVERIFY(!original->isDisposed());
+    QVERIFY(ui.warnings.isEmpty());
+}
+
+void ViewerMcpTest::publishedOptions()
+{
+    QVERIFY(
+        !options({ QStringLiteral("--mcp"), QStringLiteral("https://example.test/mcp") }).publishedCatalog);
+    const auto direct = options({ QStringLiteral("--mcp"), QStringLiteral("https://example.test/mcp"),
+        QStringLiteral("--mcp-published-catalog") });
+    QVERIFY(direct.enabled);
+    QVERIFY(direct.publishedCatalog);
+    QCOMPARE(direct.version, a2ui::mcp::Version::Auto);
+    const auto legacy = options({ QStringLiteral("--mcp"), QStringLiteral("https://example.test/mcp"),
+        QStringLiteral("--mcp-version"), QStringLiteral("2025-11-25") });
+    QCOMPARE(legacy.version, a2ui::mcp::Version::V20251125);
+    const auto modern = options({ QStringLiteral("--mcp"), QStringLiteral("https://example.test/mcp"),
+        QStringLiteral("--mcp-version"), QStringLiteral("2026-07-28") });
+    QCOMPARE(modern.version, a2ui::mcp::Version::V20260728);
+    const auto outer = options({ QStringLiteral("--a2a"), QStringLiteral("https://example.test/agent"),
+        QStringLiteral("--mcp-published-catalog") });
+    QVERIFY(!outer.enabled);
+    QVERIFY(outer.publishedCatalog);
+}
+void ViewerMcpTest::publishedNotice_data()
+{
+    QTest::addColumn<bool>("bareCatalogId");
+    QTest::newRow("explicit-catalog") << false;
+    QTest::newRow("upstream-bare-catalog") << true;
+}
+void ViewerMcpTest::publishedNotice()
+{
+    QFETCH(bool, bareCatalogId);
+    ViewerSession session;
+    QVERIFY(!session.publishedMcpCatalog());
+    session.enablePublishedMcpCatalog();
+    Window ui(session);
+    QVERIFY(ui.window);
+    auto document = json(R"JSON({"version":"1.0","createSurface":{
+      "surfaceId":"notice","catalogId":"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+      "dataModel":{"title":"<b>Plain title</b>","rows":[1,2]},
+      "components":[
+        {"id":"root","component":"Column","children":["count","app"]},
+        {"id":"count","component":"Text","text":{"@call":"transformData","catalogId":"https://a2ui.org/specification/v1_0/catalogs/mcp/catalog.json","args":{"jmespath":"to_string(length(@))","data":{"@path":"/rows"}}}},
+        {"id":"app","component":"McpApp","@catalogId":"https://a2ui.org/specification/v1_0/catalogs/mcp/catalog.json",
+         "title":{"@path":"/title"},"htmlContent":"<script>PRIVATE_HTML_SENTINEL; fetch('https://example.test/unused')</script>",
+         "allowedTools":["anything"],"allowedFunctions":{"openUrl":{}},"data":{"paths":{"board":"/rows"}}}
+      ]}})JSON");
+    if (bareCatalogId) {
+        auto create = document.value(QStringLiteral("createSurface")).toObject();
+        auto components = create.value(QStringLiteral("components")).toArray();
+        auto app = components[2].toObject();
+        app.insert(QStringLiteral("catalogId"), app.take(QStringLiteral("@catalogId")));
+        components[2] = app;
+        create.insert(QStringLiteral("components"), components);
+        document.insert(QStringLiteral("createSurface"), create);
+    }
+    QVERIFY(session.loadDocument(document));
+    QVERIFY(session.step());
+    QStringList diagnostics = ui.warnings;
+    for (int i = 0; i < session.errors()->rowCount(); ++i)
+        diagnostics.append(
+            session.errors()->data(session.errors()->index(i, 0), ViewerRecords::Detail).toString());
+    QVERIFY2(session.surface(), qPrintable(diagnostics.join(QLatin1Char('\n'))));
+    QCOMPARE(session.errorCount(), 0);
+    QVERIFY(QFile::exists(QStringLiteral(":/qt/qml/A2UI/Mcp/McpAppNotice.qml")));
+    QTRY_VERIFY2(view(ui.window->contentItem(), QStringLiteral("app")),
+        qPrintable(diagnostics.join(QLatin1Char('\n'))));
+    const auto app = view(ui.window->contentItem(), QStringLiteral("app"))->implementation();
+    QVERIFY(app);
+    const auto title = app->findChild<QObject *>(QStringLiteral("mcpAppTitle"));
+    const auto notice = app->findChild<QObject *>(QStringLiteral("mcpAppUnsupportedNotice"));
+    QVERIFY(title);
+    QVERIFY(notice);
+    QCOMPARE(title->property("text").toString(), QStringLiteral("<b>Plain title</b>"));
+    QCOMPARE(title->property("textFormat").toInt(), int(Qt::PlainText));
+    QCOMPARE(notice->property("text").toString(),
+        QStringLiteral("This tool provides a web app that this client cannot display"));
+    QCOMPARE(notice->property("textFormat").toInt(), int(Qt::PlainText));
+    QCOMPARE(view(ui.window->contentItem(), QStringLiteral("count"))
+                 ->facade()
+                 ->props()
+                 .value(QStringLiteral("text"))
+                 .toString(),
+        QStringLiteral("2"));
+    QVERIFY(app->width() > 0);
+    QVERIFY(app->height() > 0);
+    DataContext(session.surface()->dataModel(), {}, *session.surface())
+        .set(u"/title", QStringLiteral("Changed title"));
+    QTRY_COMPARE(title->property("text").toString(), QStringLiteral("Changed title"));
+    for (auto item : visualItems(ui.window->contentItem()))
+        QVERIFY(!item->property("text").toString().contains(QStringLiteral("PRIVATE_HTML_SENTINEL")));
+    for (int i = 0; i < session.messages()->rowCount(); ++i) {
+        const auto text
+            = session.messages()->data(session.messages()->index(i, 0), ViewerRecords::Detail).toString();
+        QVERIFY(text.contains(QStringLiteral("[HTML omitted]")));
+        QVERIFY(!text.contains(QStringLiteral("PRIVATE_HTML_SENTINEL")));
+    }
+    QCOMPARE(session.actionCount(), 0);
+    QCOMPARE(session.errorCount(), 0);
+    QVERIFY(ui.warnings.isEmpty());
+    session.reset();
+    QVERIFY(session.step());
+    QTRY_VERIFY(view(ui.window->contentItem(), QStringLiteral("app")));
+    QCOMPARE(session.errorCount(), 0);
+    QVERIFY(ui.warnings.isEmpty());
+}
+void ViewerMcpTest::publishedOuterHasNoSidecarGrants()
+{
+    Fixture f;
+    ViewerSession outer, mcp;
+    outer.enablePublishedMcpCatalog();
+    QVERIFY(outer.loadDocument(json(
+        R"({"version":"1.0","createSurface":{"surfaceId":"outer","catalogId":"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json","components":[
+      {"id":"root","component":"Button","child":"label","action":{"functionCall":{"@call":"callMcpTool","catalogId":"https://a2ui.org/specification/v1_0/catalogs/mcp/catalog.json","args":{"name":"greet","arguments":{"name":"Hidden"}}}}},
+      {"id":"label","component":"Text","text":"Outer call"}]}})")));
+    QVERIFY(outer.step());
+    outer.setSidecar(&mcp);
+    auto settings = f.settings();
+    settings.publishedCatalog = true;
+    mcp.connectMcp(settings);
+    Window ui(outer);
+    QVERIFY(ui.window);
+    QTRY_VERIFY_WITH_TIMEOUT(mcp.surface(), 15000);
+    const auto button = view(ui.window->contentItem(), QStringLiteral("root"));
+    QVERIFY(button);
+    QTRY_VERIFY(button->accessibilityTarget() && button->accessibilityTarget()->width() > 0);
+    ui.click(button->accessibilityTarget());
+    QTRY_VERIFY(outer.errorCount() > 0);
+    QCOMPARE(count(f.receipt, QStringLiteral("tools/call"), QStringLiteral("greet")), 0);
+    QCOMPARE(mcp.mcpPending(), 0);
+    QCOMPARE(mcp.errorCount(), 0);
+    mcp.closeMcp();
+    QTRY_VERIFY_WITH_TIMEOUT(!mcp.mcpStopping(), 10000);
     QVERIFY(ui.warnings.isEmpty());
 }
 

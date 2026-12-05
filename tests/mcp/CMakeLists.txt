@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
 # SPDX-License-Identifier: Apache-2.0
 
-foreach(name jmespath transform_data schema codec client sse binding native_functions captured)
+foreach(name jmespath transform_data published schema codec client sse binding native_functions captured)
     qt_add_executable(tst-mcp-${name} tst_${name}.cpp)
     target_link_libraries(tst-mcp-${name} PRIVATE A2uiMcp Qt6::Test)
     target_compile_definitions(tst-mcp-${name} PRIVATE A2UI_MCP_TEST_VERSION="${PROJECT_VERSION}" A2UI_MCP_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
@@ -9,6 +9,8 @@ foreach(name jmespath transform_data schema codec client sse binding native_func
     add_test(NAME mcp-${name} COMMAND tst-mcp-${name})
     set_tests_properties(mcp-${name} PROPERTIES TIMEOUT 90)
 endforeach()
+target_compile_definitions(tst-mcp-published PRIVATE
+    A2UI_MCP_PUBLISHED_CATALOG="${PROJECT_SOURCE_DIR}/third_party/a2ui/catalogs/mcp/v1/catalog.json")
 
 qt_add_executable(bench-mcp-jmespath bench_jmespath.cpp)
 target_link_libraries(bench-mcp-jmespath PRIVATE A2uiMcp)
@@ -69,4 +71,19 @@ if(A2UI_MCP_LIVE_TESTS)
         ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
     set_tests_properties(mcp-live PROPERTIES LABELS "mcp-live;e2e" TIMEOUT 300 RUN_SERIAL TRUE
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic")
+    if(TARGET a2ui-viewer-session AND A2UI_WITH_A2A)
+        qt_add_executable(tst-mcp-upstream tst_upstream.cpp)
+        target_link_libraries(tst-mcp-upstream PRIVATE a2ui-viewer-session A2uiMcpQuick A2uiQuick A2uiSampleCatalog
+            Qt6::QuickControls2 Qt6::Network Qt6::Test)
+        target_include_directories(tst-mcp-upstream PRIVATE "${PROJECT_SOURCE_DIR}/tools/a2ui-viewer")
+        target_compile_definitions(tst-mcp-upstream PRIVATE A2UI_MCP_PEERS="${A2UI_MCP_PEERS}"
+            A2UI_MCP_NODE="${A2UI_MCP_NODE}" A2UI_QML_DIR="${PROJECT_BINARY_DIR}/qml"
+            A2UI_VIEWER_DIR="${PROJECT_SOURCE_DIR}/tools/a2ui-viewer"
+            A2UI_MCP_UPSTREAM_RESULTS="${PROJECT_BINARY_DIR}/mcp-upstream-results")
+        a2ui_target_defaults(tst-mcp-upstream)
+        add_dependencies(tst-mcp-upstream A2uiQuickplugin A2uiContractplugin A2uiBasicplugin)
+        add_test(NAME mcp-upstream COMMAND tst-mcp-upstream)
+        set_tests_properties(mcp-upstream PROPERTIES LABELS "mcp-live;e2e;viewer" TIMEOUT 180 RUN_SERIAL TRUE
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic;QT_QUICK_BACKEND=software")
+    endif()
 endif()

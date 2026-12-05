@@ -81,6 +81,7 @@ if(A2UI_WITH_A2A)
 endif()
 if(A2UI_WITH_MCP)
     add_subdirectory(src/mcp)
+    add_subdirectory(src/quick/catalog/mcp)
 endif()
 # The viewer and integration tests also exercise the custom sample catalog.
 if(A2UI_BUILD_SAMPLES OR A2UI_BUILD_TOOLS OR A2UI_BUILD_TESTS)

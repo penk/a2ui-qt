@@ -35,7 +35,8 @@ ViewerMcpConnection::ViewerMcpConnection(
     } else
         transport = std::make_unique<HttpTransport>(m_options.http);
     ClientOptions clientOptions;
-    if (!m_options.stdio && m_options.http.mode == HttpOptions::LegacySse)
+    clientOptions.version = m_options.version;
+    if (!m_options.stdio && m_options.http.mode == HttpOptions::LegacySse && clientOptions.version == Version::Auto)
         clientOptions.version = Version::V20251125;
     m_client = std::make_unique<McpClient>(std::move(transport), clientOptions);
     m_binding = std::make_unique<McpUiBinding>(m_processor);
@@ -59,9 +60,9 @@ ViewerMcpConnection::ViewerMcpConnection(
     });
 }
 ViewerMcpConnection::~ViewerMcpConnection() { close(); }
-Catalog ViewerMcpConnection::catalog()
+Catalog ViewerMcpConnection::catalog(bool published)
 {
-    const auto original = m_binding->createCatalog();
+    const auto original = published ? m_binding->createPublishedCatalog() : m_binding->createCatalog();
     QMap<QString, FunctionImplementation> functions;
     for (const auto &name : original.api().functions().keys())
         functions.insert(name, *original.implementation(name));

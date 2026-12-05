@@ -14,7 +14,7 @@ for component in ('data', 'graphs', 'a2a', 'mcp'):
     p.add_argument('--' + component, required=True, choices=('0', '1'))
 a = p.parse_args()
 source = Path(a.source)
-built = {'Mcp': a.mcp == '1', 'A2a': a.a2a == '1', 'Data': a.data == '1', 'DataGraphs': a.graphs == '1'}
+built = {'McpQuick': a.mcp == '1', 'Mcp': a.mcp == '1', 'A2a': a.a2a == '1', 'Data': a.data == '1', 'DataGraphs': a.graphs == '1'}
 exports = 'Core Contract Basic Quick Transport ' + ' '.join(name for name, enabled in built.items() if enabled)
 print('Optional exports:', built, flush=True)
 
@@ -116,7 +116,7 @@ find_package(A2ui REQUIRED CONFIG COMPONENTS Core OPTIONAL_COMPONENTS DataGraphs
 ''' + expect('DataGraphs', built['DataGraphs'])))
 results.append(run('data-without-Multimedia', package + '''
 set(CMAKE_DISABLE_FIND_PACKAGE_Qt6Multimedia ON)
-find_package(A2ui REQUIRED CONFIG COMPONENTS Core OPTIONAL_COMPONENTS Data DataGraphs A2a Mcp)
+find_package(A2ui REQUIRED CONFIG COMPONENTS Core OPTIONAL_COMPONENTS Data DataGraphs A2a Mcp McpQuick)
 ''' + ''.join(expect(component, enabled) for component, enabled in built.items())))
 results.append(run('data-with-missing-built-Multimedia', media_package + '''
 set(CMAKE_DISABLE_FIND_PACKAGE_Qt6Multimedia ON)
@@ -137,14 +137,21 @@ if(NOT A2ui_Core_FOUND OR TARGET Qt6::Gui OR TARGET Qt6::Network)
     message(FATAL_ERROR "A2a discovery is not headless")
 endif()
 ''' + expect('A2a', built['A2a']) + expect('Mcp', built['Mcp'])))
+results.append(run('McpQuick-contract-only', package + '''
+set(CMAKE_DISABLE_FIND_PACKAGE_Qt6Multimedia ON)
+find_package(A2ui REQUIRED CONFIG COMPONENTS Core OPTIONAL_COMPONENTS McpQuick)
+if(TARGET A2ui::Quick OR TARGET A2ui::Mcp OR A2ui_Quick_FOUND OR A2ui_Mcp_FOUND)
+    message(FATAL_ERROR "McpQuick pulled in an unrelated module")
+endif()
+''' + expect('McpQuick', built['McpQuick'])))
 absent = package + '''
-foreach(component A2a Mcp Data DataGraphs)
+foreach(component A2a Mcp McpQuick Data DataGraphs)
     file(REMOVE "${CMAKE_BINARY_DIR}/sdk/A2ui${component}Targets.cmake")
 endforeach()
 '''
 results.append(run('optional-modules-not-built', absent + '''
-find_package(A2ui REQUIRED CONFIG COMPONENTS Core OPTIONAL_COMPONENTS A2a Mcp Data DataGraphs)
-if(A2ui_A2a_FOUND OR A2ui_Mcp_FOUND OR A2ui_Data_FOUND OR A2ui_DataGraphs_FOUND)
+find_package(A2ui REQUIRED CONFIG COMPONENTS Core OPTIONAL_COMPONENTS A2a Mcp McpQuick Data DataGraphs)
+if(A2ui_A2a_FOUND OR A2ui_Mcp_FOUND OR A2ui_McpQuick_FOUND OR A2ui_Data_FOUND OR A2ui_DataGraphs_FOUND)
     message(FATAL_ERROR "An absent optional module was reported as available")
 endif()
 '''))
@@ -155,7 +162,7 @@ if(A2ui_Data_FOUND OR A2ui_DataGraphs_FOUND)
     message(FATAL_ERROR "DataGraphs accepted a missing Data export")
 endif()
 '''))
-for component in ('A2a', 'Mcp', 'Data', 'DataGraphs'):
+for component in ('A2a', 'Mcp', 'McpQuick', 'Data', 'DataGraphs'):
     results.append(run('required-module-not-built-' + component,
                        absent + f'find_package(A2ui REQUIRED CONFIG COMPONENTS {component})\n',
                        success=False, diagnostic=f'A2ui component was not built: {component}'))
@@ -181,6 +188,11 @@ if(cached)
 endif()
 '''
 results.append(run('parent-library-default', subdirectory))
+results.append(run('static-library-exports',
+                   'set(BUILD_SHARED_LIBS OFF)\n'
+                   + f'set(A2UI_WITH_MCP {"ON" if built["Mcp"] else "OFF"} CACHE BOOL "")\n'
+                   + f'set(A2UI_WITH_A2A {"ON" if built["A2a"] else "OFF"} CACHE BOOL "")\n'
+                   + subdirectory.replace('set(A2UI_INSTALL OFF', 'set(A2UI_INSTALL ON')))
 results.append(run('install-disabled-absolute-libdir',
                    'set(CMAKE_INSTALL_LIBDIR "/opt/host/lib")\n' + subdirectory))
 results.append(run('data-disabled', 'set(A2UI_WITH_DATA OFF CACHE BOOL "")\n' + subdirectory + '''
@@ -189,7 +201,7 @@ if(TARGET A2uiData OR TARGET A2ui::Data OR TARGET A2uiDataGraphs)
 endif()
 '''))
 results.append(run('mcp-disabled', 'set(A2UI_WITH_MCP OFF CACHE BOOL "")\n' + subdirectory + '''
-if(TARGET A2uiMcp OR TARGET A2ui::Mcp)
+if(TARGET A2uiMcp OR TARGET A2ui::Mcp OR TARGET A2uiMcpQuick OR TARGET A2ui::McpQuick)
     message(FATAL_ERROR "Disabled Mcp targets exist")
 endif()
 '''))

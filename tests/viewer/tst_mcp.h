@@ -26,5 +26,9 @@ private slots:
     void windowCloseWaitsForStdio();
     void denialAndSafeLog();
     void htmlNotice();
+    void publishedOptions();
+    void publishedNotice_data();
+    void publishedNotice();
+    void publishedOuterHasNoSidecarGrants();
     void sidecarKeepsOuterProcessor();
 };

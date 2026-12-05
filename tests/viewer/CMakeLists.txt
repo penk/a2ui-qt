@@ -122,7 +122,7 @@ if(TARGET a2ui-viewer AND A2UI_WITH_MCP)
     target_compile_definitions(viewer-mcp-peer PRIVATE A2UI_MCP_SAMPLE_FORM="${PROJECT_SOURCE_DIR}/samples/mcp/form.json")
     a2ui_target_defaults(viewer-mcp-peer)
     qt_add_executable(tst-viewer-mcp tst_mcp.cpp tst_mcp.h)
-    target_link_libraries(tst-viewer-mcp PRIVATE a2ui-viewer-session A2uiQuick A2uiSampleCatalog Qt6::QuickControls2 Qt6::Test)
+    target_link_libraries(tst-viewer-mcp PRIVATE a2ui-viewer-session A2uiMcpQuick A2uiQuick A2uiSampleCatalog Qt6::QuickControls2 Qt6::Test)
     target_include_directories(tst-viewer-mcp PRIVATE "${PROJECT_SOURCE_DIR}/tools/a2ui-viewer")
     target_compile_definitions(tst-viewer-mcp PRIVATE A2UI_SOURCE_DIR="${PROJECT_SOURCE_DIR}" A2UI_QML_DIR="${PROJECT_BINARY_DIR}/qml"
         A2UI_VIEWER_DIR="${PROJECT_SOURCE_DIR}/tools/a2ui-viewer" A2UI_VIEWER_EXE="$<TARGET_FILE:a2ui-viewer>" A2UI_VIEWER_MCP_PEER="$<TARGET_FILE:viewer-mcp-peer>")

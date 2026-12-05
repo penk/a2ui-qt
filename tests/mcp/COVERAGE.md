@@ -30,10 +30,22 @@ recorded separately.
 The JMESPath phase adds bounded compliance tests and
 `updateDataModel(transformData(callMcpTool(...)))` composition, including
 response-order writes outside the tool's explicit latest-write target. The
-native catalog has five functions. The unchanged filesystem payload and the
-published runtime profile remain separate compatibility-profile gates. Loading
-the published MCP JSON Schema in the upstream import test does not register
-that runtime profile. Catalog round-trip export remains a recorded skip.
+native catalog has five functions. The explicit published runtime profile uses
+the same implementations and the upstream wire signatures. Catalog round-trip
+export remains a recorded skip.
+
+`mcp-published` checks explicit registration, all five functions in one action,
+grant/activation refusal and the published component schema. The viewer's
+`publishedNotice` checks reactive plain text title, the fixed notice and HTML
+omission from displayed messages; `publishedOuterHasNoSidecarGrants` checks
+default denial across the two processors. The opt-in `mcp-upstream` exercises
+the unchanged filesystem payload against a confined server root and the
+scripted Kanban agent in the viewer. The frozen agent advertises
+`streaming:false`; the existing A2A client refuses that card before sending a
+turn. The test records the specific refusal and verifies that the independent
+MCP sidecar still performs its read-only bootstrap and shows the fixed notice
+on the explicit 2025 wire. No Kanban summary or Quick-Add UI arrives through
+A2A. The row does not claim an HTML app or bridge implementation.
 
 ## Added in the pinned-peer phase
 

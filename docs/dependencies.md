@@ -14,6 +14,7 @@
 | Data | Used for | License |
 |---|---|---|
 | A2UI v1.0 schemas and Basic Catalog | validation | Apache-2.0 |
+| A2UI v1.0 MCP catalog (optional Mcp module) | published-profile wire signatures | Apache-2.0 |
 | Material Symbols subset | `Icon` | Apache-2.0 |
 | JSON Schema 2020-12 meta-schemas | schema validation | BSD-3-Clause |
 | Plural rules generated from Unicode CLDR 48 | `pluralize` | Unicode-3.0 |
@@ -40,7 +41,10 @@ and the plural rules. Sources and hashes are in the scripts.
 | hatchling 1.28.0 and hatch-vcs 0.5.0 (test only) | building the pinned A2UI helper test wheels | MIT |
 | mcp 1.30.0 / 2.3.0 (tests), mcp 2.3.0 (optional sample) | MCP peers and the stdio greeting form | MIT |
 | @modelcontextprotocol/sdk 1.30.1, @modelcontextprotocol/server and client 2.4.0 (test only) | MCP TypeScript peers and explicit version negotiation | MIT (1.x), Apache-2.0 (2.x) |
-| @modelcontextprotocol/server-filesystem 2026.8.31 (test only) | isolated tool-schema interoperability, no UI sample | MIT and Apache-2.0, per the frozen upstream transition notice |
+| @modelcontextprotocol/server-filesystem 2026.8.31 (test only) | isolated schemas and unchanged filesystem UI payload | MIT and Apache-2.0, per the frozen upstream transition notice |
+| @modelcontextprotocol/ext-apps 1.7.4, Zod 3.25.76 (test only) | unchanged Kanban MCP server | MIT |
+| TypeScript 6.0.3, @types/node 25.9.3, Vite 8.0.16, vite-plugin-singlefile 2.3.3 (test only) | compiling the frozen Kanban server and app resource | Apache-2.0, MIT, MIT, MIT |
+| a2a-sdk 0.3.25, a2ui-a2a 0.5.0, Click 8.5.1, python-dotenv 1.2.2 (test only) | scripted Kanban A2A agent | Apache-2.0, Apache-2.0, BSD-3-Clause, BSD-3-Clause |
 | Node 22.16.0, npm 10.9.2, uv 0.7.19, Python 3.13.5 (test only) | isolated MCP peer preparation | MIT, Artistic-2.0, MIT/Apache-2.0, PSF |
 | Zod 4.6.7, TypeScript 5.8.3, @types/node 22.16.0 (test only) | MCP fixture schemas and compilation | MIT, Apache-2.0, MIT |
 | antlr4-python3-runtime 4.13.2, Babel 2.19.0, regex 2026.12.2 (test only) | frozen A2UI helper wheel runtime | BSD-3-Clause, BSD-3-Clause, Apache-2.0 AND CNRI-Python |
@@ -74,6 +78,12 @@ helper wheels. Executable, wheel, fixture and dependency manifests stay in the
 external preparation directory. Python manifests include package licenses;
 npm locks contain license declarations. The recipe and calculator sources
 remain unchanged. None of these test packages links into the Qt libraries.
+
+Optional `--with-kanban` preparation uses the complete locks in
+`tests/mcp/agents/kanban`, builds the frozen app and server without install
+scripts, and installs the scripted agent in its own Python environment. It
+also builds the frozen A2UI A2A 0.5.0 helper. All original sample files retain
+their hashes. The npm lock and external inventories retain transitive licenses.
 
 The filesystem test peer's npm tarball refers to a LICENSE file that it omits.
 Preparation verifies the [license at its published source revision](https://github.com/modelcontextprotocol/servers/blob/a40bc270fb5ece62673f8a1196f57116d885c5eb/LICENSE),

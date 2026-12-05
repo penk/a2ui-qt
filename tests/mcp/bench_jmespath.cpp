@@ -26,18 +26,27 @@ int main(int argc, char **argv)
                                  .toObject()
                                  .value(QStringLiteral("expr"))
                                  .toObject();
-    QJsonArray rows;
-    for (int i = 0; i < 100; ++i)
+    QJsonArray rows, searchRows, readRows;
+    for (int i = 0; i < 100; ++i) {
         rows.append(QJsonArray {
             QStringLiteral("FILE"), QStringLiteral("notes-%1.md").arg(i), QStringLiteral("12 KB") });
-    const QJsonObject input { { QStringLiteral("dir"), QStringLiteral("/sandbox") },
-        { QStringLiteral("rows"), rows }, { QStringLiteral("pattern"), QStringLiteral("**/*.md") } };
+        searchRows.append(QJsonArray { QStringLiteral("/sandbox/notes-%1.md").arg(i) });
+        readRows.append(QJsonArray { QStringLiteral("Line %1 of the selected file").arg(i) });
+    }
     QList<QPair<QString, QString>> queries;
     for (const auto &name : { QStringLiteral("list"), QStringLiteral("search"), QStringLiteral("read") })
         queries.append({ name, expressions.value(name).toString() });
     QJsonObject timings;
     qsizetype checksum = 0;
     for (const auto &[name, query] : queries) {
+        const QJsonObject input { { QStringLiteral("dir"),
+                                      name == QLatin1String("read") ? QStringLiteral("/sandbox/notes-0.md")
+                                                                    : QStringLiteral("/sandbox") },
+            { QStringLiteral("rows"),
+                name == QLatin1String("list")         ? rows
+                    : name == QLatin1String("search") ? searchRows
+                                                      : readRows },
+            { QStringLiteral("pattern"), QStringLiteral("**/*.md") } };
         QList<double> samples;
         JmespathStats stats;
         for (int pass = 0; pass < 7; ++pass) {
@@ -56,6 +65,7 @@ int main(int argc, char **argv)
     }
     QTextStream(stdout) << QJsonDocument(
         QJsonObject { { QStringLiteral("rows"), 100 }, { QStringLiteral("samples"), 7 },
+            { QStringLiteral("inputShapes"), QStringLiteral("list captures, search paths, read lines") },
             { QStringLiteral("evaluationsPerSample"), 100 }, { QStringLiteral("includesParsing"), true },
             { QStringLiteral("queries"), timings },
             { QStringLiteral("checksum"),
