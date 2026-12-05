@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
 # SPDX-License-Identifier: Apache-2.0
 
-foreach(name schema codec client sse binding native_functions captured)
+foreach(name jmespath schema codec client sse binding native_functions captured)
     qt_add_executable(tst-mcp-${name} tst_${name}.cpp)
     target_link_libraries(tst-mcp-${name} PRIVATE A2uiMcp Qt6::Test)
     target_compile_definitions(tst-mcp-${name} PRIVATE A2UI_MCP_TEST_VERSION="${PROJECT_VERSION}" A2UI_MCP_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
@@ -9,6 +9,12 @@ foreach(name schema codec client sse binding native_functions captured)
     add_test(NAME mcp-${name} COMMAND tst-mcp-${name})
     set_tests_properties(mcp-${name} PROPERTIES TIMEOUT 90)
 endforeach()
+
+qt_add_executable(bench-mcp-jmespath bench_jmespath.cpp)
+target_link_libraries(bench-mcp-jmespath PRIVATE A2uiMcp)
+target_compile_definitions(bench-mcp-jmespath PRIVATE
+    A2UI_MCP_BENCH_PAYLOAD="${PROJECT_SOURCE_DIR}/third_party/a2ui/samples/community/mcp/a2ui-over-mcp-filesystem/a2ui_filesystem.json")
+a2ui_target_defaults(bench-mcp-jmespath)
 
 qt_add_executable(mcp-stdio-peer stdio_peer.cpp)
 target_link_libraries(mcp-stdio-peer PRIVATE Qt6::Core)

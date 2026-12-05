@@ -47,6 +47,13 @@ and the plural rules. Sources and hashes are in the scripts.
 | jsonschema 4.26.0, referencing 0.37.0, Pydantic 2.14.4, PyYAML 6.0.4 (test only) | frozen MCP peer helper validation | MIT, MIT, MIT, MIT |
 | jsoncons (optional, `A2UI_SCHEMA_CROSSCHECK`) | comparing the schema validator | BSL-1.0 |
 | JSON-Schema-Test-Suite (optional, `A2UI_JSON_SCHEMA_TEST_SUITE`) | schema validator tests | MIT |
+| jmespath.test at 53abcc37901891cf4308fcd910eab287416c4609 (test data only) | MCP JMESPath compliance | MIT |
+
+The JMESPath corpus and hashes are in `tests/mcp/fixtures/jmespath`. Its source
+repository omits a license file. The retained MIT notice comes from the frozen
+JMESPath Python distribution, which contains byte-identical copies of the 15
+validation files; the benchmark file differs. `sources.json` records both source
+revisions and the license hash. No interpreter code is copied into the product.
 
 The native A2A test peers live in `tests/a2a/agents`. Their Python and build
 requirements include resolved versions and SHA-256 package hashes; npm's lock
