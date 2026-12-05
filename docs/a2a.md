@@ -96,7 +96,7 @@ turn, so text and valid UI in the same reply still arrive.
 for example, `working` on 0.3 and `TASK_STATE_WORKING` on 1.0. The public session
 states and turn outcomes are the same on both versions. Terminal task states
 end a turn. A clean EOF at input-required produces `NeedsInput`, including
-0.3 compatibility adapters that send `final:false`; EOF while submitted or
+0.3 compatibility adapters that send `final:false`; streaming EOF while submitted or
 working interrupts the turn. On 1.0, auth-required ends the turn even if the
 agent keeps its stream open. Authentication still requires close/reopen.
 

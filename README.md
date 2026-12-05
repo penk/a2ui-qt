@@ -26,7 +26,7 @@ A2UI has three kinds of [SDK](https://a2ui.org/concepts/sdks/): core, renderer a
 |---|---|---|---|
 | `A2ui::Core` | Core | Message parsing and validation, data model, bindings, functions, RPC | Qt Core |
 | `A2ui::Quick` | Renderer | `A2uiSurface`, the [Basic Catalog](https://a2ui.org/specification/v1.0-basic-catalog-implementation-guide/) components, support for custom QML components | Qt Quick, Qt Multimedia (optional) |
-| `A2ui::A2a` | | [A2A 0.3 / 1.0 streaming client](docs/a2a.md), optional (`A2UI_WITH_A2A=ON`) | Qt Core, Qt Network |
+| `A2ui::A2a` | | [A2A 0.3 / 1.0 client](docs/a2a.md), optional (`A2UI_WITH_A2A=ON`) | Qt Core, Qt Network |
 | `A2ui::Mcp` | | [MCP client](docs/mcp.md), optional (`A2UI_WITH_MCP=ON`) | Qt Core, Qt Network |
 | `A2ui::McpQuick` | Renderer | Fixed notice for published MCP apps, optional (`A2UI_WITH_MCP=ON`) | `A2ui::Contract`, Qt Quick Controls |
 | `A2ui::Data` | Renderer | Charts, virtualized table, layouts and status displays (optional) | `A2ui::Quick`, Qt Quick Shapes |
@@ -226,7 +226,7 @@ supported.
 | ✅ | Your own QML components |
 | ✅ | Accessibility |
 | ✅ | JSON Lines and WebSocket |
-| ✅ | [A2A](https://a2a-protocol.org) 0.3 / 1.0 streaming client, optional |
+| ✅ | [A2A](https://a2a-protocol.org) 0.3 / 1.0 client, optional |
 | ✅ | CMake package, shared and static builds |
 | ✅ | API reference |
 | ✅ | macOS (Qt 6.11) and Linux on arm64 and x86-64 (Qt 6.8) |
