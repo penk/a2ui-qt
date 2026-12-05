@@ -27,6 +27,7 @@ private slots:
     void denialAndSafeLog();
     void htmlNotice();
     void publishedOptions();
+    void directoryTextLimits();
     void publishedNotice_data();
     void publishedNotice();
     void publishedOuterHasNoSidecarGrants();

@@ -37,6 +37,11 @@ struct BindingOptions {
     int legacyTemplateTtlMs = 60000;
     int callTimeoutMs = 120000; // Includes queueing, the tool and dependent reads.
     QString noticeCatalogId = QStringLiteral("https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json");
+    // Text function limits; maxima: 16384 items, 1048576 code points, 1000 ms.
+    qsizetype maxTextItems = 256;
+    qsizetype maxTextSubjectPoints = 4096; // Aggregate across input array elements.
+    qsizetype maxTransformSteps = 1000000; // Hard maximum 4000000; other JMESPath caps are fixed.
+    int textTimeoutMs = 50; // Checked between and after regex matches.
 };
 
 // One host-owned MCP presentation trust domain. Borrows a processor on this
@@ -51,11 +56,11 @@ public:
     // Own-ID profile: callMcpTool, transformData, updateDataModel, split, regexCapture.
     // updateDataModel is action-only; transformData/split/regexCapture are pure.
     // JMESPath: 16384 expression units, 256 parser/evaluation depth, 4096 AST
-    // nodes, 256 units per numeric token, 1000000 fuel;
+    // nodes, 256 units per numeric token, host-configured fuel (default 1000000);
     // 1 MiB/65536 nodes/depth 128 per value, 16384 items,
     // 8 MiB/262144 cumulative construction units. Exhaustion is an error.
-    // Text functions: 1 MiB JSON input/output, 256 items, 4096 total subject
-    // code points, 50 ms checked between/after matches. Regex: 256 pattern
+    // Text functions: 1 MiB JSON input/output, host-configured item/subject
+    // and elapsed-work limits in BindingOptions. Regex: 256 pattern
     // code points, portable dialect, 16384 compile-expansion units; engine
     // limits 10000 match steps, depth
     // 10000, heap 4096 KiB, JIT disabled. Budget exhaustion is an error.

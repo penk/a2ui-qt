@@ -8,6 +8,15 @@
 #include <algorithm>
 using namespace a2ui;
 using namespace a2ui::mcp;
+BindingOptions viewerMcpBindingOptions()
+{
+    BindingOptions options;
+    options.maxTextItems = 4096;
+    options.maxTextSubjectPoints = 262144;
+    options.textTimeoutMs = 500;
+    options.maxTransformSteps = 4000000;
+    return options;
+}
 namespace {
 QString displayText(QString value)
 {
@@ -39,7 +48,7 @@ ViewerMcpConnection::ViewerMcpConnection(
     if (!m_options.stdio && m_options.http.mode == HttpOptions::LegacySse && clientOptions.version == Version::Auto)
         clientOptions.version = Version::V20251125;
     m_client = std::make_unique<McpClient>(std::move(transport), clientOptions);
-    m_binding = std::make_unique<McpUiBinding>(m_processor);
+    m_binding = std::make_unique<McpUiBinding>(m_processor,viewerMcpBindingOptions());
     m_binding->addClient(QStringLiteral("viewer"), *m_client);
     connect(m_binding.get(), &McpUiBinding::surfaceAvailable, this, [this](const QString &id) {
         auto surface = m_processor.model().surface(id);

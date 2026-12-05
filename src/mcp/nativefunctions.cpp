@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "nativefunctions.h"
+#include "mcpuibinding.h"
 #include "codec.h"
 #include "jmespath.h"
 #include <core/catalog/functions/regex.h>
@@ -15,8 +16,7 @@
 namespace a2ui::mcp::detail {
 namespace {
 constexpr qsizetype maxBytes = 1024 * 1024;
-constexpr qsizetype maxItems = 256;
-constexpr qsizetype maxSubjectPoints = 4096;
+struct TextLimits { qsizetype items, points; int milliseconds; };
 [[noreturn]] void reject(const char *reason) { throw A2uiExpressionError(QString::fromLatin1(reason)); }
 void bounded(const QJsonValue &value)
 {
@@ -68,64 +68,100 @@ QString asText(const QJsonValue &value,qsizetype depth = 0)
     }
     return text;
 }
-QJsonValue mapText(const QJsonValue &value,const std::function<QJsonValue(const QString &)> &apply)
+// Charge every constructed node/string before appending it, including mapped
+// children. Host-raised item limits must not postpone the output-size check.
+struct TextOutput {
+    qsizetype bytes = 0, nodes = 0;
+    void add(qsizetype amount) {
+        if (++nodes > 200000 || amount > maxBytes - bytes) reject("Native text output budget exceeded");
+        bytes += amount;
+    }
+    void string(QStringView text) {
+        qsizetype size = 3;
+        for (qsizetype i = 0; i < text.size(); ++i) {
+            const auto c = text[i].unicode();
+            size += c < 0x20 ? 6 : c == '"' || c == '\\' ? 2 : c < 0x80 ? 1 : c < 0x800 ? 2 : 3;
+            if (size > maxBytes - bytes) reject("Native text output budget exceeded");
+        }
+        add(size);
+    }
+};
+QJsonValue mapText(const QJsonValue &value, TextLimits limits,
+    const std::function<QJsonValue(const QString &, TextOutput &)> &apply)
 {
     bounded(value);
     QElapsedTimer elapsed; elapsed.start();
     qsizetype points = 0;
+    TextOutput output;
     const auto one = [&](const QJsonValue &item) {
         const auto text = asText(item);
         for (qsizetype i=0;i<text.size();++i) {
             if (text[i].isHighSurrogate() && i+1<text.size() && text[i+1].isLowSurrogate()) ++i;
-            if (++points > maxSubjectPoints) reject("Native text subject budget exceeded");
+            if (++points > limits.points) reject("Native text subject budget exceeded");
         }
-        if (elapsed.elapsed() >= 50) reject("Native text work deadline exceeded");
-        auto result = apply(text);
-        if (elapsed.elapsed() >= 50) reject("Native text work deadline exceeded");
+        if (elapsed.elapsed() >= limits.milliseconds) reject("Native text work deadline exceeded");
+        auto result = apply(text, output);
+        if (elapsed.elapsed() >= limits.milliseconds) reject("Native text work deadline exceeded");
         return result;
     };
     QJsonValue result;
     if (value.isArray()) {
-        if (value.toArray().size()>maxItems) reject("Native text item budget exceeded");
+        if (value.toArray().size()>limits.items) reject("Native text item budget exceeded");
+        output.add(3); // Array delimiters and its parent separator.
         QJsonArray mapped;
         for (const auto &item : value.toArray()) mapped.append(one(item));
         result = mapped;
     } else result = one(value);
     bounded(result); return result;
 }
-FunctionResult split(const QJsonObject &args,FunctionInvocationContext &)
+FunctionResult split(const QJsonObject &args,FunctionInvocationContext &, TextLimits limits)
 {
     bounded(args); const auto separator = args.value(QStringLiteral("separator")).toString();
-    return mapText(args.value(QStringLiteral("value")),[&](const QString &text) -> QJsonValue {
+    return mapText(args.value(QStringLiteral("value")),limits,[&](const QString &text, TextOutput &output) -> QJsonValue {
         QJsonArray parts;
+        output.add(3); // Array delimiters and its parent separator.
+        const auto append = [&](QStringView part) {
+            if (parts.size() >= limits.items) reject("Native text item budget exceeded");
+            output.string(part);
+            parts.append(part.toString());
+        };
         if (!separator.isEmpty()) {
-            for (const auto &part : text.split(separator,Qt::KeepEmptyParts)) parts.append(part);
+            qsizetype start = 0;
+            for (;;) {
+                const auto end = text.indexOf(separator,start);
+                append(QStringView(text).mid(start,end < 0 ? -1 : end-start));
+                if (end < 0) break;
+                start = end+separator.size();
+            }
         } else {
             for (qsizetype i=0;i<text.size();++i) {
                 const auto start = i;
                 if (text[i].isHighSurrogate() && i+1<text.size() && text[i+1].isLowSurrogate()) ++i;
-                parts.append(text.mid(start,i-start+1));
+                append(QStringView(text).mid(start,i-start+1));
             }
         }
         return parts;
     });
 }
-FunctionResult capture(const QJsonObject &args,FunctionInvocationContext &)
+FunctionResult capture(const QJsonObject &args,FunctionInvocationContext &, TextLimits limits)
 {
     bounded(args);
-    // The shared portable parser bounds patterns to 256 Unicode code points and
-    // rejects nested repeats, overlapping alternatives and adjacent overlap.
-    // Counted-repeat expansion is capped before compilation; native engine
-    // fuel/depth/heap limits also cover accepted lookarounds.
+    // The portable parser and native engine limits remain independent of the
+    // host's larger subject/item allowance. JIT stays disabled.
     const QRegularExpression expression(QStringLiteral("(*NO_JIT)(*LIMIT_MATCH=10000)(*LIMIT_DEPTH=10000)(*LIMIT_HEAP=4096)")
         + safeRegexPattern(args.value(QStringLiteral("pattern")).toString(),16384));
     if (!expression.isValid()) reject("Unsupported native regex pattern");
-    return mapText(args.value(QStringLiteral("value")),[&](const QString &text) -> QJsonValue {
+    return mapText(args.value(QStringLiteral("value")),limits,[&](const QString &text, TextOutput &output) -> QJsonValue {
         const auto match = expression.match(text);
         if (!match.isValid()) reject("Native regex match work limit exceeded");
-        if (!match.hasMatch()) return QJsonValue(QJsonValue::Null);
+        if (!match.hasMatch()) { output.add(5); return QJsonValue(QJsonValue::Null); }
+        if (expression.captureCount() > limits.items) reject("Native text item budget exceeded");
+        output.add(3); // Array delimiters and its parent separator.
         QJsonArray groups;
-        for (int i=1;i<=expression.captureCount();++i) groups.append(match.captured(i));
+        for (int i=1;i<=expression.captureCount();++i) {
+            output.string(match.capturedView(i));
+            groups.append(match.captured(i));
+        }
         return groups;
     });
 }
@@ -144,7 +180,7 @@ FunctionResult update(const QJsonObject &args,FunctionInvocationContext &context
     for (const auto &[path,item] : writes) context.data.set(path,item);
     return QJsonValue(QJsonValue::Null);
 }
-FunctionResult transform(const QJsonObject &args,FunctionInvocationContext &)
+FunctionResult transform(const QJsonObject &args,FunctionInvocationContext &, qsizetype steps)
 {
     const auto query=args.value(QStringLiteral("jmespath"));
     if (!query.isString() || !args.contains(QStringLiteral("data")) || args.value(QStringLiteral("data")).isNull())
@@ -152,7 +188,8 @@ FunctionResult transform(const QJsonObject &args,FunctionInvocationContext &)
     const auto expression=query.toString();
     if (expression.size()>JmespathLimits{}.expressionUnits)
         reject("JMESPath expression length budget exceeded");
-    try { return searchJmespath(expression,args.value(QStringLiteral("data"))); }
+    JmespathLimits limits; limits.fuel = steps;
+    try { return searchJmespath(expression,args.value(QStringLiteral("data")),limits); }
     catch (const JmespathError &error) {
         const auto message=error.code==JmespathError::Syntax
             ? QStringLiteral("Invalid JMESPath expression: %1 (%2)")
@@ -193,8 +230,10 @@ QJsonObject nativeFunctionSchemas()
         {QStringLiteral("split"),functionSchema({{QStringLiteral("value"),textValue},{QStringLiteral("separator"),dynamicStringSchema()}},{QStringLiteral("value"),QStringLiteral("separator")})},
         {QStringLiteral("regexCapture"),functionSchema({{QStringLiteral("value"),textValue},{QStringLiteral("pattern"),dynamicStringSchema()}},{QStringLiteral("value"),QStringLiteral("pattern")})}};
 }
-QMap<QString, FunctionImplementation> nativeFunctionImplementations()
+QMap<QString, FunctionImplementation> nativeFunctionImplementations(const BindingOptions &options)
 {
-    return {{QStringLiteral("transformData"),transform},{QStringLiteral("updateDataModel"),update},{QStringLiteral("split"),split},{QStringLiteral("regexCapture"),capture}};
+    const TextLimits limits{options.maxTextItems,options.maxTextSubjectPoints,options.textTimeoutMs};
+    return {{QStringLiteral("transformData"),[steps=options.maxTransformSteps](const QJsonObject &args, FunctionInvocationContext &context) { return transform(args,context,steps); }},{QStringLiteral("updateDataModel"),update},{QStringLiteral("split"),[limits](const QJsonObject &args, FunctionInvocationContext &context) { return split(args,context,limits); }},
+        {QStringLiteral("regexCapture"),[limits](const QJsonObject &args, FunctionInvocationContext &context) { return capture(args,context,limits); }}};
 }
 }

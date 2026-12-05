@@ -112,7 +112,7 @@ void ViewerSession::createProcessor()
     for (const auto &catalog : m_catalogs) m_processor->addCatalog(catalog);
 #if A2UI_HAS_MCP
     if (m_usePublishedMcp) {
-        m_publishedBinding = std::make_unique<a2ui::mcp::McpUiBinding>(*m_processor);
+        m_publishedBinding = std::make_unique<a2ui::mcp::McpUiBinding>(*m_processor,viewerMcpBindingOptions());
         m_publishedCatalog = m_publishedBinding->createPublishedCatalog();
         m_processor->addCatalog(*m_publishedCatalog);
     }
@@ -479,7 +479,7 @@ void ViewerSession::enablePublishedMcpCatalog()
     if (isLive() || !m_processor->model().surfaceIds().isEmpty())
         throw a2ui::A2uiStateError(QStringLiteral("Enable the published MCP catalog before opening a session"));
     m_usePublishedMcp = true;
-    m_publishedBinding = std::make_unique<a2ui::mcp::McpUiBinding>(*m_processor);
+    m_publishedBinding = std::make_unique<a2ui::mcp::McpUiBinding>(*m_processor,viewerMcpBindingOptions());
     m_publishedCatalog = m_publishedBinding->createPublishedCatalog();
     m_processor->addCatalog(*m_publishedCatalog);
 }

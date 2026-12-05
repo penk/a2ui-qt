@@ -1262,7 +1262,8 @@ QJsonValue searchJmespath(
     JmespathStats counters;
     if (stats)
         *stats = counters;
-    const JmespathLimits maximum;
+    JmespathLimits maximum;
+    maximum.fuel = 4000000; // Host-raised allowance; default remains one million.
     for (const auto member :
         { &JmespathLimits::expressionUnits, &JmespathLimits::parserDepth, &JmespathLimits::astNodes,
             &JmespathLimits::evaluationDepth, &JmespathLimits::fuel, &JmespathLimits::valueDepth,

@@ -9,6 +9,8 @@ foreach(name jmespath transform_data published schema codec client sse binding n
     add_test(NAME mcp-${name} COMMAND tst-mcp-${name})
     set_tests_properties(mcp-${name} PROPERTIES TIMEOUT 90)
 endforeach()
+target_compile_definitions(tst-mcp-native_functions PRIVATE
+    A2UI_MCP_FILESYSTEM_PAYLOAD="${PROJECT_SOURCE_DIR}/third_party/a2ui/samples/community/mcp/a2ui-over-mcp-filesystem/a2ui_filesystem.json")
 target_compile_definitions(tst-mcp-published PRIVATE
     A2UI_MCP_PUBLISHED_CATALOG="${PROJECT_SOURCE_DIR}/third_party/a2ui/catalogs/mcp/v1/catalog.json")
 

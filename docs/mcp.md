@@ -194,7 +194,22 @@ This profile has five renderer functions:
 | `split` | `value`, `separator`; pure literal splitting. |
 | `regexCapture` | `value`, `pattern`; pure capture groups, or null without a match. |
 
-Text bounds: 1 MiB JSON input/output, 256 items, 4096 subject code points; regex: 256 pattern code points, 16384 expansion units, 10000 match steps, depth 10000, 4 MiB engine heap; 50 ms checked between/after matches.
+Text functions keep a 1 MiB JSON input/output cap. Set these host limits in
+`BindingOptions` before constructing the binding:
+
+| Option | Default | Maximum |
+| --- | ---: | ---: |
+| `maxTextItems` (input and result arrays) | 256 | 16,384 |
+| `maxTextSubjectPoints` (aggregate Unicode code points) | 4,096 | 1,048,576 |
+| `textTimeoutMs` (checked between/after matches) | 50 | 1,000 |
+| `maxTransformSteps` (JMESPath work) | 1,000,000 | 4,000,000 |
+
+All must be positive. The viewer uses 4,096 items, 262,144 subject code points,
+500 ms and 4,000,000 transform steps, including its outer published profile.
+Regex patterns remain capped at 256 code points and 16,384 expansion units;
+the engine limits stay at 10,000 match steps, depth 10,000 and 4 MiB heap,
+with JIT disabled. Text outputs are charged before appending. Other JMESPath
+size, depth and allocation limits remain fixed.
 
 ## Published catalog opt-in
 

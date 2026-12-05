@@ -7,8 +7,8 @@ The MCP `transformData` function uses a private implementation of JMESPath 2015
 over `QJsonValue`. It has no third-party interpreter or extensions.
 
 Limits apply to every invocation. Exceeding one fails with an expression error;
-results are never truncated. These are maximums, not configuration knobs in the
-public API.
+results are never truncated. The host can set the fuel allowance through
+`BindingOptions::maxTransformSteps`; the other maxima stay fixed.
 
 | Resource | Maximum |
 | --- | ---: |
@@ -17,7 +17,7 @@ public API.
 | AST nodes | 4,096 |
 | JSON number token / numeric conversion text | 256 UTF-16 code units |
 | Evaluation recursion | 256 |
-| Evaluation fuel | 1,000,000 units |
+| Evaluation fuel | 1,000,000 units by default; host maximum 4,000,000 via `BindingOptions::maxTransformSteps` |
 | Input and each intermediate/result value | 65,536 JSON nodes, 1 MiB JSON-size estimate, depth 128 |
 | Constructed collection or string-index buffer | 16,384 elements |
 | Cumulative constructed/scratch nodes | 262,144 |

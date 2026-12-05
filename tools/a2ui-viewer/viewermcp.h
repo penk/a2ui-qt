@@ -10,6 +10,8 @@
 #include <mcp/stdiotransport.h>
 #include <optional>
 
+a2ui::mcp::BindingOptions viewerMcpBindingOptions();
+
 struct ViewerMcpGrant {
     QString name;
     a2ui::mcp::ToolGrant::Mode mode = a2ui::mcp::ToolGrant::ActivatedAction;

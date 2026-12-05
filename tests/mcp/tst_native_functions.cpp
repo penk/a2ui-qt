@@ -13,7 +13,101 @@ class NativeFunctionsTest : public QObject {
     {
         return evaluate(f,std::move(name),std::move(args),std::move(scope),EvaluationUse::Action);
     }
+    static BindingOptions directoryOptions()
+    {
+        BindingOptions options;
+        options.maxTextItems = 4096;
+        options.maxTextSubjectPoints = 262144;
+        options.textTimeoutMs = 500;
+        options.maxTransformSteps = 4000000;
+        return options;
+    }
+    static QJsonValue toolResult(const QJsonValue &value, const QString &text)
+    {
+        if (value.isArray()) {
+            QJsonArray result;
+            for (const auto &item : value.toArray()) result.append(toolResult(item,text));
+            return result;
+        }
+        if (!value.isObject()) return value;
+        auto object = value.toObject();
+        if (object.value(QStringLiteral("@call")) == QLatin1String("callMcpTool"))
+            return QJsonObject{{QStringLiteral("text"),text}};
+        for (auto it = object.begin(); it != object.end(); ++it) it.value() = toolResult(it.value(),text);
+        return object;
+    }
 private slots:
+    void configuredTextLimits()
+    {
+        for (int field = 0; field < 4; ++field) for (bool high : {false,true}) {
+            auto options = directoryOptions();
+            if (field == 0) options.maxTextItems = high ? 16385 : 0;
+            if (field == 1) options.maxTextSubjectPoints = high ? 1048577 : 0;
+            if (field == 2) options.textTimeoutMs = high ? 1001 : 0;
+            if (field == 3) options.maxTransformSteps = high ? 4000001 : 0;
+            MessageProcessor processor;
+            QVERIFY_THROWS_EXCEPTION(A2uiStateError, McpUiBinding(processor,options));
+        }
+        BindingFixture f(false,directoryOptions());
+        auto emptySplit = evaluate(f,QStringLiteral("split"),{{QStringLiteral("value"),QString(4097,QLatin1Char('a'))},{QStringLiteral("separator"),QString{}}});
+        QVERIFY(emptySplit.failure);
+        QVERIFY(emptySplit.failure->message.contains(QStringLiteral("item budget")));
+        QJsonArray subjects;
+        for (int i = 0; i < 1000; ++i) subjects.append(QString(200,QLatin1Char('a')));
+        const auto output = evaluate(f,QStringLiteral("regexCapture"),{{QStringLiteral("value"),subjects},
+            {QStringLiteral("pattern"),QStringLiteral("^")+QStringLiteral("(?=(.{200}))").repeated(8)}});
+        QVERIFY(output.failure);
+        QVERIFY2(output.failure->message.contains(QStringLiteral("output budget")),qPrintable(output.failure->message));
+    }
+    void filesystemTextExpressions_data()
+    {
+        QTest::addColumn<QString>("operation"); QTest::addColumn<int>("count"); QTest::addColumn<int>("padding"); QTest::addColumn<bool>("raised"); QTest::addColumn<QString>("error");
+        for (const auto &operation : {QStringLiteral("list"),QStringLiteral("search")}) {
+            QTest::newRow(qPrintable(operation+QStringLiteral("-2000"))) << operation << 2000 << 0 << true << QString{};
+            QTest::newRow(qPrintable(operation+QStringLiteral("-work"))) << operation << 2000 << 0 << true << QStringLiteral("fuel exhausted");
+            QTest::newRow(qPrintable(operation+QStringLiteral("-default"))) << operation << 2000 << 0 << false << QStringLiteral("subject budget");
+            QTest::newRow(qPrintable(operation+QStringLiteral("-items"))) << operation << 4097 << 0 << true << QStringLiteral("item budget");
+            QTest::newRow(qPrintable(operation+QStringLiteral("-subject"))) << operation << 2000 << 150 << true << QStringLiteral("subject budget");
+        }
+    }
+    void filesystemTextExpressions()
+    {
+        QFETCH(QString,operation); QFETCH(int,count); QFETCH(int,padding); QFETCH(bool,raised); QFETCH(QString,error);
+        QFile file(QStringLiteral(A2UI_MCP_FILESYSTEM_PAYLOAD)); QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto messages = QJsonDocument::fromJson(file.readAll()).array();
+        const auto initial = messages.at(1).toObject().value(QStringLiteral("updateDataModel")).toObject().value(QStringLiteral("value")).toObject();
+        const auto components = messages.at(2).toObject().value(QStringLiteral("updateComponents")).toObject().value(QStringLiteral("components")).toArray();
+        QJsonValue expression;
+        for (const auto &entry : components) {
+            const auto component = entry.toObject();
+            if (component.value(QStringLiteral("id")) == (operation == QLatin1String("list") ? QLatin1String("open_button") : QLatin1String("search_button")))
+                expression = component.value(QStringLiteral("action")).toObject().value(QStringLiteral("functionCall")).toObject().value(QStringLiteral("args")).toObject().value(QStringLiteral("updates"));
+        }
+        QVERIFY(expression.isObject());
+        QStringList lines;
+        for (int i = 0; i < count; ++i) {
+            const auto name = QStringLiteral("entry-%1-").arg(i)+QString(padding,QLatin1Char('a'))+QStringLiteral("notes.md");
+            lines.append(operation == QLatin1String("list") ? QStringLiteral("[FILE] ")+name+QStringLiteral("  12 KB") : QStringLiteral("/sandbox/")+name);
+        }
+        auto options = raised ? directoryOptions() : BindingOptions{};
+        if (error == QLatin1String("fuel exhausted")) options.maxTransformSteps = 1000000;
+        BindingFixture f(false,options);
+        f.processor.addCatalog(f.binding->createPublishedCatalog());
+        f.remove(); f.processor.processMessages(uiCreate(QStringLiteral("s")));
+        f.data().set(u"/expr",initial.value(QStringLiteral("expr")));
+        f.data().set(u"/dir",QStringLiteral("/sandbox")); f.data().set(u"/search_pattern",QStringLiteral("**/*.md"));
+        const auto result = f.data().resolveDynamicValue(toolResult(expression,lines.join(QLatin1Char('\n'))));
+        if (!error.isEmpty()) {
+            QVERIFY(result.failure); QVERIFY2(result.failure->message.contains(error),qPrintable(result.failure->message));
+        } else {
+            QVERIFY2(!result.failure,result.failure ? qPrintable(result.failure->message) : "");
+            const auto entries = result.value.toObject().value(QStringLiteral("/entries")).toArray();
+            QCOMPARE(entries.size(),count);
+            QVERIFY(entries.first().toObject().value(QStringLiteral("name")).toString().contains(QStringLiteral("entry-0-")));
+            QVERIFY(entries.last().toObject().value(QStringLiteral("name")).toString().contains(QStringLiteral("entry-1999-")));
+        }
+        QCOMPARE(f.wire->calls.size(),0); QCOMPARE(f.surface()->subscriptionStats().total(),0);
+    }
     void profileHasExactlyFiveFunctions()
     {
         BindingFixture f; const auto api = f.binding->createCatalog().api();

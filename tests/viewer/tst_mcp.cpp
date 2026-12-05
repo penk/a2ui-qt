@@ -6,6 +6,7 @@
 #include "jsonlines.h"
 #include "viewerintegration.h"
 #include "viewersession.h"
+#include <core/datamodel/datacontext.h>
 #include <QFontInfo>
 #include <QProcess>
 #include <QQmlApplicationEngine>
@@ -854,6 +855,31 @@ void ViewerMcpTest::publishedOptions()
         QStringLiteral("--mcp-published-catalog") });
     QVERIFY(!outer.enabled);
     QVERIFY(outer.publishedCatalog);
+}
+void ViewerMcpTest::directoryTextLimits()
+{
+    const auto settings = viewerMcpBindingOptions();
+    QCOMPARE(settings.maxTextItems,4096); QCOMPARE(settings.maxTextSubjectPoints,262144);
+    QCOMPARE(settings.textTimeoutMs,500); QCOMPARE(settings.maxTransformSteps,4000000);
+    ViewerSession session;
+    session.enablePublishedMcpCatalog();
+    auto document = json(R"({"version":"1.0","createSurface":{
+      "surfaceId":"directory","catalogId":"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+      "components":[{"id":"root","component":"Text","text":"Ready"}]}})");
+    QVERIFY(session.loadDocument(document)); QVERIFY(session.step());
+    a2ui::DataContext data(session.surface()->dataModel(),{},*session.surface());
+    const auto expression = json(R"({"@call":"split","catalogId":"https://a2ui.org/specification/v1_0/catalogs/mcp/catalog.json",
+      "args":{"value":{"@path":"/listing"},"separator":"\n"}})");
+    data.set(u"/listing",QStringList(2000,QStringLiteral("typical-file-name.md")).join(QLatin1Char('\n')));
+    const auto result = data.resolveDynamicValue(expression);
+    QVERIFY2(!result.failure,result.failure ? qPrintable(result.failure->message) : "");
+    QCOMPARE(result.value.toArray().size(),2000);
+    session.reset();
+    QVERIFY(session.step());
+    a2ui::DataContext resetData(session.surface()->dataModel(),{},*session.surface());
+    resetData.set(u"/listing",QStringList(2000,QStringLiteral("another-name.md")).join(QLatin1Char('\n')));
+    const auto again = resetData.resolveDynamicValue(expression);
+    QVERIFY(!again.failure); QCOMPARE(again.value.toArray().size(),2000);
 }
 void ViewerMcpTest::publishedNotice_data()
 {

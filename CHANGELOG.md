@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Hosts can configure MCP text and transform work limits; the viewer uses
+  larger bounded allowances for directory listings.
 - MCP automatic discovery accepts bounded older HTTP server errors before
   its single 2025-11-25 initialization. Tool calls are never replayed.
 - MCP's native catalog adds `transformData` with bounded JMESPath 2015 evaluation.

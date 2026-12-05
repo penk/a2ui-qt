@@ -668,6 +668,10 @@ McpUiBinding::McpUiBinding(MessageProcessor &processor, BindingOptions options, 
     if (d->model->thread() != thread() || d->options.maxOperations < 1 || d->options.maxSurfaceOperations < 1
         || d->options.maxResources < 1 || d->options.maxResources > 64 || d->options.maxMessages < 1
         || d->options.maxExchangeBytes < 1 || d->options.maxResultBytes < 1 || d->options.maxTemplateEntries < 1
+        || d->options.maxTextItems < 1 || d->options.maxTextItems > 16384
+        || d->options.maxTextSubjectPoints < 1 || d->options.maxTextSubjectPoints > 1048576
+        || d->options.maxTransformSteps < 1 || d->options.maxTransformSteps > 4000000
+        || d->options.textTimeoutMs < 1 || d->options.textTimeoutMs > 1000
         || d->options.maxTemplateBytes < 1 || d->options.legacyTemplateTtlMs < 0 || d->options.callTimeoutMs < 1) throw A2uiStateError(QStringLiteral("Invalid MCP binding options"));
     auto weak = std::weak_ptr<Private>(d);
     d->timer = new QTimer(this); d->timer->setSingleShot(true); d->timer->setTimerType(Qt::PreciseTimer);
@@ -705,7 +709,7 @@ Catalog McpUiBinding::createCatalog() const
         {QStringLiteral("name"),detail::dynamicStringSchema()},{QStringLiteral("arguments"),detail::dynamicValueSchema()},
         {QStringLiteral("targetDataPath"),detail::dynamicStringSchema()}},{QStringLiteral("name")}));
     document.insert(QStringLiteral("functions"),schemas);
-    auto implementations = detail::nativeFunctionImplementations();
+    auto implementations = detail::nativeFunctionImplementations(d->options);
     const auto weak = std::weak_ptr<Private>(d);
     implementations.insert(QStringLiteral("callMcpTool"),[weak](const QJsonObject &args,FunctionInvocationContext &context) -> FunctionResult {
         auto self = weak.lock(); if (!self) reject("MCP binding detached"); return self->invoke(args,context);
