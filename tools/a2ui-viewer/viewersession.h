@@ -27,6 +27,7 @@ public:
     void replace(QList<QVariantMap>);
     void append(QVariantMap, int maximumRows = 0);
     void setState(int row, const QString &);
+    void upsert(QVariantMap, int maximumRows);
 private:
     QList<QVariantMap> m_rows;
 };
@@ -50,6 +51,7 @@ class ViewerSession : public QObject
     Q_PROPERTY(int errorCount READ errorCount NOTIFY errorsChanged)
     Q_PROPERTY(int actionCount READ actionCount NOTIFY actionsChanged)
     Q_PROPERTY(bool playing READ playing NOTIFY progressChanged)
+    Q_PROPERTY(bool live READ isLive NOTIFY connectionStatusChanged)
     Q_PROPERTY(ViewerSession *sidecar READ sidecar NOTIFY sidecarChanged)
     Q_PROPERTY(bool isMcp READ isMcp NOTIFY connectionStatusChanged)
     Q_PROPERTY(bool mcpOpen READ mcpOpen NOTIFY connectionStatusChanged)

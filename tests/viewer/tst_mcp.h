@@ -20,6 +20,7 @@ private slots:
     void noDefaultGrant();
     void commandLineStartup();
     void sample();
+    void viewerStates();
     void cancellationAndClose();
     void resetWhilePending();
     void windowCloseWaitsForStdio();

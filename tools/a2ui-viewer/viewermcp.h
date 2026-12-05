@@ -53,14 +53,22 @@ public:
 signals:
     void surfaceReady(a2ui::SurfaceModel *surface);
     void statusChanged();
-    void textReceived(QString text);
+    void callChanged(quint64 id, QString tool, int argumentFields, bool action, QString state, QString text);
     void safeError(QString message);
 
 private:
     void grantSurfaces();
     void bootstrap();
-    void watch(const std::shared_ptr<a2ui::DeferredFunctionResult> &);
-    void settled(const a2ui::DeferredFunctionOutcome &);
+    quint64 beginCall(const QJsonObject &, bool action);
+    void watch(quint64, const std::shared_ptr<a2ui::DeferredFunctionResult> &);
+    void settled(quint64, const a2ui::DeferredFunctionOutcome &);
+    struct Call {
+        QString tool;
+        int argumentFields = 0;
+        bool action = false;
+        std::optional<a2ui::DeferredFunctionOutcome> outcome;
+    };
+    std::map<quint64, Call> m_calls;
     a2ui::MessageProcessor &m_processor;
     ViewerMcpOptions m_options;
     QPointer<a2ui::mcp::StdioTransport> m_stdio;

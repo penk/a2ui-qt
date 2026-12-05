@@ -97,6 +97,12 @@ int main(int argc, char **argv)
                                      .toObject()
                                      .value(QStringLiteral("name"))
                                      .toString();
+                if (who == QLatin1String("failure")) {
+                    auto failure = textResult(QStringLiteral("private-server-error-value"));
+                    failure.insert(QStringLiteral("isError"), true);
+                    if (!answer(id, failure)) return 2;
+                    continue;
+                }
                 if (who == QLatin1String("slow"))
                     pending = id;
                 else if (!greeting(id, who))

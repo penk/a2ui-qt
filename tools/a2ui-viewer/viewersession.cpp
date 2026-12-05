@@ -42,6 +42,13 @@ void ViewerRecords::append(QVariantMap row, int maximumRows)
     }
     const int next = int(m_rows.size()); beginInsertRows({}, next, next); m_rows.append(std::move(row)); endInsertRows();
 }
+void ViewerRecords::upsert(QVariantMap row, int maximumRows)
+{
+    for (int i=0; i<m_rows.size(); ++i) if (m_rows[i].value(QStringLiteral("source")) == row.value(QStringLiteral("source"))) {
+        m_rows[i] = std::move(row); emit dataChanged(index(i), index(i)); return;
+    }
+    append(std::move(row), maximumRows);
+}
 void ViewerRecords::setState(int row, const QString &value)
 {
     m_rows[row].insert(QStringLiteral("status"), value); emit dataChanged(index(row), index(row), {State});
@@ -401,14 +408,23 @@ void ViewerSession::connectMcp(ViewerMcpOptions options)
     });
     connect(m_mcp.get(), &ViewerMcpConnection::safeError, this,
         [this](const QString &reason) { appendError(QStringLiteral("MCP"), reason); });
-    connect(m_mcp.get(), &ViewerMcpConnection::textReceived, this, [this](const QString &value) {
-        m_messages.append(
-            { { QStringLiteral("title"), QStringLiteral("MCP result") }, { QStringLiteral("detail"), value },
-                { QStringLiteral("status"), QStringLiteral("received") },
-                { QStringLiteral("number"), ++m_processed } },
-            128);
-        emit progressChanged();
-    });
+    connect(m_mcp.get(), &ViewerMcpConnection::callChanged, this,
+        [this, source = m_mcp.get()](quint64 id, const QString &tool, int fields, bool action, const QString &state, const QString &text) {
+            if (source != m_mcp.get()) return;
+            const auto key = QStringLiteral("mcp:") + QString::number(id);
+            m_messages.upsert({{QStringLiteral("title"), QStringLiteral("MCP · ") + tool},
+                {QStringLiteral("source"), key}, {QStringLiteral("detail"), text},
+                {QStringLiteral("status"), state}, {QStringLiteral("number"), int(id)}}, 128);
+            if (state == QLatin1String("pending")) {++m_processed; emit progressChanged();}
+            if (action) {
+                QJsonObject summary{{QStringLiteral("tool"), tool}, {QStringLiteral("argumentFields"), fields},
+                    {QStringLiteral("argumentValues"), QStringLiteral("hidden")}, {QStringLiteral("state"), state}};
+                if (state == QLatin1String("failed")) summary.insert(QStringLiteral("error"), text);
+                m_actions.upsert({{QStringLiteral("title"), QStringLiteral("MCP · ") + tool + QStringLiteral(" · ") + state},
+                    {QStringLiteral("source"), key}, {QStringLiteral("detail"), json(summary)}, {QStringLiteral("status"), state}}, 1000);
+                emit actionsChanged();
+            }
+        });
     m_mcp->start();
     emit scenarioChanged();
     emit connectionStatusChanged();

@@ -14,6 +14,13 @@
 using namespace a2ui;
 using namespace quicktest;
 namespace {
+QList<QQuickItem *> visualItems(QQuickItem *root)
+{
+    QList<QQuickItem *> result { root };
+    for (auto child : root->childItems())
+        result.append(visualItems(child));
+    return result;
+}
 QString save(const QDir &directory, QString name, QByteArray bytes)
 {
     const auto path = directory.filePath(name);
@@ -477,6 +484,121 @@ void ViewerMcpTest::sample()
     QTRY_VERIFY(!session.surface());
     QCOMPARE(session.surfaceIds().size(), 0);
     QCOMPARE(session.mcpPending(), 0);
+}
+void ViewerMcpTest::viewerStates()
+{
+    Fixture f;
+    ViewerSession session;
+    Window ui(session);
+    QVERIFY(ui.window);
+    session.connectMcp(f.settings());
+    QTRY_VERIFY_WITH_TIMEOUT(
+        session.surface() && view(ui.window->contentItem(), QStringLiteral("submit")), 15000);
+    const auto item = [&](const char *name) {
+        for (auto candidate : visualItems(ui.window->contentItem()))
+            if (candidate->objectName() == QLatin1String(name))
+                return candidate;
+        return static_cast<QQuickItem *>(nullptr);
+    };
+    for (const auto name : { "resetButton", "stepButton", "playButton", "stepCounter", "streamProgress" }) {
+        auto control = item(name);
+        QVERIFY(control);
+        QVERIFY(!control->isVisible());
+    }
+    auto stream = item("messageStream");
+    QVERIFY(stream);
+    const auto badge = [&](const QString &state) {
+        QMetaObject::invokeMethod(stream, "positionViewAtEnd");
+        settle();
+        for (auto object : visualItems(stream))
+            if (object->objectName() == QLatin1String("messageStateBadge") && object->isVisible()
+                && object->property("resultState").toString() == state)
+                return object;
+        return static_cast<QQuickItem *>(nullptr);
+    };
+    auto messages = session.messages();
+    auto actions = session.actions();
+    QTRY_COMPARE(
+        messages->data(messages->index(0, 0), ViewerRecords::State).toString(), QStringLiteral("completed"));
+    QTRY_VERIFY(badge(QStringLiteral("completed")));
+    QCOMPARE(badge(QStringLiteral("completed"))->property("text").toString(), QStringLiteral("✓ Completed"));
+    QCOMPARE(session.actionCount(), 0); // A host bootstrap is not a button action.
+    auto surface = session.surface();
+    DataContext data(surface->dataModel(), {}, *surface);
+    auto button = view(ui.window->contentItem(), QStringLiteral("submit"));
+    QTRY_VERIFY(button->accessibilityTarget() && button->accessibilityTarget()->width() > 0);
+    for (const auto &name :
+        { QStringLiteral("private-first-value"), QStringLiteral("private-second-value") }) {
+        data.set(u"/input/name", name);
+        settle();
+        ui.press();
+        QTRY_COMPARE(
+            messages->data(messages->index(messages->rowCount() - 1, 0), ViewerRecords::State).toString(),
+            QStringLiteral("completed"));
+    }
+    QCOMPARE(session.actionCount(), 2);
+    QCOMPARE(item("actionsTab")->property("text").toString(), QStringLiteral("Actions · 2"));
+    for (int i = 0; i < actions->rowCount(); ++i) {
+        const auto text = actions->data(actions->index(i, 0), ViewerRecords::Detail).toString();
+        auto summary = QJsonDocument::fromJson(text.toUtf8()).object();
+        QCOMPARE(summary.value(QStringLiteral("tool")).toString(), QStringLiteral("greet"));
+        QCOMPARE(summary.value(QStringLiteral("argumentFields")).toInt(), 1);
+        QCOMPARE(summary.value(QStringLiteral("argumentValues")).toString(), QStringLiteral("hidden"));
+        QCOMPARE(summary.value(QStringLiteral("state")).toString(), QStringLiteral("completed"));
+        QVERIFY(!text.contains(QStringLiteral("private-first-value")));
+        QVERIFY(!text.contains(QStringLiteral("private-second-value")));
+    }
+    QTRY_VERIFY(item("actionRecord"));
+    QVERIFY(!item("actionRecord")
+            ->property("recordDetail")
+            .toString()
+            .contains(QStringLiteral("private-first-value")));
+    data.set(u"/input/name", QStringLiteral("slow"));
+    settle();
+    ui.press();
+    QTRY_COMPARE(
+        messages->data(messages->index(messages->rowCount() - 1, 0), ViewerRecords::State).toString(),
+        QStringLiteral("pending"));
+    QTRY_VERIFY(badge(QStringLiteral("pending")));
+    ui.click(item("cancelMcpButton"));
+    QTRY_COMPARE(
+        messages->data(messages->index(messages->rowCount() - 1, 0), ViewerRecords::State).toString(),
+        QStringLiteral("cancelled"));
+    QTRY_VERIFY(badge(QStringLiteral("cancelled")));
+    QCOMPARE(
+        actions->data(actions->index(2, 0), ViewerRecords::State).toString(), QStringLiteral("cancelled"));
+    data.set(u"/input/name", QStringLiteral("failure"));
+    settle();
+    ui.press();
+    QTRY_COMPARE(
+        messages->data(messages->index(messages->rowCount() - 1, 0), ViewerRecords::State).toString(),
+        QStringLiteral("failed"));
+    QTRY_VERIFY(badge(QStringLiteral("failed")));
+    QVERIFY(!messages->data(messages->index(messages->rowCount() - 1, 0), ViewerRecords::Detail)
+            .toString()
+            .isEmpty());
+    QCOMPARE(actions->data(actions->index(3, 0), ViewerRecords::State).toString(), QStringLiteral("failed"));
+    for (auto model : { messages, actions, session.errors() })
+        for (int i = 0; i < model->rowCount(); ++i)
+            QVERIFY(!model->data(model->index(i, 0), ViewerRecords::Detail)
+                    .toString()
+                    .contains(QStringLiteral("private-server-error-value")));
+    data.set(u"/input/name", QStringLiteral("slow"));
+    settle();
+    ui.press();
+    QTRY_COMPARE(session.mcpPending(), 1);
+    ui.click(item("closeMcpButton"));
+    QTRY_VERIFY_WITH_TIMEOUT(!session.mcpStopping(), 10000);
+    settle();
+    QCOMPARE(messages->data(messages->index(messages->rowCount() - 1, 0), ViewerRecords::State).toString(),
+        QStringLiteral("cancelled"));
+    QVERIFY(!item("previewBadge")->isVisible());
+    QVERIFY(item("mcpClosedStatus")->isVisible());
+    QCOMPARE(item("mcpClosedStatus")->property("text").toString(), QStringLiteral("MCP closed"));
+    QCOMPARE(item("surfacePlaceholder")->property("text").toString(), QStringLiteral("MCP closed"));
+    QVERIFY(!item("dataLiveIndicator")->isVisible());
+    QVERIFY(!session.surface());
+    QVERIFY(ui.warnings.isEmpty());
 }
 void ViewerMcpTest::cancellationAndClose()
 {

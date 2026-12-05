@@ -49,9 +49,6 @@ ViewerMcpConnection::ViewerMcpConnection(
         grantSurfaces();
         emit surfaceReady(surface);
     });
-    connect(m_binding.get(), &McpUiBinding::textReceived, this,
-        [this](QString value) { emit textReceived(displayText(value)); });
-    connect(m_binding.get(), &McpUiBinding::unsupportedUi, this, &ViewerMcpConnection::textReceived);
     connect(m_client.get(), &McpClient::errorOccurred, this,
         [this](const Error &error) { emit safeError(error.message); });
     connect(m_client.get(), &McpClient::stateChanged, this, [this] {
@@ -74,57 +71,112 @@ Catalog ViewerMcpConnection::catalog()
             const QJsonObject &args, FunctionInvocationContext &context) -> FunctionResult {
             if (!weak || weak->m_closed)
                 throw A2uiExpressionError(QStringLiteral("MCP viewer connection is closed"));
-            auto result = handler(args, context);
-            if (weak)
-                if (const auto deferred = std::get_if<std::shared_ptr<DeferredFunctionResult>>(&result);
-                    deferred && *deferred)
-                    weak->watch(*deferred);
-            return result;
+            const auto id = weak->beginCall(args, context.evaluation.use == EvaluationUse::Action);
+            if (!weak || weak->m_closed)
+                throw A2uiExpressionError(QStringLiteral("MCP viewer connection is closed"));
+            try {
+                auto result = handler(args, context);
+                if (weak) {
+                    if (const auto deferred = std::get_if<std::shared_ptr<DeferredFunctionResult>>(&result);
+                        deferred && *deferred)
+                        weak->watch(id, *deferred);
+                    else {
+                        DeferredFunctionOutcome outcome;
+                        outcome.status = DeferredFunctionStatus::Value;
+                        if (const auto value = std::get_if<QJsonValue>(&result))
+                            outcome.value = *value;
+                        weak->settled(id, outcome);
+                    }
+                }
+                return result;
+            } catch (...) {
+                if (weak) {
+                    DeferredFunctionOutcome outcome;
+                    outcome.status = DeferredFunctionStatus::Error;
+                    outcome.error = QStringLiteral("MCP call refused; check the grant, tool and arguments");
+                    weak->settled(id, outcome);
+                }
+                throw;
+            }
         });
     return Catalog(original.api(), std::move(functions));
 }
-void ViewerMcpConnection::watch(const std::shared_ptr<DeferredFunctionResult> &deferred)
+quint64 ViewerMcpConnection::beginCall(const QJsonObject &args, bool action)
 {
+    const auto id = ++m_sequence;
+    Call call;
+    call.tool = args.value(QStringLiteral("name")).toString().left(256);
+    call.argumentFields = int(args.value(QStringLiteral("arguments")).toObject().size());
+    call.action = action;
+    m_calls.emplace(id, call);
+    emit callChanged(id, call.tool, call.argumentFields, action, QStringLiteral("pending"),
+        QStringLiteral("Waiting for MCP result"));
+    return id;
+}
+void ViewerMcpConnection::watch(quint64 id, const std::shared_ptr<DeferredFunctionResult> &deferred)
+{
+    if (!m_calls.contains(id))
+        return;
     if (deferred->outcome().status != DeferredFunctionStatus::Pending) {
-        QPointer<ViewerMcpConnection> guard(this);
-        settled(deferred->outcome());
-        if (guard)
-            emit statusChanged();
+        settled(id, deferred->outcome());
         return;
     }
-    const auto id = ++m_sequence;
     auto subscription = deferred->subscribe([this, id](const DeferredFunctionOutcome &outcome) {
-        if (outcome.status == DeferredFunctionStatus::Pending)
+        auto call = m_calls.find(id);
+        if (outcome.status == DeferredFunctionStatus::Pending || call == m_calls.end())
             return;
-        // Observe completion after Core has resumed its continuation. No
-        // polling, captured invocation context or strong result ownership is
-        // needed.
+        call->second.outcome = outcome;
+        // Observe after Core resumes; preserve settlement if Close happens first.
         QMetaObject::invokeMethod(
             this,
-            [this, id, outcome] {
-                m_observers.erase(id);
-                QPointer<ViewerMcpConnection> guard(this);
-                if (!m_closed)
-                    settled(outcome);
-                if (guard)
-                    emit statusChanged();
+            [this, id] {
+                auto found = m_calls.find(id);
+                if (found != m_calls.end() && found->second.outcome)
+                    settled(id, *found->second.outcome);
             },
             Qt::QueuedConnection);
     });
     m_observers.emplace(id, std::move(subscription.handle));
     emit statusChanged();
 }
-void ViewerMcpConnection::settled(const DeferredFunctionOutcome &outcome)
+void ViewerMcpConnection::settled(quint64 id, const DeferredFunctionOutcome &outcome)
 {
-    if (outcome.status == DeferredFunctionStatus::Value) {
-        const auto payload = outcome.value.toObject();
-        if (!payload.contains(QStringLiteral("text"))
-            && payload.value(QStringLiteral("structuredContent")).isObject())
-            emit textReceived(displayText(
-                QString::fromUtf8(QJsonDocument(payload.value(QStringLiteral("structuredContent")).toObject())
-                        .toJson(QJsonDocument::Indented))));
-    } else if (outcome.status == DeferredFunctionStatus::Error)
-        emit safeError(outcome.error);
+    auto found = m_calls.find(id);
+    if (found == m_calls.end())
+        return;
+    const auto call = found->second;
+    const auto terminal = outcome; // The argument can belong to the record being erased.
+    m_calls.erase(found);
+    m_observers.erase(id);
+    QString state, text;
+    if (terminal.status == DeferredFunctionStatus::Value) {
+        state = QStringLiteral("completed");
+        const auto payload = terminal.value.toObject();
+        text = payload.value(QStringLiteral("text")).toString();
+        if (text.isEmpty() && payload.value(QStringLiteral("structuredContent")).isObject())
+            text = QString::fromUtf8(
+                QJsonDocument(payload.value(QStringLiteral("structuredContent")).toObject())
+                    .toJson(QJsonDocument::Indented));
+        if (payload.value(QStringLiteral("unsupportedUi")).isString()) {
+            if (!text.isEmpty())
+                text += QLatin1Char('\n');
+            text += payload.value(QStringLiteral("unsupportedUi")).toString();
+        }
+        if (text.isEmpty())
+            text = QStringLiteral("MCP call completed");
+    } else if (terminal.status == DeferredFunctionStatus::Error) {
+        state = QStringLiteral("failed");
+        text = terminal.error;
+    } else {
+        state = QStringLiteral("cancelled");
+        text = QStringLiteral("MCP call cancelled");
+    }
+    QPointer<ViewerMcpConnection> guard(this);
+    emit callChanged(id, call.tool, call.argumentFields, call.action, state, displayText(text));
+    if (guard && terminal.status == DeferredFunctionStatus::Error)
+        emit safeError(text);
+    if (guard)
+        emit statusChanged();
 }
 void ViewerMcpConnection::start()
 {
@@ -224,6 +276,12 @@ void ViewerMcpConnection::close()
     m_bootstrap.handle.reset();
     m_bootstrapErrors.reset();
     m_binding->close();
+    const auto calls = m_calls;
+    for (const auto &[id, call] : calls) {
+        DeferredFunctionOutcome cancelled;
+        cancelled.status = DeferredFunctionStatus::Cancelled;
+        settled(id, call.outcome.value_or(cancelled));
+    }
     m_observers.clear();
     m_client->close();
     m_surfaces.clear();

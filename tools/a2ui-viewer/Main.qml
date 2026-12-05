@@ -12,6 +12,14 @@ ApplicationWindow {
     id: gallery
     objectName: "gallery"
     readonly property var currentSession: sessionPicker.currentIndex === 1 && viewerSession.sidecar ? viewerSession.sidecar : viewerSession
+    readonly property bool mcpClosed: currentSession.isMcp && !currentSession.mcpOpen
+    function messageState(value) {
+        if (value === "processed") return "✓ Processed"
+        if (value === "received" || value === "completed") return "✓ Completed"
+        if (value === "error" || value === "failed") return "! Failed"
+        if (value === "cancelled") return "Cancelled"
+        return "○ Pending"
+    }
     width: initialWidth
     height: initialHeight
     minimumWidth: 640
@@ -253,7 +261,10 @@ ApplicationWindow {
                                     contentItem: Label { text: parent.text; textFormat: Text.PlainText }
                                 }
                             }
+                            Label { objectName: "mcpClosedStatus"; visible: gallery.mcpClosed; text: "MCP closed"; textFormat: Text.PlainText; color: gallery.muted }
                             Rectangle {
+                                objectName: "previewBadge"
+                                visible: !gallery.mcpClosed
                                 implicitWidth: statusText.implicitWidth + 20; implicitHeight: 25; radius: 12
                                 color: gallery.currentSession.errorCount ? (gallery.dark ? "#4c292f" : "#fff0f0") : gallery.inset
                                 Label { textFormat: Text.PlainText; id: statusText; objectName: "previewStatus"; anchors.centerIn: parent; text: gallery.currentSession.errorCount ? (gallery.currentSession.errorCount === 1 ? "1 error" : gallery.currentSession.errorCount + " errors") : "● Live preview"; color: gallery.currentSession.errorCount ? gallery.danger : gallery.success; font.pixelSize: 10 }
@@ -323,9 +334,10 @@ ApplicationWindow {
                                         surface: gallery.currentSession.surface
                                     }
                                     Label { textFormat: Text.PlainText;
+                                        objectName: "surfacePlaceholder"
                                         anchors.centerIn: parent
                                         visible: !integratedSurface || !gallery.currentSession.surface
-                                        text: !integratedSurface ? "Surface integration pending" : "Ready for the next message"
+                                        text: gallery.mcpClosed ? "MCP closed" : !integratedSurface ? "Surface integration pending" : "Ready for the next message"
                                         color: gallery.muted
                                         font.pixelSize: 13
                                     }
@@ -350,7 +362,7 @@ ApplicationWindow {
                                 objectName: "streamHeading"
                                 Layout.fillWidth: true
                                 SectionLabel { text: "MESSAGE STREAM"; Layout.fillWidth: true }
-                                Label { textFormat: Text.PlainText; text: gallery.currentSession.processed + " / " + gallery.currentSession.total; color: gallery.muted; font.family: "Menlo"; font.pixelSize: 11 }
+                                Label { objectName: "stepCounter"; visible: !gallery.currentSession.live; textFormat: Text.PlainText; text: gallery.currentSession.processed + " / " + gallery.currentSession.total; color: gallery.muted; font.family: "Menlo"; font.pixelSize: 11 }
                             }
                             Flow {
                                 objectName: "streamButtons"
@@ -359,13 +371,15 @@ ApplicationWindow {
                                 spacing: 4
                                 SmallButton { objectName: "cancelMcpButton"; text: "Cancel calls"; visible: gallery.currentSession.isMcp; enabled: gallery.currentSession.mcpPending > 0; onClicked: gallery.currentSession.cancelMcp() }
                                 SmallButton { objectName: "closeMcpButton"; text: "Close MCP"; visible: gallery.currentSession.isMcp; enabled: gallery.currentSession.mcpOpen; onClicked: gallery.currentSession.closeMcp() }
-                                SmallButton { objectName: "resetButton"; text: "Reset"; onClicked: gallery.currentSession.reset() }
-                                SmallButton { objectName: "stepButton"; text: "Step →"; enabled: gallery.currentSession.processed < gallery.currentSession.total && !gallery.currentSession.playing; onClicked: gallery.currentSession.step() }
-                                SmallButton { objectName: "playButton"; text: gallery.currentSession.playing ? "Pause" : "Play all"; enabled: gallery.currentSession.playing || gallery.currentSession.processed < gallery.currentSession.total; onClicked: gallery.currentSession.playing ? gallery.currentSession.pause() : gallery.currentSession.play() }
+                                SmallButton { objectName: "resetButton"; visible: !gallery.currentSession.live; text: "Reset"; onClicked: gallery.currentSession.reset() }
+                                SmallButton { objectName: "stepButton"; visible: !gallery.currentSession.live; text: "Step →"; enabled: gallery.currentSession.processed < gallery.currentSession.total && !gallery.currentSession.playing; onClicked: gallery.currentSession.step() }
+                                SmallButton { objectName: "playButton"; visible: !gallery.currentSession.live; text: gallery.currentSession.playing ? "Pause" : "Play all"; enabled: gallery.currentSession.playing || gallery.currentSession.processed < gallery.currentSession.total; onClicked: gallery.currentSession.playing ? gallery.currentSession.pause() : gallery.currentSession.play() }
                             }
                         }
                         ProgressBar {
                             id: streamProgress
+                            objectName: "streamProgress"
+                            visible: !gallery.currentSession.live
                             Layout.fillWidth: true
                             from: 0; to: Math.max(1, gallery.currentSession.total); value: gallery.currentSession.processed
                             implicitHeight: 3
@@ -400,7 +414,7 @@ ApplicationWindow {
                                     anchors.margins: 10
                                     Label { textFormat: Text.PlainText; text: String(number).padStart(2, "0"); color: gallery.muted; font.family: "Menlo"; font.pixelSize: 10 }
                                     Label { textFormat: Text.PlainText; text: title; elide: Text.ElideRight; color: gallery.ink; font.pixelSize: 11; font.weight: Font.DemiBold; Layout.fillWidth: true; Layout.minimumWidth: 0 }
-                                    Label { textFormat: Text.PlainText; text: status === "processed" ? "✓ Processed" : status === "error" ? "! Error" : "○ Pending"; color: status === "error" ? gallery.danger : status === "processed" ? gallery.success : gallery.muted; font.pixelSize: 10 }
+                                    Label { objectName: "messageStateBadge"; property string resultState: status; textFormat: Text.PlainText; text: gallery.messageState(status); color: status === "error" || status === "failed" ? gallery.danger : status === "processed" || status === "received" || status === "completed" ? gallery.success : gallery.muted; font.pixelSize: 10 }
                                 }
                                 JsonPane { anchors.top: messageHeading.bottom; anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right; anchors.topMargin: 5; source: parent.detail; dark: gallery.dark; fontSize: 11 }
                             }
@@ -425,7 +439,7 @@ ApplicationWindow {
                         spacing: 10
                         RowLayout {
                             SectionLabel { text: "LIVE DATA MODEL"; Layout.fillWidth: true }
-                            Label { textFormat: Text.PlainText; text: "●"; color: gallery.success; font.pixelSize: 10 }
+                            Label { objectName: "dataLiveIndicator"; visible: !gallery.mcpClosed; textFormat: Text.PlainText; text: "●"; color: gallery.success; font.pixelSize: 10 }
                         }
                         ComboBox {
                             id: surfacePicker
@@ -479,6 +493,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             TabButton {
                                 id: actionsTab
+                                objectName: "actionsTab"
                                 text: "Actions · " + gallery.currentSession.actionCount; font.pixelSize: 11
                                 background: Rectangle { color: actionsTab.checked ? gallery.selected : gallery.inset; radius: 5 }
                                 contentItem: Label { textFormat: Text.PlainText; text: actionsTab.text; color: actionsTab.checked ? gallery.accent : gallery.muted; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font: actionsTab.font }
@@ -504,6 +519,8 @@ ApplicationWindow {
                             delegate: Rectangle {
                                 required property string title
                                 required property string detail
+                                objectName: "actionRecord"
+                                property string recordDetail: detail
                                 width: ListView.view.width - 10
                                 height: 166
                                 color: gallery.inset
