@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- MCP's native catalog adds `transformData` with bounded JMESPath 2015 evaluation.
 - Expressions reject function and argument names that are not identifiers.
 - `formatNumber` and `formatCurrency` give empty text, and `pluralize` the
   `other` form, when the bound value is missing or not a number, instead of

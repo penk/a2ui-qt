@@ -177,11 +177,12 @@ client cannot display”. HTML never runs.
 
 `McpUiBinding::catalogId()` returns
 `https://github.com/penk/a2ui-qt/catalogs/mcp/native/v1/catalog.json`.
-This profile has four renderer functions:
+This profile has five renderer functions:
 
 | Function | Arguments and behavior |
 | --- | --- |
 | `callMcpTool` | `name`, optional `arguments` and `targetDataPath`; calls a granted tool. |
+| `transformData` | `jmespath`, `data`; pure standard JMESPath 2015, with [evaluation limits](mcp-jmespath.md). |
 | `updateDataModel` | `updates`, an object mapping paths to values; action-only. |
 | `split` | `value`, `separator`; pure literal splitting. |
 | `regexCapture` | `value`, `pattern`; pure capture groups, or null without a match. |
@@ -194,7 +195,7 @@ Set `Limits` and transport options before opening; `BindingOptions` controls
 UI work. Oversized input fails. Requests time out and never retry after
 sending; stdio children never restart automatically.
 
-OAuth, tasks, sampling and elicitation are unavailable. HTML apps cannot render. There is no `transformData` or published
+OAuth, tasks, sampling and elicitation are unavailable. HTML apps cannot render. There is no published
 upstream functions profile. Cancellation stops local waiting and rejects late
 results; it does not undo remote effects.
 

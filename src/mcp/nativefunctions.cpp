@@ -3,6 +3,7 @@
 
 #include "nativefunctions.h"
 #include "codec.h"
+#include "jmespath.h"
 #include <core/catalog/functions/regex.h>
 #include <core/datamodel/datacontext.h>
 #include <QElapsedTimer>
@@ -143,6 +144,22 @@ FunctionResult update(const QJsonObject &args,FunctionInvocationContext &context
     for (const auto &[path,item] : writes) context.data.set(path,item);
     return QJsonValue(QJsonValue::Null);
 }
+FunctionResult transform(const QJsonObject &args,FunctionInvocationContext &)
+{
+    const auto query=args.value(QStringLiteral("jmespath"));
+    if (!query.isString() || !args.contains(QStringLiteral("data")) || args.value(QStringLiteral("data")).isNull())
+        reject("transformData requires a string expression and a non-null data document");
+    const auto expression=query.toString();
+    if (expression.size()>JmespathLimits{}.expressionUnits)
+        reject("JMESPath expression length budget exceeded");
+    try { return searchJmespath(expression,args.value(QStringLiteral("data"))); }
+    catch (const JmespathError &error) {
+        const auto message=error.code==JmespathError::Syntax
+            ? QStringLiteral("Invalid JMESPath expression: %1 (%2)")
+            : QStringLiteral("JMESPath expression %1 failed: %2");
+        throw A2uiExpressionError(message.arg(expression,error.info().message));
+    }
+}
 }
 QString dataTarget(const DataContext &data,QStringView path)
 {
@@ -167,12 +184,17 @@ QJsonObject nativeFunctionSchemas()
     // The own-ID text profile accepts literal null as well as a dynamic value;
     // both it and a missing path have the documented empty-text coercion.
     const QJsonObject textValue{{QStringLiteral("anyOf"),QJsonArray{dynamicValueSchema(),QJsonObject{{QStringLiteral("type"),QStringLiteral("null")}}}}};
-    return {{QStringLiteral("updateDataModel"),functionSchema({{QStringLiteral("updates"),dynamicValueSchema()}},{QStringLiteral("updates")})},
+    auto query=dynamicStringSchema();
+    query.insert(QStringLiteral("description"),QStringLiteral("A JMESPath expression (https://jmespath.org/specification.html) evaluated against data. Standard JMESPath only, no extensions."));
+    auto transformSchema=functionSchema({{QStringLiteral("jmespath"),query},{QStringLiteral("data"),dynamicValueSchema()}},{QStringLiteral("jmespath"),QStringLiteral("data")});
+    transformSchema.insert(QStringLiteral("description"),QStringLiteral("Evaluates a JMESPath expression (https://jmespath.org/specification.html) against data. Standard JMESPath only, no extensions."));
+    return {{QStringLiteral("transformData"),transformSchema},
+        {QStringLiteral("updateDataModel"),functionSchema({{QStringLiteral("updates"),dynamicValueSchema()}},{QStringLiteral("updates")})},
         {QStringLiteral("split"),functionSchema({{QStringLiteral("value"),textValue},{QStringLiteral("separator"),dynamicStringSchema()}},{QStringLiteral("value"),QStringLiteral("separator")})},
         {QStringLiteral("regexCapture"),functionSchema({{QStringLiteral("value"),textValue},{QStringLiteral("pattern"),dynamicStringSchema()}},{QStringLiteral("value"),QStringLiteral("pattern")})}};
 }
 QMap<QString, FunctionImplementation> nativeFunctionImplementations()
 {
-    return {{QStringLiteral("updateDataModel"),update},{QStringLiteral("split"),split},{QStringLiteral("regexCapture"),capture}};
+    return {{QStringLiteral("transformData"),transform},{QStringLiteral("updateDataModel"),update},{QStringLiteral("split"),split},{QStringLiteral("regexCapture"),capture}};
 }
 }

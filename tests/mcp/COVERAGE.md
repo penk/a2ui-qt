@@ -27,11 +27,13 @@ recorded separately.
 | Unicode/coercion/regex work limits and all-path prevalidation | native functions `split`, `capture`, `unsafePatterns`, `nativeMatchWorkGuard`, `textBudgets`, `invalidUpdates`, `patternCodePointBoundary`, `countedExpansionIsBounded` | Retain in the final suite |
 | Peer isolation and cache ownership | binding `toolsChangedKeepsOtherPeerResources`, `peerLossKeepsOtherPeerWork`, `cacheSharesProtectQuietPeer`, `resourceUpdateIsPeerAndUriScoped`, `otherPeerCanDisconnectDuringSurfaceCreation` | Multi-surface SDK resources and override/cache read counts |
 
-`updateDataModel(transformData(callMcpTool(...)))`, JMESPath compliance and the
-unchanged filesystem payload are deferred to the JMESPath phase. This phase
-uses only the native catalog ID and its four functions. Loading the published
-MCP JSON Schema in the upstream import test does not register that runtime
-profile. Catalog round-trip export remains a separately recorded skip.
+The JMESPath phase adds bounded compliance tests and
+`updateDataModel(transformData(callMcpTool(...)))` composition, including
+response-order writes outside the tool's explicit latest-write target. The
+native catalog has five functions. The unchanged filesystem payload and the
+published runtime profile remain separate compatibility-profile gates. Loading
+the published MCP JSON Schema in the upstream import test does not register
+that runtime profile. Catalog round-trip export remains a recorded skip.
 
 ## Added in the pinned-peer phase
 

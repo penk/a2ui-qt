@@ -48,8 +48,12 @@ public:
     explicit McpUiBinding(MessageProcessor &, BindingOptions = {}, QObject *parent = nullptr);
     ~McpUiBinding() override;
     static QString catalogId(); // Native profile; never the upstream MCP ID.
-    // Own-ID profile: callMcpTool, updateDataModel, split, regexCapture.
-    // updateDataModel is action-only; split/regexCapture are pure renderer functions.
+    // Own-ID profile: callMcpTool, transformData, updateDataModel, split, regexCapture.
+    // updateDataModel is action-only; transformData/split/regexCapture are pure.
+    // JMESPath: 16384 expression units, 256 parser/evaluation depth, 4096 AST
+    // nodes, 256 units per numeric token, 1000000 fuel;
+    // 1 MiB/65536 nodes/depth 128 per value, 16384 items,
+    // 8 MiB/262144 cumulative construction units. Exhaustion is an error.
     // Text functions: 1 MiB JSON input/output, 256 items, 4096 total subject
     // code points, 50 ms checked between/after matches. Regex: 256 pattern
     // code points, portable dialect, 16384 compile-expansion units; engine

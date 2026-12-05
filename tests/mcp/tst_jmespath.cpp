@@ -118,6 +118,12 @@ private slots:
         QTest::addColumn<QString>("reason");
         QTest::newRow("expression-length") << QString(16385, QLatin1Char('a')) << QJsonValue(QJsonObject {})
                                            << QStringLiteral("expression length");
+        QTest::newRow("literal-number")
+            << QStringLiteral("`0.") + QString(257, QLatin1Char('0')) + QLatin1Char('`') << QJsonValue(0)
+            << QStringLiteral("numeric conversion");
+        QTest::newRow("string-number") << QStringLiteral("to_number(@)")
+                                       << QJsonValue(QStringLiteral("0.") + QString(257, QLatin1Char('0')))
+                                       << QStringLiteral("numeric conversion");
         QTest::newRow("parser-nesting")
             << QString(257, QLatin1Char('(')) + QStringLiteral("@") + QString(257, QLatin1Char(')'))
             << QJsonValue(0) << QStringLiteral("depth");
@@ -170,6 +176,15 @@ private slots:
                 { QStringLiteral("key"), QString(500, QLatin1Char('x')) + QString::number(i) } });
         QTest::newRow("comparison-fuel")
             << QStringLiteral("sort_by(@, &key)") << QJsonValue(keys) << QStringLiteral("fuel");
+        QJsonObject first, second;
+        for (int i = 0; i < 1000; ++i) {
+            first.insert(QStringLiteral("a%1").arg(i), i);
+            second.insert(QStringLiteral("b%1").arg(i), i);
+        }
+        QTest::newRow("object-mutation-fuel")
+            << QStringLiteral("merge(a,b)")
+            << QJsonValue(QJsonObject { { QStringLiteral("a"), first }, { QStringLiteral("b"), second } })
+            << QStringLiteral("fuel");
         QTest::newRow("result-bytes")
             << QStringLiteral("[@,@]") << QJsonValue(QString(600000, QLatin1Char('a')))
             << QStringLiteral("value size");
@@ -277,6 +292,34 @@ private slots:
         const auto functions = QStringLiteral("to_array(").repeated(130) + QStringLiteral("@")
             + QString(130, QLatin1Char(')'));
         QCOMPARE(searchJmespath(functions, 0), QJsonValue(QJsonArray { 0 }));
+    }
+    void serializationChecksGrowth()
+    {
+        QCOMPARE(searchJmespath(u"to_string(@)",
+                     QJsonArray { QStringLiteral("é"), QStringLiteral("😀"), QStringLiteral("\n") }),
+            QJsonValue(QStringLiteral(R"(["é","😀","\n"] )").trimmed()));
+        JmespathLimits bounds;
+        bounds.valueBytes = 64;
+        bool refused = false;
+        try {
+            searchJmespath(u"to_string(@)", QJsonArray { QString(25, QLatin1Char('"')) }, bounds);
+        } catch (const JmespathError &error) {
+            refused = true;
+            QCOMPARE(error.code, JmespathError::Budget);
+            QVERIFY(error.info().message.contains(QStringLiteral("serialization string size")));
+        }
+        QVERIFY(refused);
+    }
+    void numericConversionDoesNotParseContainers()
+    {
+        const auto text = QStringLiteral("[") + QStringLiteral("0,").repeated(20000) + QStringLiteral("0]");
+        JmespathStats stats;
+        QCOMPARE(searchJmespath(u"to_number(@)", text, {}, &stats), QJsonValue(QJsonValue::Null));
+        QVERIFY(stats.nodes < 10);
+        QVERIFY(stats.bytes < 1024);
+        QCOMPARE(searchJmespath(u"to_number(@)", QStringLiteral(" -1.25e+2 \n")), QJsonValue(-125));
+        QCOMPARE(searchJmespath(u"to_number(@)", QStringLiteral("+1")), QJsonValue(QJsonValue::Null));
+        QCOMPARE(searchJmespath(u"to_number(@)", QStringLiteral("01")), QJsonValue(QJsonValue::Null));
     }
 };
 QTEST_GUILESS_MAIN(JmespathTest)

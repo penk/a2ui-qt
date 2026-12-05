@@ -64,11 +64,55 @@ bool letter(QChar c)
         || (c >= QLatin1Char('A') && c <= QLatin1Char('Z')) || c == QLatin1Char('_');
 }
 bool digit(QChar c) { return c >= QLatin1Char('0') && c <= QLatin1Char('9'); }
+constexpr qsizetype numericUnits = 256;
+bool jsonNumberText(QStringView text)
+{
+    qsizetype i = 0;
+    const auto take = [&](QChar c) {
+        if (i < text.size() && text[i] == c) {
+            ++i;
+            return true;
+        }
+        return false;
+    };
+    take(QLatin1Char('-'));
+    if (!take(QLatin1Char('0'))) {
+        if (i == text.size() || !digit(text[i]) || text[i] == QLatin1Char('0'))
+            return false;
+        while (i < text.size() && digit(text[i]))
+            ++i;
+    }
+    if (take(QLatin1Char('.'))) {
+        const auto start = i;
+        while (i < text.size() && digit(text[i]))
+            ++i;
+        if (i == start)
+            return false;
+    }
+    if (take(QLatin1Char('e')) || take(QLatin1Char('E'))) {
+        if (!take(QLatin1Char('+')))
+            take(QLatin1Char('-'));
+        const auto start = i;
+        while (i < text.size() && digit(text[i]))
+            ++i;
+        if (i == start)
+            return false;
+    }
+    return i == text.size();
+}
 QJsonValue jsonLiteral(const QString &text, qsizetype depthLimit)
 {
     qsizetype depth = 0;
+    qsizetype numberLength = 0;
     bool quoted = false, escaped = false;
     for (auto c : text) {
+        if (!quoted
+            && (digit(c) || c == QLatin1Char('.') || c == QLatin1Char('-') || c == QLatin1Char('+')
+                || c == QLatin1Char('e') || c == QLatin1Char('E'))) {
+            require(
+                ++numberLength <= numericUnits, Error::Budget, "JMESPath numeric conversion budget exceeded");
+        } else
+            numberLength = 0;
         if (quoted) {
             if (escaped)
                 escaped = false;
@@ -643,6 +687,10 @@ class Evaluator {
         next.depth = std::max(container.depth, part.depth + 1);
         check(next);
         allocate(part.nodes, bytes);
+        // Charge a conservative bound for key search and movement inside Qt's
+        // sorted object storage, before invoking a non-interruptible mutation.
+        // Array builders keep unique storage and grow at their bounded size.
+        tick(key ? (size + 1) * (key->size() + 1) + size * 2 : 1);
         if (key) {
             auto result = container.data.toObject();
             container.data = {};
@@ -693,7 +741,7 @@ class Evaluator {
             if (x.size() != y.size())
                 return false;
             for (auto it = x.begin(); it != x.end(); ++it) {
-                tick(it.key().size() + 1);
+                tick((y.size() + 1) * (it.key().size() + 1) * 2);
                 if (!y.contains(it.key()) || !equal(it.value(), y.value(it.key()), depth + 1))
                     return false;
             }
@@ -853,18 +901,46 @@ class Evaluator {
                 return args[0];
             // Metadata bounded this value before the Qt serializer can allocate.
             tick(args[0].bytes);
-            allocate(args[0].nodes, args[0].bytes + 2);
+            allocate(args[0].nodes + 1, args[0].bytes * 2 + 4);
             const auto bytes = QJsonDocument(QJsonArray { a }).toJson(QJsonDocument::Compact);
-            return string(QString::fromUtf8(bytes.mid(1, bytes.size() - 2)));
+            const auto text = bytes.mid(1, bytes.size() - 2);
+            qsizetype size = 2;
+            for (const auto raw : text) {
+                tick();
+                const auto c = static_cast<unsigned char>(raw);
+                const qsizetype growth = c == '"' || c == '\\' ? 2 : c < 0x20 ? 6 : 1;
+                require(growth <= limits.valueBytes - size, Error::Budget,
+                    "JMESPath serialization string size budget exceeded");
+                size += growth;
+            }
+            allocate(1, size);
+            return { QString::fromUtf8(text), 1, size, 1, -1 };
         }
         if (name == QLatin1String("to_number")) {
             if (a.isDouble())
                 return args[0];
             if (!a.isString())
                 return {};
-            tick(a.toString().size());
+            const auto text = a.toString();
+            tick(text.size());
+            QStringView token(text);
+            const auto whitespace = [](QChar c) {
+                return c == QLatin1Char(' ') || c == QLatin1Char('\t') || c == QLatin1Char('\n')
+                    || c == QLatin1Char('\r');
+            };
+            while (!token.isEmpty() && whitespace(token.front()))
+                token = token.sliced(1);
+            while (!token.isEmpty() && whitespace(token.back()))
+                token = token.first(token.size() - 1);
+            if (token.isEmpty() || (!digit(token.front()) && token.front() != QLatin1Char('-')))
+                return {};
+            require(
+                token.size() <= numericUnits, Error::Budget, "JMESPath numeric conversion budget exceeded");
+            if (!jsonNumberText(token))
+                return {};
+            tick(token.size() * token.size());
             try {
-                const auto parsed = jsonLiteral(a.toString(), limits.valueDepth);
+                const auto parsed = jsonLiteral(token.toString(), limits.valueDepth);
                 return parsed.isDouble() ? number(parsed.toDouble()) : Value {};
             } catch (const Error &error) {
                 if (error.code == Error::Budget)
@@ -1053,7 +1129,7 @@ public:
         case Constant:
             return measure(node.value);
         case Field:
-            tick(node.text.size());
+            tick((current.data.toObject().size() + 1) * (node.text.size() + 1));
             return current.data.isObject() ? measure(current.data.toObject().value(node.text)) : Value {};
         case Sub: {
             const auto left = child(0, current);

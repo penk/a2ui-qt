@@ -14,11 +14,11 @@ class NativeFunctionsTest : public QObject {
         return evaluate(f,std::move(name),std::move(args),std::move(scope),EvaluationUse::Action);
     }
 private slots:
-    void profileHasExactlyFourFunctions()
+    void profileHasExactlyFiveFunctions()
     {
         BindingFixture f; const auto api = f.binding->createCatalog().api();
-        QCOMPARE(api.functions().keys(),QStringList({QStringLiteral("callMcpTool"),QStringLiteral("regexCapture"),QStringLiteral("split"),QStringLiteral("updateDataModel")}));
-        QVERIFY(!api.functions().contains(QStringLiteral("transformData"))); QVERIFY(api.components().isEmpty());
+        QCOMPARE(api.functions().keys(),QStringList({QStringLiteral("callMcpTool"),QStringLiteral("regexCapture"),QStringLiteral("split"),QStringLiteral("transformData"),QStringLiteral("updateDataModel")}));
+        QVERIFY(api.components().isEmpty());
         for (const auto &function : api.functions()) QCOMPARE(function.allowedCallers,AllowedCallers::RendererOnly);
     }
     void split_data()
@@ -206,6 +206,8 @@ private slots:
         QVERIFY(!split.failure); QCOMPARE(split.value,valueJson("[\"a\",\"b\"]"));
         auto capture = evaluate(f,QStringLiteral("regexCapture"),{{QStringLiteral("value"),QStringLiteral("a1")},{QStringLiteral("pattern"),QStringLiteral("(a)(1)")}},QStringLiteral("/"),policy);
         QVERIFY(!capture.failure); QCOMPARE(capture.value,valueJson("[\"a\",\"1\"]"));
+        auto transformed = evaluate(f,QStringLiteral("transformData"),{{QStringLiteral("jmespath"),QStringLiteral("length(@)")},{QStringLiteral("data"),QStringLiteral("abc")}},QStringLiteral("/"),policy);
+        QVERIFY(!transformed.failure); QCOMPARE(transformed.value,QJsonValue(3));
         auto update = evaluate(f,QStringLiteral("updateDataModel"),{{QStringLiteral("updates"),QJsonObject{{QStringLiteral("/value"),42}}}},QStringLiteral("/"),policy);
         QCOMPARE(!update.failure,policy == EvaluationUse::Action);
         if (policy == EvaluationUse::Action) QCOMPARE(f.data().get(u"/value"),QJsonValue(42));

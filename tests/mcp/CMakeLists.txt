@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Penk Chen <penk.chen@qt.io>
 # SPDX-License-Identifier: Apache-2.0
 
-foreach(name jmespath schema codec client sse binding native_functions captured)
+foreach(name jmespath transform_data schema codec client sse binding native_functions captured)
     qt_add_executable(tst-mcp-${name} tst_${name}.cpp)
     target_link_libraries(tst-mcp-${name} PRIVATE A2uiMcp Qt6::Test)
     target_compile_definitions(tst-mcp-${name} PRIVATE A2UI_MCP_TEST_VERSION="${PROJECT_VERSION}" A2UI_MCP_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")

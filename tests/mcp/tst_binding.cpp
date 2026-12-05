@@ -169,7 +169,7 @@ private slots:
     {
         BindingFixture f; auto catalog = f.binding->createCatalog();
         QVERIFY(catalog.api().id() != QStringLiteral("https://a2ui.org/specification/v1_0/catalogs/mcp/catalog.json"));
-        QCOMPARE(catalog.api().functions().keys(),QStringList({QStringLiteral("callMcpTool"),QStringLiteral("regexCapture"),QStringLiteral("split"),QStringLiteral("updateDataModel")}));
+        QCOMPARE(catalog.api().functions().keys(),QStringList({QStringLiteral("callMcpTool"),QStringLiteral("regexCapture"),QStringLiteral("split"),QStringLiteral("transformData"),QStringLiteral("updateDataModel")}));
         QVERIFY(catalog.api().components().isEmpty());
         QVERIFY(!f.processor.hasOutboundListener());
     }
