@@ -83,6 +83,17 @@ struct McpClient::Private : std::enable_shared_from_this<Private> {
         for (auto connection : connections) QObject::disconnect(connection);
         connections.clear();
     }
+    void complete(Completion callback, Reply reply)
+    {
+        if (!owner || !callback) return;
+        try { callback(std::move(reply)); }
+        catch (...) {
+            if (owner) {
+                try { emit owner->errorOccurred({Error::InvalidResult, QStringLiteral("MCP completion failed")}); }
+                catch (...) {} // Reporting must not prevent the remaining settlements.
+            }
+        }
+    }
     void stop(Error error, State target, bool report)
     {
         ++generation;
@@ -103,15 +114,18 @@ struct McpClient::Private : std::enable_shared_from_this<Private> {
         if (alive(epoch) && report) emit owner->errorOccurred(error);
         for (auto &entry : entries) {
             if (!owner) break;
-            if (entry.completion) entry.completion({{}, error});
+            complete(std::move(entry.completion), {{}, error});
         }
     }
     void fail(Error error) { stop(std::move(error), Failed, true); }
     void deferredFailure(Completion callback, Error error)
     {
         const auto weak = weak_from_this();
-        QTimer::singleShot(0, owner, [weak, callback = std::move(callback), error] {
-            if (auto self = weak.lock(); self && self->owner && callback) callback({{}, error});
+        QTimer::singleShot(0, owner, [weak, callback = std::move(callback), error]() mutable {
+            if (auto self = weak.lock(); self && self->owner) {
+                self->complete(std::move(callback), {{}, error});
+                self->pump();
+            }
         });
     }
     void notification(QString method, QJsonObject parameters)
@@ -129,7 +143,7 @@ struct McpClient::Private : std::enable_shared_from_this<Private> {
         queue.removeAll(id);
         transport->finish(id);
         const auto epoch = generation;
-        if (owner && entry->completion) entry->completion(std::move(reply));
+        complete(std::move(entry->completion), std::move(reply));
         if (alive(epoch)) pump();
     }
     void cancel(QString id, Error error = cancelledError())
@@ -149,7 +163,7 @@ struct McpClient::Private : std::enable_shared_from_this<Private> {
             if (alive(epoch)) transport->cancel(id);
             // Notification dispatch may reenter close/fail. This request was
             // already removed, so it still owns its one local settlement.
-            if (owner && terminal->completion) terminal->completion({{}, error});
+            complete(std::move(terminal->completion), {{}, error});
             if (alive(epoch)) pump();
         } else {
             settle(id, {{}, error});

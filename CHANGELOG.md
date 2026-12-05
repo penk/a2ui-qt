@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- MCP validation limits and throwing completions return safe errors without
+  interrupting request settlement or blocking queued calls.
 - Incoming peer updates and deletes cannot modify host-owned surfaces;
   colliding creates leave the host surface intact.
 - A2A selects non-streaming sends for agents without streaming support, follows

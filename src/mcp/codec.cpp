@@ -355,8 +355,12 @@ Error arguments(const CompiledTool &tool, const QJsonObject &object, const Limit
     if (!tool.tool.enabled)
         return {Error::UnsupportedSchema, QStringLiteral("Tool schema is unsupported")};
     if (auto error = checkValue(object, limits, limits.argumentsBytes)) return error;
-    if (!SchemaValidator().isValid(tool.input, object))
-        return {Error::InvalidArguments, QStringLiteral("Tool arguments do not match inputSchema")};
+    try {
+        if (!SchemaValidator().isValid(tool.input, object))
+            return {Error::InvalidArguments, QStringLiteral("Tool arguments do not match inputSchema")};
+    } catch (const A2uiError &) {
+        return {Error::LimitExceeded, QStringLiteral("Tool argument validation limit exceeded")};
+    }
     for (const auto &header : tool.headers) {
         QJsonValue value = object;
         for (const auto &key : header.path) value = value.toObject().value(key);
@@ -391,8 +395,12 @@ Error toolResult(const CompiledTool &tool, const QJsonObject &result, Version ve
     if (!structured.isUndefined()) {
         if (version == Version::V20251125 && !structured.isObject())
             return {Error::InvalidResult, QStringLiteral("Legacy structuredContent must be an object")};
-        if (tool.output.program && !SchemaValidator().isValid(tool.output, structured))
-            return {Error::InvalidResult, QStringLiteral("structuredContent does not match outputSchema")};
+        try {
+            if (tool.output.program && !SchemaValidator().isValid(tool.output, structured))
+                return {Error::InvalidResult, QStringLiteral("structuredContent does not match outputSchema")};
+        } catch (const A2uiError &) {
+            return {Error::InvalidResult, QStringLiteral("structuredContent validation limit exceeded")};
+        }
     }
     return {};
 }

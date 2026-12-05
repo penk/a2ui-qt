@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "testhelpers.h"
+#include <core/common/errors.h>
 #include <QTimer>
 #include <QElapsedTimer>
 #include <QThread>
+#include <stdexcept>
 using namespace a2ui::mcp;
 class FakeTransport : public McpTransport {
 public:
@@ -53,6 +55,126 @@ private slots:
         QVERIFY(!client.tools()[0].enabled);QVERIFY(client.tools()[0].disabledReason.contains(QStringLiteral("dialect")));QVERIFY(client.tools()[1].enabled);
         bool done=false;const auto sent=wire->sent.size();auto call=client.callTool(QStringLiteral("disabled"),{},[&](Reply reply){QCOMPARE(reply.error.code,Error::UnsupportedSchema);done=true;});
         QTRY_VERIFY(done);QCOMPARE(wire->sent.size(),sent);QCOMPARE(client.state(),McpClient::Ready);QVERIFY(errors.isEmpty());QCOMPARE(client.pendingRequests(),0);client.close();
+    }
+    void schemaBudget_data()
+    {
+        QTest::addColumn<bool>("legacy"); QTest::addColumn<bool>("arguments");
+        QTest::newRow("modern-result") << false << false;
+        QTest::newRow("legacy-result") << true << false;
+        QTest::newRow("modern-arguments") << false << true;
+        QTest::newRow("legacy-arguments") << true << true;
+    }
+    void schemaBudget()
+    {
+        QFETCH(bool, legacy); QFETCH(bool, arguments);
+        auto transport = std::make_unique<FakeTransport>(); auto *wire = transport.get();
+        ClientOptions options; options.version = legacy ? Version::V20251125 : Version::V20260728;
+        options.limits.inFlight = 1;
+        if (arguments) options.limits.argumentsBytes = 1024 * 1024;
+        McpClient client(std::move(transport), options);
+        QSignalSpy errors(&client, &McpClient::errorOccurred);
+        client.open(); wire->result(fixture(legacy ? "legacy-initialize" : "modern-discover"));
+        auto list = fixture(legacy ? "legacy-tools" : "modern-tools");
+        auto tool = list.value(QStringLiteral("tools")).toArray()[0].toObject();
+        tool.insert(QStringLiteral("inputSchema"), QJsonObject{{QStringLiteral("type"), QStringLiteral("object")}});
+        tool.insert(QStringLiteral("outputSchema"), QJsonObject{{QStringLiteral("type"), QStringLiteral("object")}});
+        list.insert(QStringLiteral("tools"), QJsonArray{tool}); wire->result(list);
+        QCOMPARE(client.state(), McpClient::Ready); QVERIFY(client.tools().first().enabled);
+        QJsonArray many;
+        for (int i = 0; i < 110000; ++i) many.append(0);
+        const QJsonObject large{{QStringLiteral("a"), many}};
+        auto normal = fixture(legacy ? "legacy-call" : "modern-call");
+        normal.insert(QStringLiteral("structuredContent"), QJsonObject{{QStringLiteral("ok"), true}});
+        int rejected = 0, healthy = 0;
+        const auto good = [&](Reply reply) { QVERIFY(reply.ok()); ++healthy; };
+        RequestHandle blocker;
+        if (arguments) blocker = client.callTool(QStringLiteral("echo"), {}, good);
+        const auto sent = wire->sent.size();
+        bool escaped = false;
+        RequestHandle bad;
+        try {
+            bad = client.callTool(QStringLiteral("echo"), arguments ? large : QJsonObject{}, [&](Reply reply) {
+                ++rejected;
+                QCOMPARE(reply.error.code, arguments ? Error::LimitExceeded : Error::InvalidResult);
+            });
+        } catch (const a2ui::A2uiError &) { escaped = true; }
+        QVERIFY2(!escaped, "Argument validation escaped the client");
+        const auto badId = arguments ? QString{} : wire->sent.last().id;
+        auto follow = client.callTool(QStringLiteral("echo"), {}, good);
+        if (arguments) {
+            QTRY_COMPARE(rejected, 1);
+            QCOMPARE(wire->sent.size(), sent);
+            wire->result(normal);
+            QCOMPARE(healthy, 1);
+        } else {
+            auto result = fixture(legacy ? "legacy-call" : "modern-call");
+            result.insert(QStringLiteral("structuredContent"), large);
+            try { wire->answer(resultEnvelope(badId, result)); }
+            catch (const a2ui::A2uiError &) { escaped = true; }
+            QVERIFY2(!escaped, "Result validation escaped the transport signal");
+            QCOMPARE(rejected, 1);
+        }
+        QCOMPARE(client.pendingRequests(), 1);
+        QCOMPARE(wire->sent.last().method, QStringLiteral("tools/call"));
+        wire->result(normal);
+        QCOMPARE(healthy, arguments ? 2 : 1);
+        bad.cancel(); blocker.cancel(); follow.cancel();
+        QCOMPARE(rejected, 1); QCOMPARE(client.pendingRequests(), 0);
+        QCOMPARE(client.state(), McpClient::Ready); QVERIFY(errors.isEmpty());
+    }
+    void completionThrows_data()
+    {
+        QTest::addColumn<int>("mode");
+        QTest::newRow("reply") << 0; QTest::newRow("cancel") << 1;
+        QTest::newRow("close") << 2; QTest::newRow("deferred") << 3;
+        QTest::newRow("failure") << 4; QTest::newRow("timeout") << 5;
+    }
+    void completionThrows()
+    {
+        QFETCH(int, mode);
+        auto transport = std::make_unique<FakeTransport>(); auto *wire = transport.get();
+        ClientOptions options; options.limits.inFlight = 1;
+        if (mode == 5) options.limits.callTimeoutMs = 1000;
+        McpClient client(std::move(transport), options); ready(client, *wire);
+        QSignalSpy errors(&client, &McpClient::errorOccurred);
+        int first = 0, second = 0;
+        const auto throwing = [&](Reply) { ++first; throw std::runtime_error("private completion detail"); };
+        if (mode == 3) client.close();
+        auto a = client.callTool(QStringLiteral("echo"), {{QStringLiteral("value"), QStringLiteral("one")}}, throwing);
+        const auto id = mode == 3 ? QString{} : wire->sent.last().id;
+        RequestHandle b;
+        if (mode != 3) b = client.callTool(QStringLiteral("echo"), {{QStringLiteral("value"), QStringLiteral("two")}}, [&](Reply) { ++second; });
+        bool escaped = false;
+        try {
+            if (mode == 0) wire->result(fixture("modern-call"));
+            else if (mode == 1) a.cancel();
+            else if (mode == 2) client.close();
+            else if (mode == 4) wire->failed({Error::Interrupted, QStringLiteral("fixture interruption")});
+        } catch (...) { escaped = true; }
+        QVERIFY2(!escaped, "Completion escaped synchronous dispatch");
+        QTRY_COMPARE(first, 1);
+        int reported = 0;
+        for (const auto &row : errors) {
+            const auto error = row[0].value<Error>();
+            QVERIFY(!error.message.contains(QStringLiteral("private completion detail")));
+            if (error.message == QLatin1String("MCP completion failed")) {
+                QCOMPARE(error.code, Error::InvalidResult); ++reported;
+            }
+        }
+        QCOMPARE(reported, 1);
+        if (mode < 2) {
+            QCOMPARE(client.pendingRequests(), 1);
+            QVERIFY(wire->sent.last().id != id);
+            wire->result(fixture("modern-call"));
+            QCOMPARE(second, 1);
+        } else if (mode != 3) QTRY_COMPARE(second, 1);
+        a.cancel(); b.cancel(); QCOMPARE(first, 1); QCOMPARE(client.pendingRequests(), 0);
+        // A callback failure never poisons a later queue, even after close/failure.
+        if (client.state() != McpClient::Ready) ready(client, *wire);
+        int final = 0;
+        auto c = client.callTool(QStringLiteral("echo"), {{QStringLiteral("value"), QStringLiteral("ok")}}, [&](Reply reply) { QVERIFY(reply.ok()); ++final; });
+        wire->result(fixture("modern-call"));
+        QCOMPARE(final, 1); QCOMPARE(client.pendingRequests(), 0);
     }
     void idleClientHasNoActiveTimer()
     {
