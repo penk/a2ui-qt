@@ -32,7 +32,7 @@ Error optionsError(const StdioOptions &options)
         || options.shutdownGraceMs < 1 || options.shutdownGraceMs > 10000
         || options.limits.frameBytes < 1 || options.limits.outgoingBytes < 1
         || options.limits.queuedBytes < 1 || options.limits.queued < 1 || options.limits.stderrBytes < 1
-        || options.limits.openTimeoutMs < 1)
+        || options.limits.openTimeoutMs < 1 || options.limits.idleTimeoutMs < 1)
         return {Error::InvalidOptions, QStringLiteral("Invalid host stdio command or limits")};
     qsizetype bytes = options.program.toUtf8().size() + options.workingDirectory.toUtf8().size();
     if (options.arguments.size() > 1024 || options.environment.size() > 1024 || options.inheritEnvironment.size() > 1024)
@@ -59,6 +59,7 @@ struct StdioTransport::Private : std::enable_shared_from_this<Private> {
     QPointer<StdioTransport> owner;
     StdioOptions options;
     QPointer<QProcess> process;
+    QPointer<QTimer> frameTimer;
     detail::JsonLines lines;
     QByteArray stderrTail;
     struct Write { QString id; QByteArray bytes; qsizetype offset = 0; std::function<bool()> admission; bool checked = false; };
@@ -75,6 +76,7 @@ struct StdioTransport::Private : std::enable_shared_from_this<Private> {
     void shutdown()
     {
         if (closing) return;
+        if (frameTimer) frameTimer->stop();
         closing = true;
         active = false;
         writes.clear();
@@ -166,6 +168,8 @@ struct StdioTransport::Private : std::enable_shared_from_this<Private> {
             if (closing) continue;
             QList<QByteArray> frames;
             if (auto error = lines.append(chunk, frames)) { fail(error); return; }
+            if (lines.pending()) frameTimer->start(options.limits.idleTimeoutMs);
+            else frameTimer->stop();
             for (const auto &frame : frames) {
                 detail::Message message;
                 if (auto error = detail::parse(frame, options.limits, message)) { fail(error); return; }
@@ -211,7 +215,17 @@ struct StdioTransport::Private : std::enable_shared_from_this<Private> {
     }
 };
 StdioTransport::StdioTransport(StdioOptions options, QObject *parent)
-    : McpTransport(parent), d(std::make_shared<Private>(this, std::move(options))) {}
+    : McpTransport(parent), d(std::make_shared<Private>(this, std::move(options)))
+{
+    d->frameTimer = new QTimer(this);
+    d->frameTimer->setSingleShot(true);
+    d->frameTimer->setTimerType(Qt::PreciseTimer);
+    const auto weak = std::weak_ptr<Private>(d);
+    connect(d->frameTimer,&QTimer::timeout,this,[weak] {
+        if (auto self = weak.lock(); self && self->active && !self->closing && self->lines.pending())
+            self->fail({Error::Timeout,QStringLiteral("MCP stdio frame stalled")});
+    });
+}
 StdioTransport::~StdioTransport()
 {
     auto self = d;

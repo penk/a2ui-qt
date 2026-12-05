@@ -16,7 +16,9 @@ public:
         qint64 deadline = 0;
         qsizetype bytes = 0;
         bool dispatched = false;
-        qint64 idleDeadline = 0;
+        qint64 idleDeadline = 0; // Armed only by matching progress.
+        qint64 lastProgress = -1;
+        double progress = -1;
     };
     explicit Ledger(Limits limits);
     QString freshId();

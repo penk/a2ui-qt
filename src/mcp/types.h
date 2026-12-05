@@ -35,8 +35,8 @@ struct Limits {
     qsizetype stderrBytes = 64 * 1024;
     int openTimeoutMs = 10000;
     int probeTimeoutMs = 2000;
-    int idleTimeoutMs = 30000;
-    int callTimeoutMs = 120000;
+    int idleTimeoutMs = 30000; // Partial-frame stalls or gaps after matching progress.
+    int callTimeoutMs = 120000; // Absolute deadline, including quiet waits and queueing.
 };
 
 struct Error {

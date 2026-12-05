@@ -93,6 +93,32 @@ private slots:
         handle.cancel(); QTRY_VERIFY(observed); QCOMPARE(callbacks,1); QCOMPARE(client.state(),McpClient::Ready); QCOMPARE(client.pendingRequests(),0);
         client.close(); QTRY_COMPARE(wire->processId(),0);
     }
+    void callDeadlines_data()
+    {
+        QTest::addColumn<QString>("behavior");
+        QTest::addColumn<bool>("legacy");
+        for (const auto name : {"quiet", "never", "partial", "progress", "foreign-progress", "absolute-progress"}) {
+            for (bool legacy : {false,true}) QTest::newRow(qPrintable(QString::fromUtf8(name)+(legacy ? QStringLiteral("-2025") : QStringLiteral("-2026")))) << QString::fromUtf8(name) << legacy;
+        }
+    }
+    void callDeadlines()
+    {
+        QFETCH(QString,behavior); QFETCH(bool,legacy);
+        auto opts = options(legacy ? QStringLiteral("legacy") : QStringLiteral("modern")); opts.limits.idleTimeoutMs = 300; opts.limits.callTimeoutMs = 3000;
+        ClientOptions config; config.limits = opts.limits;
+        auto transport = std::make_unique<StdioTransport>(opts); auto wire = transport.get(); McpClient client(std::move(transport),config);
+        client.open(); QTRY_COMPARE(client.state(),McpClient::Ready);
+        Reply result; int count = 0; QElapsedTimer elapsed; elapsed.start();
+        auto call = client.callTool(QStringLiteral("echo"),{{QStringLiteral("timing"),behavior}},[&](Reply reply) { result = reply; ++count; });
+        QTRY_COMPARE_WITH_TIMEOUT(count,1,6000);
+        const bool success = behavior == QLatin1String("quiet") || behavior == QLatin1String("progress");
+        QCOMPARE(result.error.code,success ? Error::None : Error::Timeout);
+        if (success) QVERIFY(elapsed.elapsed() >= 900);
+        else if (behavior == QLatin1String("partial") || behavior == QLatin1String("foreign-progress")) QVERIFY(elapsed.elapsed() < 2500);
+        else QVERIFY(elapsed.elapsed() >= 2800 && elapsed.elapsed() < 5000);
+        if (behavior == QLatin1String("partial")) QCOMPARE(result.error.message,QStringLiteral("MCP stdio frame stalled"));
+        client.close(); QTRY_COMPARE(wire->processId(),0); QCOMPARE(count,1); QCOMPARE(client.pendingRequests(),0);
+    }
     void failures_data()
     {
         QTest::addColumn<QString>("mode");

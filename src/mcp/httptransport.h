@@ -15,7 +15,7 @@ struct HttpOptions {
     std::function<QByteArray(const QUrl &origin)> bearerToken;
     std::optional<HttpProxy> httpProxy;
     Limits limits;
-    int headerTimeoutMs = 10000;
+    int headerTimeoutMs = 10000; // Opening/control traffic; tool/resource calls use callTimeoutMs.
     bool terminateSessionOnClose = true; // Best-effort DELETE for Streamable HTTP 2025-11-25 only.
     Mode mode = Streamable; // LegacySse is an explicit 2025-11-25-only opt-in.
 };

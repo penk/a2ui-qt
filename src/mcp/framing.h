@@ -11,6 +11,7 @@ public:
     explicit JsonLines(qsizetype limit) : m_limit(limit) {}
     Error append(QByteArrayView, QList<QByteArray> &frames);
     Error finish() const;
+    bool pending() const { return !m_line.isEmpty(); }
 private:
     qsizetype m_limit;
     QByteArray m_line;

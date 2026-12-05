@@ -3,6 +3,8 @@
 
 #include "testhelpers.h"
 #include <QTimer>
+#include <QElapsedTimer>
+#include <QThread>
 using namespace a2ui::mcp;
 class FakeTransport : public McpTransport {
 public:
@@ -250,10 +252,75 @@ private slots:
     }
     void timeoutSettlesOnce()
     {
-        auto transport = std::make_unique<FakeTransport>(); auto wire = transport.get(); ClientOptions options; options.limits.idleTimeoutMs = 20;
+        auto transport = std::make_unique<FakeTransport>(); auto wire = transport.get(); ClientOptions options; options.limits.callTimeoutMs = 500;
         McpClient client(std::move(transport),options); ready(client,*wire); int count = 0;
         auto handle = client.callTool(QStringLiteral("echo"), {{QStringLiteral("value"), QStringLiteral("hello")}}, [&](Reply r) { ++count; QCOMPARE(r.error.code, Error::Timeout); });
         const auto id = wire->sent.last().id; QTRY_COMPARE(count,1); wire->answer(resultEnvelope(id, fixture("modern-call"))); QCOMPARE(count,1); QCOMPARE(client.pendingRequests(),0);
+    }
+    void progressMatchesOnlyLiveRequest()
+    {
+        auto transport = std::make_unique<FakeTransport>(); auto wire = transport.get(); ClientOptions options;
+        options.limits.idleTimeoutMs = 300; options.limits.callTimeoutMs = 3000;
+        McpClient client(std::move(transport),options); ready(client,*wire);
+        int first = 0,second = 0; Reply result;
+        auto a = client.callTool(QStringLiteral("echo"),{{QStringLiteral("value"),QStringLiteral("hello")}},[&](Reply reply) { result = reply; ++first; });
+        const auto requestA = wire->sent.last(); const auto tokenA = progressToken(requestA.object); QVERIFY(tokenA.isString()); QVERIFY(tokenA != requestA.id);
+        auto b = client.callTool(QStringLiteral("echo"),{{QStringLiteral("value"),QStringLiteral("hello")}},[&](Reply reply) { QVERIFY(reply.ok()); ++second; });
+        const auto requestB = wire->sent.last(); const auto tokenB = progressToken(requestB.object); QVERIFY(tokenB.isString()); QVERIFY(tokenA != tokenB);
+        wire->answer(progressEnvelope(tokenA,0));
+        QTest::qWait(180); wire->answer(progressEnvelope(tokenB,0));
+        QTRY_COMPARE_WITH_TIMEOUT(first,1,1000); QCOMPARE(result.error.code,Error::Timeout); QCOMPARE(second,0);
+        wire->answer(progressEnvelope(tokenA,1)); wire->answer(resultEnvelope(requestA.id,fixture("modern-call")));
+        wire->answer(resultEnvelope(requestB.id,fixture("modern-call"))); QCOMPARE(second,1); QCOMPARE(client.pendingRequests(),0); QCOMPARE(client.state(),McpClient::Ready);
+    }
+    void ignoredProgress_data()
+    {
+        QTest::addColumn<QString>("mode");
+        for (const auto name : {"request-id", "unknown-token", "wrong-exchange", "duplicate", "negative", "bad-total", "rate-limit"}) QTest::newRow(name) << QString::fromUtf8(name);
+    }
+    void ignoredProgress()
+    {
+        QFETCH(QString,mode); auto transport = std::make_unique<FakeTransport>(); auto wire = transport.get(); ClientOptions options;
+        options.limits.idleTimeoutMs = 300; options.limits.callTimeoutMs = 3000;
+        McpClient client(std::move(transport),options); ready(client,*wire); int count = 0;
+        auto call = client.callTool(QStringLiteral("echo"),{{QStringLiteral("value"),QStringLiteral("hello")}},[&](Reply reply) { QCOMPARE(reply.error.code,Error::Timeout); ++count; });
+        const auto request = wire->sent.last(); const auto token = progressToken(request.object);
+        QElapsedTimer elapsed; elapsed.start(); wire->answer(progressEnvelope(token,0));
+        if (mode == QLatin1String("rate-limit")) {
+            QTest::qWait(50);
+            for (int i=1;i<=100;++i) wire->answer(progressEnvelope(token,i));
+        } else {
+            QTest::qWait(220); auto update = progressEnvelope(token,1); QString exchange;
+            if (mode == QLatin1String("request-id")) update = progressEnvelope(request.id,1);
+            if (mode == QLatin1String("unknown-token")) update = progressEnvelope(QStringLiteral("progress:unknown"),1);
+            if (mode == QLatin1String("wrong-exchange")) exchange = QStringLiteral("other");
+            if (mode == QLatin1String("duplicate")) update = progressEnvelope(token,0);
+            if (mode == QLatin1String("negative")) update = progressEnvelope(token,-1);
+            if (mode == QLatin1String("bad-total")) { auto parameters = update.value(QStringLiteral("params")).toObject(); parameters.insert(QStringLiteral("total"),0); update.insert(QStringLiteral("params"),parameters); }
+            wire->answer(update,exchange);
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(count,1,1000); QVERIFY(elapsed.elapsed() < 500); QCOMPARE(client.pendingRequests(),0);
+    }
+    void lateTrafficCannotReviveDeadline_data()
+    {
+        QTest::addColumn<bool>("idle"); QTest::addColumn<bool>("progress");
+        QTest::newRow("call-progress") << false << true; QTest::newRow("call-result") << false << false;
+        QTest::newRow("idle-progress") << true << true; QTest::newRow("idle-result") << true << false;
+    }
+    void lateTrafficCannotReviveDeadline()
+    {
+        QFETCH(bool,idle); QFETCH(bool,progress); auto transport = std::make_unique<FakeTransport>(); auto wire = transport.get(); ClientOptions options;
+        options.limits.idleTimeoutMs = 300; options.limits.callTimeoutMs = 500;
+        McpClient client(std::move(transport),options); ready(client,*wire); int count = 0;
+        auto call = client.callTool(QStringLiteral("echo"),{{QStringLiteral("value"),QStringLiteral("hello")}},[&](Reply reply) { QCOMPARE(reply.error.code,Error::Timeout); ++count; });
+        const auto request = wire->sent.last(); const auto token = progressToken(request.object);
+        if (idle) wire->answer(progressEnvelope(token,0));
+        // Delay timer delivery without doing work; a ready read can be queued
+        // ahead of the timer when the application's event loop resumes.
+        QThread::msleep(idle ? 350 : 550);
+        QCOMPARE(count,0);
+        wire->answer(progress ? progressEnvelope(token,1) : resultEnvelope(request.id,fixture("modern-call")));
+        QCOMPARE(count,1); QCOMPARE(client.pendingRequests(),0); QCOMPARE(client.state(),McpClient::Ready);
     }
     void tombstoneExhaustionCloses()
     {

@@ -135,6 +135,10 @@ struct HttpTransport::Private : std::enable_shared_from_this<Private> {
         bool headers = false, sse = false;
         int status = 0;
         explicit Exchange(qsizetype limit) : decoder(limit) {}
+        bool waitingControlHeaders() const
+        {
+            return !headers && method != QLatin1String("tools/call") && method != QLatin1String("resources/read");
+        }
     };
     QMap<QString,std::shared_ptr<Exchange>> exchanges;
     std::shared_ptr<Exchange> stream;
@@ -148,15 +152,17 @@ struct HttpTransport::Private : std::enable_shared_from_this<Private> {
     {
         if (!timer) return;
         qint64 remaining = INT_MAX;
-        if (!active || (exchanges.isEmpty() && (!stream || !postEndpoint.isEmpty()))) { timer->stop(); return; }
+        if (!active || (exchanges.isEmpty() && (!stream || (!postEndpoint.isEmpty() && !stream->idle.isValid())))) { timer->stop(); return; }
         if (stream && postEndpoint.isEmpty()) {
             remaining = std::min(remaining,qint64(options.limits.openTimeoutMs)-stream->elapsed.elapsed());
             if (!stream->headers) remaining = std::min(remaining,qint64(options.headerTimeoutMs)-stream->elapsed.elapsed());
         }
+        if (stream && stream->idle.isValid())
+            remaining = std::min(remaining,qint64(options.limits.idleTimeoutMs)-stream->idle.elapsed());
         for (const auto &exchange : exchanges) {
             remaining = std::min(remaining,qint64(options.limits.callTimeoutMs)-exchange->elapsed.elapsed());
-            remaining = std::min(remaining,qint64(options.limits.idleTimeoutMs)-exchange->idle.elapsed());
-            if (!exchange->headers) remaining = std::min(remaining,qint64(options.headerTimeoutMs)-exchange->elapsed.elapsed());
+            if (exchange->idle.isValid()) remaining = std::min(remaining,qint64(options.limits.idleTimeoutMs)-exchange->idle.elapsed());
+            if (exchange->waitingControlHeaders()) remaining = std::min(remaining,qint64(options.headerTimeoutMs)-exchange->elapsed.elapsed());
         }
         timer->start(int(std::clamp(remaining,qint64(0),qint64(INT_MAX))));
     }
@@ -167,10 +173,13 @@ struct HttpTransport::Private : std::enable_shared_from_this<Private> {
             || stream->elapsed.elapsed() >= options.limits.openTimeoutMs)) {
             fail({Error::Timeout,QStringLiteral("Legacy SSE endpoint timed out")}); return;
         }
+        if (stream && stream->idle.isValid() && stream->idle.elapsed() >= options.limits.idleTimeoutMs) {
+            fail({Error::Timeout,QStringLiteral("MCP HTTP stream stalled")}); return;
+        }
         for (const auto &exchange : exchanges.values()) {
             if (!current(exchange,epoch)) continue;
-            if ((!exchange->headers && exchange->elapsed.elapsed() >= options.headerTimeoutMs)
-                || exchange->idle.elapsed() >= options.limits.idleTimeoutMs
+            if ((exchange->waitingControlHeaders() && exchange->elapsed.elapsed() >= options.headerTimeoutMs)
+                || (exchange->idle.isValid() && exchange->idle.elapsed() >= options.limits.idleTimeoutMs)
                 || exchange->elapsed.elapsed() >= options.limits.callTimeoutMs)
                 requestError(exchange,{Error::Timeout,QStringLiteral("MCP HTTP request timed out")});
         }
@@ -189,7 +198,7 @@ struct HttpTransport::Private : std::enable_shared_from_this<Private> {
         request.setAttribute(QNetworkRequest::Http2AllowedAttribute,true);
         request.setRawHeader("Accept","application/json, text/event-stream");
         request.setRawHeader("Accept-Encoding","identity");
-        request.setTransferTimeout(options.limits.idleTimeoutMs);
+        request.setTransferTimeout(0); // Quiet waits use the absolute call/header deadlines.
         if (endpoint.scheme() == QLatin1String("http") && endpoint.host() == QLatin1String("localhost")) {
             auto dial = endpoint; dial.setHost(QStringLiteral("127.0.0.1"));
             request.setUrl(dial); request.setRawHeader("Host",endpoint.authority().toUtf8());
@@ -323,7 +332,7 @@ struct HttpTransport::Private : std::enable_shared_from_this<Private> {
         request.setTransferTimeout(0); // A quiet notification stream is not a request timeout.
         exchange->reply = network->get(request);
         exchange->reply->setReadBufferSize(64*1024);
-        exchange->elapsed.start(); exchange->idle.start(); stream = exchange;
+        exchange->elapsed.start(); stream = exchange;
         auto weak = weak_from_this(); auto reply = exchange->reply.data();
         QObject::connect(reply,&QNetworkReply::metaDataChanged,owner,[weak,exchange,epoch] {
             if (auto self = weak.lock(); self && self->current(exchange,epoch)) self->headers(exchange);
@@ -427,11 +436,12 @@ struct HttpTransport::Private : std::enable_shared_from_this<Private> {
                 requestError(exchange,{Error::LimitExceeded,QStringLiteral("HTTP exchange budget exceeded")}); return;
             }
             if (stream != exchange) exchange->bytes += chunk.size();
-            exchange->idle.restart();
-            arm();
             if (exchange->sse && exchange->status >= 200 && exchange->status < 300) {
                 QList<detail::SseEvent> events;
                 if (auto error = exchange->decoder.append(chunk,events)) { requestError(exchange,error); return; }
+                if (exchange->decoder.pending()) exchange->idle.start();
+                else exchange->idle.invalidate();
+                arm();
                 for (const auto &event : events) {
                     if (stream == exchange) {
                         streamEvent(event,epoch);
@@ -449,6 +459,8 @@ struct HttpTransport::Private : std::enable_shared_from_this<Private> {
                     requestError(exchange,{Error::LimitExceeded,QStringLiteral("HTTP JSON body budget exceeded")}); return;
                 }
                 exchange->body.append(chunk);
+                exchange->idle.start();
+                arm();
             }
         }
         if (current(exchange,epoch) && reply->bytesAvailable() > 0) {
@@ -501,7 +513,7 @@ struct HttpTransport::Private : std::enable_shared_from_this<Private> {
         }
         if (legacySse() && exchange->status == 202) {
             if (exchange->id.isEmpty()) remove(exchange);
-            else { exchange->reply->deleteLater(); exchange->reply.clear(); exchange->body.clear(); arm(); }
+            else { exchange->reply->deleteLater(); exchange->reply.clear(); exchange->body.clear(); exchange->idle.invalidate(); arm(); }
             return;
         }
         if (exchange->id.isEmpty() && exchange->status == 202 && exchange->body.isEmpty()) { remove(exchange); return; }
@@ -634,7 +646,7 @@ void HttpTransport::send(const OutboundMessage &message)
     auto upload = new Upload(std::move(body),self->network);
     exchange->reply = self->network->post(request,upload); upload->setParent(exchange->reply);
     exchange->reply->setReadBufferSize(64 * 1024);
-    exchange->elapsed.start(); exchange->idle.start();
+    exchange->elapsed.start();
     self->exchanges.insert(exchange->key,exchange);
     auto weak = std::weak_ptr<Private>(self);
     auto reply = exchange->reply.data();

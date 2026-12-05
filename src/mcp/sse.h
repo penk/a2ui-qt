@@ -12,6 +12,7 @@ public:
     explicit SseDecoder(qsizetype limit) : m_limit(limit) {}
     Error append(QByteArrayView, QList<SseEvent> &);
     Error finish() const;
+    bool pending() const { return !m_line.isEmpty() || m_hasData || !m_type.isEmpty(); }
 private:
     Error line(QList<SseEvent> &);
     qsizetype m_limit;

@@ -16,6 +16,7 @@
 #include <QTemporaryDir>
 #include <QNetworkProxy>
 #include <QTimer>
+#include <QElapsedTimer>
 using namespace a2ui::mcp;
 namespace {
 class Server : public QTcpServer {
@@ -168,6 +169,115 @@ private slots:
         for (auto timer : wire->findChildren<QTimer *>(QString(),Qt::FindDirectChildrenOnly)) QVERIFY(!timer->isActive());
         for (auto timer : client.findChildren<QTimer *>(QString(),Qt::FindDirectChildrenOnly)) QVERIFY(!timer->isActive());
         client.close();
+    }
+    void callDeadlines_data()
+    {
+        QTest::addColumn<QString>("behavior");
+        QTest::addColumn<bool>("legacy"); QTest::addColumn<bool>("sse");
+        for (const auto name : {"quiet", "never", "partial", "progress", "foreign-progress", "absolute-progress"}) {
+            for (bool legacy : {false,true}) for (bool sse : {false,true}) {
+                if (!sse && QByteArrayView(name).contains("progress")) continue;
+                QTest::newRow(qPrintable(QString::fromUtf8(name)+(legacy ? QStringLiteral("-2025") : QStringLiteral("-2026"))+(sse ? QStringLiteral("-sse") : QStringLiteral("-json")))) << QString::fromUtf8(name) << legacy << sse;
+            }
+        }
+    }
+    void callDeadlines()
+    {
+        QFETCH(QString,behavior); QFETCH(bool,legacy); QFETCH(bool,sse); Server server;
+        server.handler = [&](const Server::Request &request) {
+            if (request.method() != QLatin1String("tools/call")) { server.ordinary(request,legacy,sse); return; }
+            QVERIFY(progressToken(request.body).isString());
+            const auto type = sse ? QByteArray("text/event-stream") : QByteArray("application/json");
+            QVERIFY(request.socket); QVERIFY(request.socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: "+type+"\r\n\r\n") > 0);
+            if (behavior == QLatin1String("never")) return;
+            if (behavior == QLatin1String("partial")) { QVERIFY(request.socket->write(sse ? QByteArray("event: message\ndata: {") : QByteArray("{\"jsonrpc\":")) > 0); return; }
+            auto reply = fixture(legacy ? "legacy-call" : "modern-call");
+            auto final = [request,reply,sse] {
+                if (!request.socket || request.socket->state() != QAbstractSocket::ConnectedState) return;
+                const auto body = json(resultEnvelope(request.id(),reply));
+                if (request.socket->write(sse ? QByteArray("event: message\ndata: ")+body+"\n\n" : body) < 0) request.socket->abort();
+                else request.socket->disconnectFromHost();
+            };
+            if (behavior == QLatin1String("quiet")) { QTimer::singleShot(1000,&server,final); return; }
+            // Progress cases use SSE; JSON-only replies have no notification
+            // channel before their terminal body.
+            const auto notify = [request](QJsonValue token, int value) {
+                if (request.socket && request.socket->state() == QAbstractSocket::ConnectedState && request.socket->write("data: "+json(progressEnvelope(token,value))+"\n\n") < 0) request.socket->abort();
+            };
+            notify(progressToken(request.body),0);
+            auto timer = new QTimer(&server); auto value = std::make_shared<int>(0);
+            connect(timer,&QTimer::timeout,&server,[request,notify,value,behavior] {
+                notify(behavior == QLatin1String("foreign-progress") ? QJsonValue(QStringLiteral("other-request")) : progressToken(request.body),++*value);
+            });
+            timer->start(120); QTimer::singleShot(behavior == QLatin1String("absolute-progress") ? 4000 : 1000,&server,final);
+        };
+        auto options = server.options(); options.limits.idleTimeoutMs = 300; options.limits.callTimeoutMs = 3000;
+        ClientOptions config; config.limits = options.limits; config.version = legacy ? Version::V20251125 : Version::V20260728;
+        McpClient client(std::make_unique<HttpTransport>(options),config); client.open(); QTRY_COMPARE(client.state(),McpClient::Ready);
+        Reply result; int count = 0; QElapsedTimer elapsed; elapsed.start();
+        auto call = client.callTool(QStringLiteral("echo"),{{QStringLiteral("value"),QStringLiteral("hello")}},[&](Reply reply) { result = reply; ++count; });
+        QTRY_COMPARE_WITH_TIMEOUT(count,1,6000);
+        const bool foreign = sse && behavior == QLatin1String("foreign-progress");
+        const bool success = behavior == QLatin1String("quiet") || behavior == QLatin1String("progress");
+        QCOMPARE(result.error.code,success ? Error::None : Error::Timeout);
+        if (success) QVERIFY(elapsed.elapsed() >= 900);
+        else if (behavior == QLatin1String("partial") || foreign) QVERIFY(elapsed.elapsed() < 2500);
+        else QVERIFY(elapsed.elapsed() >= 2800 && elapsed.elapsed() < 5000);
+        QCOMPARE(client.state(),McpClient::Ready); client.close(); QCOMPARE(client.pendingRequests(),0); QCOMPARE(count,1);
+    }
+    void delayedDataHeaders_data()
+    {
+        QTest::addColumn<bool>("legacy"); QTest::addColumn<bool>("resource");
+        for (bool legacy : {false,true}) for (bool resource : {false,true})
+            QTest::newRow(qPrintable(QString(legacy ? QStringLiteral("2025-") : QStringLiteral("2026-"))+(resource ? QStringLiteral("resource") : QStringLiteral("tool")))) << legacy << resource;
+    }
+    void delayedDataHeaders()
+    {
+        QFETCH(bool,legacy); QFETCH(bool,resource); Server server;
+        server.handler = [&](const Server::Request &request) {
+            QTimer::singleShot(1000,&server,[&,request] { server.ordinary(request,legacy,false); });
+        };
+        auto options = server.options(); options.headerTimeoutMs = 300; options.limits.idleTimeoutMs = 300; options.limits.callTimeoutMs = 3000;
+        // Test the short header budget without putting successful discovery or
+        // connection setup on a 300 ms deadline.
+        HttpTransport wire(options); QSignalSpy opened(&wire,&McpTransport::opened),received(&wire,&McpTransport::received),failed(&wire,&McpTransport::failed),rejected(&wire,&McpTransport::requestFailed);
+        wire.open(); QCOMPARE(opened.size(),1);
+        OutboundMessage request; request.id = QStringLiteral("deferred-headers"); request.version = legacy ? Version::V20251125 : Version::V20260728;
+        request.method = resource ? QStringLiteral("resources/read") : QStringLiteral("tools/call");
+        request.name = resource ? QStringLiteral("a2ui://fixture/layout") : QStringLiteral("echo");
+        if (!resource) request.parameterHeaders.insert("Mcp-Param-Value","hello");
+        const QJsonObject parameters = resource ? QJsonObject{{QStringLiteral("uri"),QStringLiteral("a2ui://fixture/layout")}}
+            : QJsonObject{{QStringLiteral("name"),QStringLiteral("echo")},{QStringLiteral("arguments"),QJsonObject{{QStringLiteral("value"),QStringLiteral("hello")}}}};
+        request.object = a2ui::mcp::detail::request(request.id,request.method,a2ui::mcp::detail::params(request.version,parameters,ClientOptions{}.clientInfo));
+        QElapsedTimer elapsed; elapsed.start(); wire.send(request);
+        QTRY_COMPARE_WITH_TIMEOUT(received.size(),1,5000); QVERIFY(elapsed.elapsed() >= 900);
+        QCOMPARE(failed.size(),0); QCOMPARE(rejected.size(),0); QCOMPARE(server.requests.size(),1);
+        const auto response = QJsonDocument::fromJson(received.first()[0].toByteArray()).object();
+        QCOMPARE(response.value(QStringLiteral("id")).toString(),request.id); QVERIFY(response.value(QStringLiteral("result")).isObject());
+        wire.finish(request.id); wire.close();
+    }
+    void delayedControlHeaders_data()
+    {
+        QTest::addColumn<bool>("legacy"); QTest::addColumn<QString>("method");
+        QTest::newRow("discover") << false << QStringLiteral("server/discover");
+        QTest::newRow("initialize") << true << QStringLiteral("initialize");
+        QTest::newRow("opening-tools-2026") << false << QStringLiteral("tools/list");
+        QTest::newRow("opening-tools-2025") << true << QStringLiteral("tools/list");
+        QTest::newRow("initialized-notification") << true << QStringLiteral("notifications/initialized");
+    }
+    void delayedControlHeaders()
+    {
+        QFETCH(bool,legacy); QFETCH(QString,method); Server server;
+        server.handler = [&](const Server::Request &request) {
+            if (request.method() == method) QTimer::singleShot(1000,&server,[&,request] { server.ordinary(request,legacy,false); });
+            else server.ordinary(request,legacy,false);
+        };
+        auto options = server.options(); options.headerTimeoutMs = 300; options.limits.callTimeoutMs = 3000;
+        ClientOptions config; config.version = legacy ? Version::V20251125 : Version::V20260728; config.limits.callTimeoutMs = 3000;
+        McpClient client(std::make_unique<HttpTransport>(options),config); QSignalSpy errors(&client,&McpClient::errorOccurred);
+        client.open(); QTRY_COMPARE(client.state(),McpClient::Failed); QCOMPARE(errors.size(),1);
+        QCOMPARE(observed(errors).code,Error::Timeout); QCOMPARE(observed(errors).message,QStringLiteral("MCP HTTP request timed out"));
+        QCOMPARE(server.count(method),1); QCOMPARE(client.pendingRequests(),0);
     }
     void mandatoryHeaders()
     {

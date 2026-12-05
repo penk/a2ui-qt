@@ -16,6 +16,7 @@
 #include <QTcpServer>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QElapsedTimer>
 using namespace a2ui::mcp;
 namespace {
 class Server : public QTcpServer {
@@ -197,7 +198,7 @@ private slots:
         QCOMPARE(observed(errors).code,mode == 3 ? Error::InvalidMessage : Error::Timeout); QCOMPARE(server.requests.size(),1);
     }
     void postAcceptanceIsNotCompletion_data() {
-        QTest::addColumn<int>("deadline"); QTest::newRow("client-total") << 0; QTest::newRow("transport-total") << 1; QTest::newRow("transport-idle") << 2;
+        QTest::addColumn<int>("deadline"); QTest::newRow("client-total") << 0; QTest::newRow("transport-total") << 1;
     }
     void postAcceptanceIsNotCompletion() {
         QFETCH(int,deadline);
@@ -216,6 +217,43 @@ private slots:
         server.result(pending,fixture("legacy-call"));
         bool done = false; auto resource = client.readResource(QStringLiteral("a2ui://fixture/layout"),[&](Reply reply) { QVERIFY(reply.ok()); done = true; }); QTRY_VERIFY(done);
         QCOMPARE(client.state(),McpClient::Ready); QCOMPARE(callbacks,1); client.close();
+    }
+    void callDeadlines_data()
+    {
+        QTest::addColumn<QString>("behavior");
+        for (const auto name : {"quiet", "never", "partial", "progress", "foreign-progress", "absolute-progress"}) {
+            QTest::newRow(name) << QString::fromUtf8(name);
+        }
+    }
+    void callDeadlines()
+    {
+        QFETCH(QString,behavior); Server server;
+        server.handler = [&](const Server::Request &request) {
+            if (request.method() != QLatin1String("tools/call")) { server.ordinary(request); return; }
+            QVERIFY(progressToken(request.body).isString()); Server::respond(request);
+            if (behavior == QLatin1String("never")) return;
+            if (behavior == QLatin1String("partial")) { Server::write(server.stream,"event: message\ndata: {"); return; }
+            auto final = [&,request] { server.result(request,fixture("legacy-call")); };
+            if (behavior == QLatin1String("quiet")) { QTimer::singleShot(1000,&server,final); return; }
+            const auto notify = [&](QJsonValue token, int value) { Server::write(server.stream,"data: "+json(progressEnvelope(token,value))+"\n\n"); };
+            notify(progressToken(request.body),0);
+            auto timer = new QTimer(&server); auto value = std::make_shared<int>(0);
+            connect(timer,&QTimer::timeout,&server,[request,notify,value,behavior] { notify(behavior == QLatin1String("foreign-progress") ? QJsonValue(QStringLiteral("other-request")) : progressToken(request.body),++*value); });
+            timer->start(120); QTimer::singleShot(behavior == QLatin1String("absolute-progress") ? 4000 : 1000,&server,final);
+        };
+        auto options = server.options(); options.limits.idleTimeoutMs = 300; options.limits.callTimeoutMs = 3000;
+        ClientOptions config; config.limits = options.limits;
+        McpClient client(std::make_unique<HttpTransport>(options),config); client.open(); QTRY_COMPARE(client.state(),McpClient::Ready);
+        Reply result; int count = 0; QElapsedTimer elapsed; elapsed.start();
+        auto call = client.callTool(QStringLiteral("echo"),{{QStringLiteral("value"),QStringLiteral("hello")}},[&](Reply reply) { result = reply; ++count; });
+        QTRY_COMPARE_WITH_TIMEOUT(count,1,6000);
+        const bool success = behavior == QLatin1String("quiet") || behavior == QLatin1String("progress");
+        QCOMPARE(result.error.code,success ? Error::None : Error::Timeout);
+        if (success) QVERIFY(elapsed.elapsed() >= 900);
+        else if (behavior == QLatin1String("partial") || behavior == QLatin1String("foreign-progress")) QVERIFY(elapsed.elapsed() < 2500);
+        else QVERIFY(elapsed.elapsed() >= 2800 && elapsed.elapsed() < 5000);
+        if (behavior == QLatin1String("partial")) QCOMPARE(result.error.message,QStringLiteral("MCP HTTP stream stalled"));
+        client.close(); QCOMPARE(client.pendingRequests(),0); QCOMPARE(count,1);
     }
     void quietStreamHasNoIdleDeadline() {
         Server server; auto options = server.options(); options.limits.idleTimeoutMs = 500;

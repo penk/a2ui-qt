@@ -93,6 +93,25 @@ int main(int argc, char **argv)
         } else if (method == QLatin1String("tools/call")) {
             ++calls;
             const auto arguments = params.value(QStringLiteral("arguments")).toObject();
+            const auto timing = arguments.value(QStringLiteral("timing")).toString();
+            if (!timing.isEmpty()) {
+                const auto token = params.value(QStringLiteral("_meta")).toObject().value(QStringLiteral("progressToken"));
+                const auto progress = [&](QJsonValue selected, int value) {
+                    send({{QStringLiteral("jsonrpc"),QStringLiteral("2.0")},{QStringLiteral("method"),QStringLiteral("notifications/progress")},
+                        {QStringLiteral("params"),QJsonObject{{QStringLiteral("progressToken"),selected},{QStringLiteral("progress"),value}}}});
+                };
+                if (timing == QLatin1String("never")) continue;
+                if (timing == QLatin1String("partial")) { output.write("{\"jsonrpc\":"); output.flush(); continue; }
+                if (timing == QLatin1String("quiet")) QThread::msleep(1000);
+                else {
+                    progress(token,0);
+                    const int steps = timing == QLatin1String("absolute-progress") ? 40 : 10;
+                    for (int step=1;step<=steps;++step) {
+                        QThread::msleep(120);
+                        progress(timing == QLatin1String("foreign-progress") ? QJsonValue(QStringLiteral("other-request")) : token,step);
+                    }
+                }
+            }
             if (arguments.value(QStringLiteral("slow")).toBool()) { pending = id; continue; }
             result = {{QStringLiteral("content"), QJsonArray{QJsonObject{{QStringLiteral("type"), QStringLiteral("text")}, {QStringLiteral("text"), QStringLiteral("✓ 日本語")}}}},
                 {QStringLiteral("structuredContent"), QJsonObject{{QStringLiteral("arguments"), arguments},{QStringLiteral("calls"),calls},

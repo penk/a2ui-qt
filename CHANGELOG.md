@@ -16,6 +16,8 @@
   changing tools or disconnecting leaves other servers' UI work intact. Cache
   space divides equally between registered clients.
 - MCP supports opt-in legacy HTTP+SSE with `HttpOptions::LegacySse` (2025-11-25 only).
+- MCP tool calls use the call timeout while waiting quietly; matching progress
+  keeps the idle deadline alive without extending the call deadline.
 
 ## 0.2.0
 

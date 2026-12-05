@@ -138,6 +138,12 @@ its `text` member contains joined text output, alongside `structuredContent`
 when supplied. Keep the processor and client alive longer than the binding,
 on the same thread. Use a separate processor for an outer A2A connection.
 
+Quiet calls wait up to `Limits::callTimeoutMs`. The idle limit applies to a
+partial response frame or a gap after matching progress; progress never
+extends the call deadline. `HttpOptions::headerTimeoutMs` covers opening and
+control traffic; tool and resource calls use the call deadline while waiting
+for headers too.
+
 For direct host calls, use `callTool()` or `readResource()` after Ready.
 Keep the returned `RequestHandle` until completion; dropping it cancels waiting.
 `decodeResources()` validates and decodes a raw resource reply.

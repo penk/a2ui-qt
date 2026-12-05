@@ -26,3 +26,14 @@ inline QJsonObject errorEnvelope(QJsonValue id, int code)
         {QStringLiteral("error"), QJsonObject{{QStringLiteral("code"), code}, {QStringLiteral("message"), QStringLiteral("fixture error")}}}};
 }
 inline QByteArray json(QJsonObject object) { return QJsonDocument(object).toJson(QJsonDocument::Compact); }
+
+inline QJsonObject progressEnvelope(QJsonValue token, double value)
+{
+    return {{QStringLiteral("jsonrpc"),QStringLiteral("2.0")},
+        {QStringLiteral("method"),QStringLiteral("notifications/progress")},
+        {QStringLiteral("params"),QJsonObject{{QStringLiteral("progressToken"),token},{QStringLiteral("progress"),value}}}};
+}
+inline QJsonValue progressToken(const QJsonObject &request)
+{
+    return request.value(QStringLiteral("params")).toObject().value(QStringLiteral("_meta")).toObject().value(QStringLiteral("progressToken"));
+}

@@ -11,6 +11,7 @@
 #include <QTimer>
 #include <algorithm>
 #include <limits>
+#include <cmath>
 
 namespace a2ui::mcp {
 using namespace detail;
@@ -65,7 +66,7 @@ struct McpClient::Private : std::enable_shared_from_this<Private> {
             for (const auto &id : ledger.ids()) {
                 const auto entry = ledger.find(id);
                 deadline = std::min(deadline, entry->deadline);
-                if (entry->dispatched) deadline = std::min(deadline, entry->idleDeadline);
+                if (entry->idleDeadline) deadline = std::min(deadline, entry->idleDeadline);
             }
         }
         if (!owner || deadline == std::numeric_limits<qint64>::max()) timer->stop();
@@ -163,6 +164,9 @@ struct McpClient::Private : std::enable_shared_from_this<Private> {
         message.version = info.version;
         message.name = parameters.value(method == QLatin1String("resources/read")
                             ? QStringLiteral("uri") : QStringLiteral("name")).toString();
+        auto meta = parameters.value(QStringLiteral("_meta")).toObject();
+        meta.insert(QStringLiteral("progressToken"),QStringLiteral("progress:")+message.id);
+        parameters.insert(QStringLiteral("_meta"),meta);
         message.object = request(message.id, method, params(info.version, parameters, options.clientInfo));
         message.parameterHeaders = std::move(headers);
         if (admission) {
@@ -208,7 +212,6 @@ struct McpClient::Private : std::enable_shared_from_this<Private> {
                 if (!allowed) { settle(id,{{},cancelledError()}); continue; }
             }
             entry->dispatched = true;
-            entry->idleDeadline = clock.elapsed() + options.limits.idleTimeoutMs;
             // Copy before send: a synchronous transport error can remove entry.
             const auto message = entry->message;
             transport->send(message);
@@ -308,6 +311,30 @@ struct McpClient::Private : std::enable_shared_from_this<Private> {
         });
         pump();
     }
+    bool expired(const Ledger::Entry &entry, qint64 now) const
+    { return now >= entry.deadline || (entry.idleDeadline && now >= entry.idleDeadline); }
+    void progress(const QJsonObject &parameters, const QString &exchange)
+    {
+        const auto token = parameters.value(QStringLiteral("progressToken"));
+        if (!token.isString() || !token.toString().startsWith(QLatin1String("progress:"))) return;
+        const auto id = token.toString().mid(9);
+        auto entry = ledger.find(id);
+        if (!entry || !entry->dispatched || (!exchange.isEmpty() && exchange != id)) return;
+        const auto now = clock.elapsed();
+        if (expired(*entry,now)) { cancel(id,{Error::Timeout,QStringLiteral("MCP request timed out")}); return; }
+        const auto value = parameters.value(QStringLiteral("progress"));
+        const auto total = parameters.value(QStringLiteral("total"));
+        if (!value.isDouble() || !std::isfinite(value.toDouble()) || value.toDouble() < 0
+            || value.toDouble() <= entry->progress
+            || (!total.isUndefined() && (!total.isDouble() || !std::isfinite(total.toDouble()) || total.toDouble() < value.toDouble()))) return;
+        // At most ten accepted updates per second per live request. Ignored
+        // updates neither refresh idle time nor extend the absolute deadline.
+        if (entry->lastProgress >= 0 && now-entry->lastProgress < 100) return;
+        entry->progress = value.toDouble();
+        entry->lastProgress = now;
+        entry->idleDeadline = now+options.limits.idleTimeoutMs;
+        arm();
+    }
     void receive(QByteArray json, QString exchange)
     {
         Message message;
@@ -327,6 +354,8 @@ struct McpClient::Private : std::enable_shared_from_this<Private> {
             return;
         }
         if (message.kind == Message::Notification) {
+            // Progress only refreshes the matching live request's idle deadline.
+            if (message.method == QLatin1String("notifications/progress")) { progress(message.params,exchange); return; }
             // Notifications never execute code, satisfy a request or mutate UI.
             if (info.version == Version::V20251125 && message.method == QLatin1String("notifications/resources/updated")) {
                 const auto uri = message.params.value(QStringLiteral("uri"));
@@ -352,6 +381,7 @@ struct McpClient::Private : std::enable_shared_from_this<Private> {
         if (!entry || !entry->dispatched) {
             fail({Error::InvalidMessage, QStringLiteral("Unknown or duplicate response id")}); return;
         }
+        if (expired(*entry,clock.elapsed())) { cancel(id,{Error::Timeout,QStringLiteral("MCP request timed out")}); return; }
         if (message.error.remoteCode == -32020) {
             fail({Error::HeaderMismatch, QStringLiteral("Server rejected mirrored headers"), -32020}); return;
         }
@@ -366,7 +396,7 @@ struct McpClient::Private : std::enable_shared_from_this<Private> {
         }
         for (const auto &id : ledger.ids()) {
             const auto entry = ledger.find(id);
-            if (entry && (now >= entry->deadline || (entry->dispatched && now >= entry->idleDeadline))) {
+            if (entry && expired(*entry,now)) {
                 // Discovery probe timeout allows the single stdio fallback.
                 cancel(id, {Error::Timeout, QStringLiteral("MCP request timed out")});
                 if (!alive(epoch)) break;
