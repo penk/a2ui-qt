@@ -211,7 +211,7 @@ void CodecTest::cardNegotiation()
     caps.insert(QStringLiteral("extensions"), QJsonArray{object(R"({"uri":"https://a2ui.org/a2a-extension/a2ui/v0.9"})")}); json.insert(QStringLiteral("capabilities"), caps);
     QVERIFY(!decodeCard(QJsonDocument(json).toJson()).a2ui);
     caps.insert(QStringLiteral("streaming"), false); json.insert(QStringLiteral("capabilities"), caps);
-    QVERIFY(fails([&] { decodeCard(QJsonDocument(json).toJson()); }, Error::UnsupportedBinding));
+    QVERIFY(fails([&] { decodeCard(QJsonDocument(json).toJson()); }, Error::UnsupportedStreaming));
 }
 void CodecTest::modernCards()
 {

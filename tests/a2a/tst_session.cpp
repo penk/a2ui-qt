@@ -1125,6 +1125,26 @@ private slots:
     void versionErrorNeverResends();
     void requiredExtensionOnTextAndControl();
     void authRequiredOpenStream();
+    void nonStreamingCardReason()
+    {
+        Server server;
+        server.handler = [&](const Server::Request &r) {
+            auto card = object(R"({"protocolVersion":"0.3.0","preferredTransport":"JSONRPC","capabilities":{"streaming":false}})");
+            card.insert(QStringLiteral("url"), server.url(QStringLiteral("/rpc")).toString());
+            Server::respond(r, json(card));
+        };
+        MessageProcessor processor;
+        A2aSession session(processor, server.options());
+        QSignalSpy failure(&session, &A2aSession::failure);
+        session.open();
+        QTRY_COMPARE(session.state(), A2aSession::Failed);
+        QCOMPARE(failure.size(), 1);
+        QCOMPARE(failure.at(0).at(1).value<A2aSession::Layer>(), A2aSession::Binding);
+        QCOMPARE(failure.at(0).at(2).toInt(), int(Error::UnsupportedStreaming));
+        QCOMPARE(failure.at(0).at(3).toString(), QStringLiteral("Agent does not support streaming"));
+        QCOMPARE(server.requests.size(), 1);
+        session.close();
+    }
     void closeRevokesAndReopen()
     {
         Server server; server.handler = [&](const Server::Request &r) {

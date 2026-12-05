@@ -527,7 +527,7 @@ void UpstreamTest::kanban()
     const auto refusal = errors(outer);
     QCOMPARE(refusal.size(), 1);
     QCOMPARE(refusal.at(0).toString(),
-        QStringLiteral("Unsupported A2A binding or security policy; REST and gRPC are not supported"));
+        QStringLiteral("Agent does not support streaming"));
     QVERIFY(!outer.surface());
     QVERIFY(!agent.out.contains("POST ")); // Refused at card discovery, before any turn.
     QTRY_VERIFY_WITH_TIMEOUT(sidecar.surface(), 15000);

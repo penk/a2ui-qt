@@ -43,7 +43,7 @@ private:
     std::deque<QByteArray> m_values;
     qsizetype m_bytes = 0;
 };
-enum class Error { Malformed, Limit, UnsupportedVersion, UnsupportedBinding, UnsupportedExtension, IdentityConflict };
+enum class Error { Malformed, Limit, UnsupportedVersion, UnsupportedBinding, UnsupportedExtension, IdentityConflict, UnsupportedStreaming };
 class A2UIA2A_EXPORT CodecError : public std::runtime_error {
 public:
     explicit CodecError(Error code);

@@ -610,6 +610,7 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
             if (r->httpStatus >= 400) fault(r, Http, r->httpStatus, QStringLiteral("HTTP request refused"));
             else fault(r, Binding, int(error.code()), error.code() == Error::UnsupportedBinding
                 ? QStringLiteral("Unsupported A2A binding or security policy; REST and gRPC are not supported")
+                : error.code() == Error::UnsupportedStreaming ? QStringLiteral("Agent does not support streaming")
                 : error.code() == Error::UnsupportedVersion ? QStringLiteral("No supported A2A protocol version")
                 : error.code() == Error::UnsupportedExtension ? QStringLiteral("Unsupported required A2A extension")
                 : QStringLiteral("Invalid or oversized response"));

@@ -345,7 +345,7 @@ AgentCard decodeCard(QByteArrayView bytes, Limits limits,
     require(selected, Error::UnsupportedBinding);
     const auto capabilities = card.value(QStringLiteral("capabilities")); require(capabilities.isObject());
     const auto caps = capabilities.toObject();
-    require(caps.value(QStringLiteral("streaming")) == QJsonValue(true), Error::UnsupportedBinding);
+    require(caps.value(QStringLiteral("streaming")) == QJsonValue(true), Error::UnsupportedStreaming);
     if (caps.contains(QStringLiteral("extensions"))) {
         const auto extensions = caps.value(QStringLiteral("extensions")); require(extensions.isArray());
         require(extensions.toArray().size() <= limits.listItems, Error::Limit);
