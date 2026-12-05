@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "codec.h"
+#include "schema.h"
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QStringDecoder>
@@ -305,7 +306,10 @@ Error tool(const QJsonValue &value, Version version, const Limits &limits, Compi
     model.raw = object;
     QSet<QByteArray> seen;
     QString error;
-    const auto schema = prepareSchema(model.inputSchema, {}, true, compiled.headers, seen, error);
+    QJsonValue normalized;
+    error = normalizeToolSchema(model.inputSchema, limits, normalized);
+    if (!error.isEmpty()) { model.disabledReason = QStringLiteral("Input schema: ") + error; return {}; }
+    const auto schema = prepareSchema(normalized, {}, true, compiled.headers, seen, error);
     if (version == Version::V20251125) compiled.headers.clear();
     if (!error.isEmpty()) {
         model.disabledReason = error;
@@ -323,7 +327,10 @@ Error tool(const QJsonValue &value, Version version, const Limits &limits, Compi
                 return {};
             }
             // Header annotations belong only to input properties.
-            compiled.output = validator.compile(model.outputSchema, registry);
+            QJsonValue normalizedOutput;
+            const auto error = normalizeToolSchema(model.outputSchema, limits, normalizedOutput);
+            if (!error.isEmpty()) { model.disabledReason = QStringLiteral("Output schema: ") + error; return {}; }
+            compiled.output = validator.compile(normalizedOutput, registry);
         }
         model.enabled = true;
     } catch (const A2uiError &) {

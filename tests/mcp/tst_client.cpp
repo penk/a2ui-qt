@@ -41,6 +41,19 @@ private slots:
     {
         QCOMPARE(ClientOptions().clientInfo.value(QStringLiteral("version")).toString(),QStringLiteral(A2UI_MCP_TEST_VERSION));
     }
+    void schemaFailureDisablesOnlyItsTool()
+    {
+        auto transport=std::make_unique<FakeTransport>();auto wire=transport.get();McpClient client(std::move(transport));
+        QSignalSpy errors(&client,&McpClient::errorOccurred);client.open();wire->result(fixture("modern-discover"));
+        auto list=fixture("modern-tools");auto good=list.value(QStringLiteral("tools")).toArray()[0].toObject();
+        auto schema=good.value(QStringLiteral("inputSchema")).toObject();schema.insert(QStringLiteral("$schema"),QStringLiteral("http://json-schema.org/draft-07/schema#"));good.insert(QStringLiteral("inputSchema"),schema);
+        auto bad=good;bad.insert(QStringLiteral("name"),QStringLiteral("disabled"));schema.insert(QStringLiteral("$schema"),QStringLiteral("unsupported"));bad.insert(QStringLiteral("inputSchema"),schema);
+        list.insert(QStringLiteral("tools"),QJsonArray{bad,good});wire->result(list);
+        QCOMPARE(client.state(),McpClient::Ready);QCOMPARE(client.tools().size(),2);
+        QVERIFY(!client.tools()[0].enabled);QVERIFY(client.tools()[0].disabledReason.contains(QStringLiteral("dialect")));QVERIFY(client.tools()[1].enabled);
+        bool done=false;const auto sent=wire->sent.size();auto call=client.callTool(QStringLiteral("disabled"),{},[&](Reply reply){QCOMPARE(reply.error.code,Error::UnsupportedSchema);done=true;});
+        QTRY_VERIFY(done);QCOMPARE(wire->sent.size(),sent);QCOMPARE(client.state(),McpClient::Ready);QVERIFY(errors.isEmpty());QCOMPARE(client.pendingRequests(),0);client.close();
+    }
     void idleClientHasNoActiveTimer()
     {
         auto transport = std::make_unique<FakeTransport>(); auto wire = transport.get();

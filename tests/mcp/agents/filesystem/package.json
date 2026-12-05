@@ -1,0 +1,8 @@
+{
+  "name": "a2ui-qt-mcp-filesystem-test-peer",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {"node":"22.16.0", "npm":"10.9.2"},
+  "dependencies": {"@modelcontextprotocol/server-filesystem":"2026.8.31"}
+}

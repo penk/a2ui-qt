@@ -58,9 +58,9 @@ Both tests carry the opt-in `mcp-live` label.
 
 TS v2 explicitly serves or rejects the older wire. Its client explicitly pins
 modern mode or selects legacy mode and checks `getNegotiatedProtocolVersion()`.
-The Qt rows check the negotiated version too. The TS fixtures declare 2020-12
-for their simple tool schemas; SDK v1 otherwise advertises draft-07, outside
-the client's supported schema profile. Python v2 may return JSON in SSE mode
+The Qt rows check the negotiated version too. TS v1 keeps the SDK's default draft-07
+tool schemas; TS v2 declares 2020-12. The client translates supported draft-07
+constructs before Core validation. Python v2 may return JSON in SSE mode
 when a handler emits nothing. Its SSE fixture sends progress during `show`;
 the test checks an actual `text/event-stream` response. Quiet calls still test
 a wait longer than the configured idle and HTTP header limits.
@@ -86,3 +86,10 @@ legacy GET stream. Partial events stay in the raw build output; the sanitizer
 omits the legacy endpoint event from decoder inputs. `sources.json` binds fixtures to package
 locks and source hashes. Authored golden cases and adversarial mutations live
 outside `fixtures/sdk` and are labelled separately in the tests.
+
+The preparation also installs the unchanged
+`@modelcontextprotocol/server-filesystem==2026.8.31` using its committed npm
+integrity lock. The package omits its named LICENSE file; preparation fetches
+the hash-pinned license from its published source revision (MIT/Apache-2.0
+transition) and writes it outside the repository. Its live test only lists tools against a fresh temporary root;
+it does not exercise the filesystem UI sample or its catalog functions.

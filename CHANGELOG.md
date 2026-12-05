@@ -21,6 +21,8 @@
 - The viewer connects to MCP servers with explicit tool grants, a read-only
   startup call and a separate session alongside A2A. A pinned stdio form sample
   demonstrates a button that writes a tool result into its data model.
+- MCP accepts translatable draft-07 tool schemas; unsupported constructs disable
+  the affected tool while Core retains its 2020-12 schema profile.
 
 ## 0.2.0
 

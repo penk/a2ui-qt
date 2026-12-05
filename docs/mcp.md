@@ -138,6 +138,8 @@ its `text` member contains joined text output, alongside `structuredContent`
 when supplied. Keep the processor and client alive longer than the binding,
 on the same thread. Use a separate processor for an outer A2A connection.
 
+Tool schemas may declare draft-07 or 2020-12; Mcp translates supported draft-07 constructs exactly before compilation and disables tools whose schemas it cannot preserve.
+
 Quiet calls wait up to `Limits::callTimeoutMs`. The idle limit applies to a
 partial response frame or a gap after matching progress; progress never
 extends the call deadline. `HttpOptions::headerTimeoutMs` covers opening and

@@ -12,6 +12,7 @@
 #include <QNetworkReply>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QTemporaryDir>
 #include <QScopeGuard>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -227,6 +228,33 @@ private slots:
         for (auto it = files.begin(); it != files.end(); ++it)
             QCOMPARE(hashFile(peers + QLatin1Char('/') + it.key()), it.value().toString().toLatin1());
         QVERIFY(QDir().mkpath(results));
+    }
+    void filesystemSchemas()
+    {
+        QTemporaryDir root; QVERIFY(root.isValid());
+        const auto package = peers + QStringLiteral("/filesystem/node_modules/@modelcontextprotocol/server-filesystem");
+        QCOMPARE(objectFile(package+QStringLiteral("/package.json")).value(QStringLiteral("version")).toString(),QStringLiteral("2026.8.31"));
+        StdioOptions options; options.program=node;
+        options.arguments={package+QStringLiteral("/dist/index.js"),QFileInfo(root.path()).canonicalFilePath()};
+        options.workingDirectory=QFileInfo(root.path()).canonicalFilePath();
+        auto transport=std::make_unique<StdioTransport>(options);auto wire=transport.get();
+        McpClient client(std::move(transport));QSignalSpy errors(&client,&McpClient::errorOccurred);
+        client.open();QTRY_COMPARE_WITH_TIMEOUT(client.state(),McpClient::Ready,15000);
+        QCOMPARE(client.serverInfo().version,Version::V20251125);QCOMPARE(client.tools().size(),14);
+        int enabled=0;QJsonArray tools;
+        for(const auto &tool:client.tools()) {
+            QVERIFY2(tool.enabled,qPrintable(tool.name+QStringLiteral(": ")+tool.disabledReason));++enabled;
+            QCOMPARE(tool.inputSchema.value(QStringLiteral("$schema")).toString(),QStringLiteral("http://json-schema.org/draft-07/schema#"));
+            tools.append(tool.name);
+        }
+        QCOMPARE(client.pendingRequests(),0);client.close();QTRY_COMPARE_WITH_TIMEOUT(wire->processId(),0,10000);
+        QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);QVERIFY(errors.isEmpty());
+        QCOMPARE(QDir(root.path()).entryList(QDir::AllEntries|QDir::NoDotAndDotDot).size(),0);
+        const QJsonObject result{{QStringLiteral("package"),QStringLiteral("@modelcontextprotocol/server-filesystem")},
+            {QStringLiteral("version"),QStringLiteral("2026.8.31")},{QStringLiteral("wire"),QStringLiteral("2025-11-25")},
+            {QStringLiteral("total"),tools.size()},{QStringLiteral("enabled"),enabled},{QStringLiteral("tools"),tools},
+            {QStringLiteral("toolCalls"),0},{QStringLiteral("pending"),client.pendingRequests()}};
+        writeJson(results+QStringLiteral("/filesystem.json"),result);qInfo().noquote()<<QJsonDocument(result).toJson(QJsonDocument::Compact);
     }
     void matrix_data()
     {

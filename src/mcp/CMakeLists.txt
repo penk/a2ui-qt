@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Network)
-add_library(A2uiMcp types.cpp types.h codec.cpp codec.h ledger.cpp ledger.h
+add_library(A2uiMcp schema.cpp schema.h types.cpp types.h codec.cpp codec.h ledger.cpp ledger.h
     mcptransport.h mcpclient.cpp mcpclient.h
     mcpuibinding.cpp mcpuibinding.h bindingaccess.h nativefunctions.cpp nativefunctions.h
     framing.cpp framing.h stdiotransport.cpp stdiotransport.h stdioaccess.h

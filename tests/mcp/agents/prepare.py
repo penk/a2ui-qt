@@ -124,7 +124,7 @@ print(json.dumps({'python':platform.python_version(),'packages':[{'name':d.metad
         run(uv, '--no-config', 'pip', 'check', '--python', interpreter, env=env)
         (destination/(label+'-manifest.json')).write_text(output(interpreter, '-I', '-c', inventory, env=env)+'\n')
     (destination/'builder-manifest.json').write_text(output(builder/'bin/python', '-I', '-c', inventory, env=env)+'\n')
-    for label in ('ts-v1', 'ts-v2'):
+    for label in ('ts-v1', 'ts-v2', 'filesystem'):
         js = destination/label
         js.mkdir()
         for name in ('package.json', 'package-lock.json'):
@@ -134,11 +134,21 @@ print(json.dumps({'python':platform.python_version(),'packages':[{'name':d.metad
             if key and (not package.get('integrity') or not package.get('resolved', '').startswith('https://registry.npmjs.org/')):
                 raise RuntimeError('npm package lacks pinned registry integrity: '+key)
         run(npm, 'ci', '--ignore-scripts', '--no-audit', '--no-fund', env=env, cwd=js)
-        for name in ('server.ts', 'client.ts', 'tsconfig.json'):
-            shutil.copyfile(ROOT/label/name, js/name)
-        shutil.copyfile(ROOT/'peer_common.ts', js/'peer_common.ts')
-        run(node, js/'node_modules/typescript/bin/tsc', '--project', js/'tsconfig.json', env=env)
+        if label != 'filesystem':
+            for name in ('server.ts', 'client.ts', 'tsconfig.json'):
+                shutil.copyfile(ROOT/label/name, js/name)
+            shutil.copyfile(ROOT/'peer_common.ts', js/'peer_common.ts')
+            run(node, js/'node_modules/typescript/bin/tsc', '--project', js/'tsconfig.json', env=env)
         (destination/(label+'-manifest.json')).write_text(output(npm, 'ls', '--all', '--json', env=env, cwd=js)+'\n')
+        if label == 'filesystem':
+            license = json.loads((ROOT/'filesystem/license.json').read_text())
+            with urllib.request.urlopen(license['url'], timeout=60) as response:
+                text = response.read(1024*1024)
+            target = destination/'filesystem-LICENSE'
+            target.write_bytes(text)
+            if digest(target) != license['sha256']:
+                raise RuntimeError('Frozen filesystem source license SHA-256 mismatch')
+            (destination/'filesystem-license.json').write_text(json.dumps(license,indent=2)+'\n')
     for name in ('python_server.py', 'payload.json'):
         shutil.copyfile(ROOT/name, destination/name)
     manifest = {'source':PINS['a2ui'], 'runtimes':{name:actual for name,actual,_ in expected},
@@ -146,7 +156,7 @@ print(json.dumps({'python':platform.python_version(),'packages':[{'name':d.metad
                 'wheels':{p.name:digest(p) for p in packages},
                 'locks':{str(p.relative_to(ROOT)):digest(p) for p in ROOT.rglob('*') if p.is_file() and (p.suffix=='.lock' or p.name=='package-lock.json')},
                 'fixtures':{str(p.relative_to(source)):digest(p) for p in (source/'samples/community/mcp').rglob('*') if p.is_file()},
-                'preparedFiles':{str(p.relative_to(destination)):digest(p) for p in [destination/'python_server.py',destination/'payload.json',*sorted(destination.glob('ts-*/dist/*.js'))]},
+                'preparedFiles':{str(p.relative_to(destination)):digest(p) for p in [destination/'python_server.py',destination/'payload.json',*sorted(destination.glob('ts-*/dist/*.js')),destination/'filesystem/node_modules/@modelcontextprotocol/server-filesystem/dist/index.js',destination/'filesystem/node_modules/@modelcontextprotocol/server-filesystem/package.json',destination/'filesystem-LICENSE',destination/'filesystem-license.json']},
                 'peerFiles':{str(p.relative_to(ROOT)):digest(p) for p in ROOT.rglob('*') if p.is_file() and p.suffix in ('.py','.json','.ts')}}
     (destination/'build-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
     print(f'-DA2UI_MCP_LIVE_TESTS=ON -DA2UI_MCP_PEERS={destination} -DA2UI_MCP_NODE={node}')

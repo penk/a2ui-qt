@@ -35,10 +35,10 @@ export function configure(server: any, actualWire: () => string, abortSignal: (c
     server.registerResource('unused', payload.descriptorUri, { mimeType: payload.mimeType }, async () => {
         record('resource_read', { uri: payload.descriptorUri }); throw new Error('Result metadata must override descriptor URI');
     });
-    // These simple schemas deliberately declare 2020-12. SDK v1 otherwise
-    // advertises draft-07, outside the client's closed schema profile.
+    // Exercise SDK v1's default draft-07 output. SDK v2 declares 2020-12.
     for (const name of ['show', 'error', 'denied', 'delay', 'slow']) {
-        server.registerTool(name, { inputSchema: z.object({ n: z.number().int() }).meta({ '$schema': 'https://json-schema.org/draft/2020-12/schema' }),
+        server.registerTool(name, { inputSchema: options.sdk === '1.30.1' ? z.object({ n: z.number().int() })
+                : z.object({ n: z.number().int() }).meta({ '$schema': 'https://json-schema.org/draft/2020-12/schema' }),
             ...(name === 'show' ? { _meta: { ui: { resourceUri: payload.descriptorUri } } } : {}) },
         async ({ n }: { n: number }, context: any) => {
             const wire = actualWire();
