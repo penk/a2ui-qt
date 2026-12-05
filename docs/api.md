@@ -1357,7 +1357,8 @@ No automatic reconnect is performed.
 ## A2A
 
 Header: `a2a/a2asession.h`, optional component `A2ui::A2a`. See [A2A](a2a.md)
-for the protocol, security and limits. A2A 0.3 and 1.0 use JSON-RPC and SSE.
+for the protocol, security and limits. A2A 0.3 and 1.0 use JSON-RPC, with
+SSE when the card advertises streaming.
 The session selects a compatible interface automatically in card order;
 `Options` has no version override. The choice stays fixed until close/reopen.
 
@@ -1387,7 +1388,8 @@ States are `Closed`, `Discovering`, `Ready`, `Streaming`, `InputRequired`,
 `Incomplete` and `RequestFailed`. Failure layers are `Network`, `Http`,
 `JsonRpc`, `Task`, `Binding` and `Core`. HTTP and JSON-RPC failures carry their
 own codes; other codes are local. On both wires, clean EOF at input-required
-reports `NeedsInput`; EOF while working reports `Incomplete`. A 1.0
+reports `NeedsInput`; streaming EOF while working reports `Incomplete`.
+Non-streaming working tasks are polled until settlement or the original deadline. A 1.0
 auth-required state reports `NeedsAuth` even if the stream remains open.
 Close and reopen with credentials to continue.
 
@@ -1399,7 +1401,11 @@ item. Neither changes the turn's outcome.
 (false), `approvedInlineCatalogs`, an optional
 `std::function<QByteArray(const QUrl &origin)> bearerToken`, `SessionLimits`,
 an optional `HttpProxy { QString host; quint16 port; } httpProxy`, and
-`headerTimeoutMs`, `idleTimeoutMs` and `totalTimeoutMs`. The token callback
+`headerTimeoutMs`, `idleTimeoutMs` and `totalTimeoutMs`.
+`messageMode` defaults to `Options::Automatic`: a true streaming capability
+selects streaming; false or omitted selects send. `Options::Streaming` and
+`Options::NonStreaming` override that choice for all session messages.
+The token callback
 must not throw, but may close or delete the session. It may return an empty
 token unless the card requires bearer authentication. `SessionLimits` holds the
 size, queue and ID limits listed in [A2A](a2a.md); the other limits are fixed.

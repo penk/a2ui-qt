@@ -1,7 +1,7 @@
 # A2A
 
 `A2ui::A2a` connects a `MessageProcessor` to an agent over
-[A2A](https://a2a-protocol.org) 0.3 or 1.0 JSON-RPC and SSE. Build with `-DA2UI_WITH_A2A=ON` and link
+[A2A](https://a2a-protocol.org) 0.3 or 1.0 JSON-RPC, with optional SSE streaming. Build with `-DA2UI_WITH_A2A=ON` and link
 `A2ui::A2a`. It needs Qt Network.
 
 ## Viewer
@@ -12,6 +12,8 @@
 
 `--a2a` takes the agent card URL or the agent's origin. `--a2a-loopback`
 allows plain HTTP to this machine. `A2UI_A2A_BEARER_TOKEN` sets a bearer token.
+The viewer allows 4 MiB JSON task snapshots, matching its stream-event limit;
+the SDK default for JSON replies remains 1 MiB.
 
 Agents don't have to list the A2UI extension in their card, and upstream's
 restaurant finder doesn't. The session only offers UI to agents that do,
@@ -64,6 +66,12 @@ protocol. Every candidate must meet the endpoint and security rules below.
 The selected version, endpoint and optional 1.0 tenant stay fixed until the
 conversation closes. There is no version override or automatic send retry.
 
+With `Options::messageMode = Options::Automatic` (the default), a card with
+`capabilities.streaming: true` selects `message/stream` on 0.3 or
+`SendStreamingMessage` on 1.0. False or omitted selects `message/send` or
+`SendMessage`. Hosts can force `Options::Streaming` or `Options::NonStreaming`.
+The selection also applies to actions and function responses, until close.
+
 `sendText()` queues a
 message and returns its ID, or an empty string if it can't be sent. Messages
 go out one at a time. `turnFinished()` reports how each one ended.
@@ -73,7 +81,8 @@ If the agent asks a question, the state is `InputRequired` and
 sending stops; close and open a new conversation with credentials.
 
 User actions and function calls are sent on separate requests, so they can go
-out while a reply is still streaming. Only the main reply changes the UI.
+out while a reply is still streaming. Only the main reply changes the UI. The public `Streaming` state also means
+a non-streaming send or its task polling is in progress.
 
 `sendText(text, false)` sends a message without offering UI. Once a
 conversation has offered UI, the agent keeps getting data model updates.
@@ -90,6 +99,22 @@ end a turn. A clean EOF at input-required produces `NeedsInput`, including
 0.3 compatibility adapters that send `final:false`; EOF while submitted or
 working interrupts the turn. On 1.0, auth-required ends the turn even if the
 agent keeps its stream open. Authentication still requires close/reopen.
+
+A non-streaming Message completes the turn. Task snapshots apply history,
+artifacts, then the status message through the same part validation as streams.
+Message and artifact IDs have separate identity records: repeated prefixes are
+ignored, appended parts are processed once, and changing a prior part fails the
+conversation. User echoes are ignored. Input-required and auth-required return
+to the same session states as streaming.
+
+Submitted or working tasks are read with `tasks/get` / `GetTask`, after 250 ms,
+then 500 ms, 1 s and at most 2 s between polls. The original total deadline
+continues across polls, with at most 128 polls and the same aggregate exchange
+byte limit. Polls use the original endpoint, credentials and security policy.
+A send is never retried. Non-streaming sends request a non-blocking task so
+renderer function responses can arrive while a task is working. Quiet sends
+wait for the total deadline; their idle limit applies after response bytes start.
+Header deadlines still cover discovery, polling and control traffic.
 
 `cancelTask()` asks the agent to cancel. `close()` ends the conversation
 locally, revokes pending function calls and removes the agent's surfaces.
@@ -159,8 +184,8 @@ data part.
 
 ## Compatibility
 
-Supported: A2A 0.3 JSON-RPC with `message/stream`, `tasks/get` and
-`tasks/cancel`, and A2A 1.0 JSON-RPC with `SendStreamingMessage`, `GetTask` and
+Supported: A2A 0.3 JSON-RPC with `message/send`, `message/stream`, `tasks/get` and
+`tasks/cancel`, and A2A 1.0 JSON-RPC with `SendMessage`, `SendStreamingMessage`, `GetTask` and
 `CancelTask`. Both support A2UI 1.0, text-only agents, input-required and
 function calls in both directions. Cancellation requests don't guarantee that
 the task will cancel.
@@ -175,11 +200,11 @@ A2UI payloads still have to contain an envelope object or a list of envelopes.
 Both SDKs' numeric representations can round integers beyond 2^53 before
 sending them. The client can't recover precision that an SDK has already lost.
 
-Not supported: nonstreaming `message/send` / `SendMessage`, REST, gRPC, files,
+Not supported: REST, gRPC, files,
 push notifications, signed or extended agent cards, automatic resubscription,
 or restoring UI after a reconnect. REST/gRPC-only cards fail discovery.
-Artifacts and task history are ignored; UI delivered only in artifacts won't
-render.
+Streaming artifact events and initial stream-task history remain ignored.
+Non-streaming task snapshots support history and artifacts as described above.
 
 Interop tests use a2a-sdk 1.4.0 and @a2a-js/sdk 1.3.0 executors on their native
 1.0 and 0.3 compatibility routes. The Python executor also uses the public

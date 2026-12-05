@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <array>
 #include <deque>
+#include <limits>
 
 namespace a2ui::a2a {
 namespace {
@@ -90,7 +91,12 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
         QString id = uuid();
         QPointer<QNetworkReply> reply;
         QPointer<QTimer> timer;
-        QElapsedTimer elapsed, idle;
+        QElapsedTimer elapsed, idle, responseElapsed;
+        bool nonStreaming = false, pollRequest = false, pollScheduled = false;
+        int polls = 0, pollDelay = 250;
+        qint64 nextPoll = 0;
+        quint64 exchange = 0;
+        qsizetype exchangeBytes = 0, sentBytes = 0;
         bool headers = false, sse = false, finished = false, settled = false, scheduled = false, pumping = false;
         bool final = false, parsed = false, reportedUnrequestedUi = false;
         qsizetype received = 0;
@@ -128,7 +134,8 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
         if (!p.model().surfaceIds().isEmpty()) throw A2uiStateError(QStringLiteral("A2A requires an empty processor"));
         try { PendingQueue validate(limits); }
         catch (const CodecError &) { throw A2uiStateError(QStringLiteral("Invalid A2A limits")); }
-        if (options.headerTimeoutMs <= 0 || options.idleTimeoutMs <= 0 || options.totalTimeoutMs <= 0)
+        if (options.headerTimeoutMs <= 0 || options.idleTimeoutMs <= 0 || options.totalTimeoutMs <= 0
+            || (options.messageMode != Options::Automatic && options.messageMode != Options::Streaming && options.messageMode != Options::NonStreaming))
             throw A2uiStateError(QStringLiteral("Invalid A2A timeout"));
         peer = std::make_shared<detail::PeerLifetime>(p, o);
         network = new QNetworkAccessManager(&o);
@@ -222,7 +229,7 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
         QString failedTurn;
         for (const auto &r : oldRequests) if (r && !r->output.turn.isEmpty()) {
             failedTurn = r->output.turn;
-            turns.append({r->output.turn, r->reply ? Incomplete : RequestFailed});
+            turns.append({r->output.turn, r->elapsed.isValid() ? Incomplete : RequestFailed});
         }
         for (const auto &out : oldQueue) if (!out.turn.isEmpty()) turns.append({out.turn, RequestFailed});
         // Clear correlations before abort or any application notification.
@@ -286,16 +293,47 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
             self->start(std::move(out));
         });
     }
+    bool expired(const std::shared_ptr<Request> &r) const
+    {
+        if (!r->elapsed.isValid()) return false;
+        return r->elapsed.elapsed() >= options.totalTimeoutMs
+            || (!r->pollScheduled && ((!r->headers && (!r->nonStreaming || r->pollRequest)
+                    && r->responseElapsed.elapsed() >= options.headerTimeoutMs)
+                || ((!r->nonStreaming || r->received > 0) && r->idle.elapsed() >= options.idleTimeoutMs)));
+    }
+    void arm(std::shared_ptr<Request> r)
+    {
+        if (!current(r) || !r->timer || !r->elapsed.isValid()) return;
+        qint64 wait = options.totalTimeoutMs-r->elapsed.elapsed();
+        if (r->pollScheduled) wait = qMin(wait,r->nextPoll-r->elapsed.elapsed());
+        else {
+            if (!r->headers && (!r->nonStreaming || r->pollRequest))
+                wait = qMin(wait,options.headerTimeoutMs-r->responseElapsed.elapsed());
+            if (!r->nonStreaming || r->received > 0)
+                wait = qMin(wait,options.idleTimeoutMs-r->idle.elapsed());
+        }
+        r->timer->start(int(std::clamp<qint64>(wait,1,std::numeric_limits<int>::max())));
+    }
     bool checkDeadlines()
     {
         const auto requests = active;
-        for (const auto &r : requests) if (r && current(r) && r->elapsed.isValid()) {
-            if ((!r->headers && r->elapsed.elapsed() >= options.headerTimeoutMs)
-                || r->idle.elapsed() >= options.idleTimeoutMs || r->elapsed.elapsed() >= options.totalTimeoutMs) {
-                fault(r, Network, int(QNetworkReply::TimeoutError), QStringLiteral("Request timed out")); return false;
-            }
+        for (const auto &r : requests) if (r && current(r) && expired(r)) {
+            fault(r, Network, int(QNetworkReply::TimeoutError), QStringLiteral("Request timed out")); return false;
         }
         return true;
+    }
+    void poll(std::shared_ptr<Request> r)
+    {
+        if (!current(r)) return;
+        if (r->polls >= 128) { fault(r,Binding,int(Error::Limit),QStringLiteral("Task poll limit exceeded")); return; }
+        if (r->reply) {
+            QObject::disconnect(r->reply,nullptr,owner,nullptr);
+            r->reply->abort(); r->reply->deleteLater(); r->reply.clear();
+        }
+        r->pollScheduled = true;
+        r->nextPoll = r->elapsed.elapsed()+r->pollDelay;
+        r->pollDelay = qMin(2000,r->pollDelay*2);
+        arm(r);
     }
     QString admit(QString text, bool ui, QString continuation = {})
     {
@@ -396,11 +434,22 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
             schedule(); return;
         }
     }
-    void start(Output out)
+    void start(Output out, std::shared_ptr<Request> existing = {})
     {
         const auto epoch = peer->epoch;
-        auto r = std::make_shared<Request>(limits); r->epoch = epoch; r->output = std::move(out);
-        active[r->output.lane] = r;
+        auto r = existing ? existing : std::make_shared<Request>(limits);
+        if (!existing) {
+            r->epoch = epoch; r->output = std::move(out);
+            r->nonStreaming = r->output.lane != Discovery && r->output.lane != Control
+                && (options.messageMode == Options::NonStreaming
+                    || (options.messageMode == Options::Automatic && !card.streaming));
+            active[r->output.lane] = r;
+        } else {
+            r->pollRequest = true; r->pollScheduled = false; ++r->polls;
+            r->headers = r->finished = r->parsed = r->final = false;
+            r->received = 0; r->body.clear(); r->chunk.clear(); r->event.clear(); r->offset = 0;
+        }
+        const auto exchange = ++r->exchange;
         try {
             QUrl url = r->output.lane == Discovery ? options.cardUrl : card.endpoint;
             QNetworkRequest request(url);
@@ -417,8 +466,8 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
             if (r->output.lane != Discovery && modern && !card.requiredExtensions.isEmpty())
                 request.setRawHeader("A2A-Extensions", card.requiredExtensions.join(QLatin1Char(',')).toUtf8());
             request.setRawHeader("Accept-Encoding", "identity");
-            request.setRawHeader("Accept", "text/event-stream, application/json");
-            request.setTransferTimeout(options.idleTimeoutMs);
+            request.setRawHeader("Accept", r->nonStreaming ? "application/json" : "text/event-stream, application/json");
+            request.setTransferTimeout(0); // The deadline timer owns quiet/partial response semantics.
             // This exception is limited to explicit, credential-free local development.
             if (url.scheme() == QLatin1String("http") && url.host() == QLatin1String("localhost")) {
                 auto dial = url; dial.setHost(QStringLiteral("127.0.0.1")); request.setUrl(dial);
@@ -427,6 +476,7 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
             if (r->output.lane != Discovery && options.bearerToken) {
                 const auto token = options.bearerToken(origin(url));
                 if (!current(r)) return;
+                if (expired(r)) { fault(r,Network,int(QNetworkReply::TimeoutError),QStringLiteral("Request timed out")); return; }
                 bool valid = token.size() <= 8192 && !token.startsWith('=');
                 bool padding = false;
                 for (const auto c : token) {
@@ -444,12 +494,12 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
                 if (!token.isEmpty()) request.setRawHeader("Authorization", "Bearer " + token);
             }
             QByteArray body;
-            if (r->output.lane == Control) {
-                QJsonObject params{{QStringLiteral("id"), r->output.task}};
+            if (r->output.lane == Control || r->pollRequest) {
+                QJsonObject params{{QStringLiteral("id"), r->pollRequest ? r->decoder->taskId() : r->output.task}};
                 if (state == Observing) params.insert(QStringLiteral("historyLength"), 0);
                 if (modern && !card.tenant.isEmpty()) params.insert(QStringLiteral("tenant"), card.tenant);
                 body = encode({{QStringLiteral("jsonrpc"), QStringLiteral("2.0")}, {QStringLiteral("id"), r->id},
-                    {QStringLiteral("method"), state == Observing ? (modern ? QStringLiteral("GetTask") : QStringLiteral("tasks/get"))
+                    {QStringLiteral("method"), (r->pollRequest || state == Observing) ? (modern ? QStringLiteral("GetTask") : QStringLiteral("tasks/get"))
                         : (modern ? QStringLiteral("CancelTask") : QStringLiteral("tasks/cancel"))},
                     {QStringLiteral("params"), params}});
             } else if (r->output.lane != Discovery) {
@@ -459,13 +509,18 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
                 offer.conversationUi = conversationUi;
                 if (offer.advertised && offer.ui) request.setRawHeader(modern ? "A2A-Extensions" : "X-A2A-Extensions", extensionUri().toUtf8());
                 body = makeRequest(r->id, r->output.messageId, context, r->output.parts, offer,
-                    conversationUi ? peer->rendererDataModel() : std::nullopt, r->output.task, limits, card.wireVersion, card.tenant);
+                    conversationUi ? peer->rendererDataModel() : std::nullopt, r->output.task, limits, card.wireVersion, card.tenant, !r->nonStreaming);
                 r->ledger = ledger;
                 r->decoder = std::make_unique<EventDecoder>(context, offer.ui, *r->ledger, limits, card.wireVersion);
             }
             if (body.size() > limits.outgoingBytes || body.size() + 256 > limits.pendingBytes - pending())
                 throw CodecError(Error::Limit);
-            r->output.charge += body.size();
+            r->output.charge -= r->sentBytes;
+            r->sentBytes = body.size(); r->output.charge += r->sentBytes;
+            if (r->nonStreaming) {
+                if (body.size() > limits.exchangeBytes-r->exchangeBytes) throw CodecError(Error::Limit);
+                r->exchangeBytes += body.size();
+            }
             if (r->output.lane == Primary && !changeState(Streaming, epoch)) return;
             if (!current(r)) return;
             if (r->output.lane == Discovery) r->reply = network->get(request);
@@ -477,28 +532,33 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
                 r->reply = network->post(request, upload); upload->setParent(r->reply);
             }
             r->reply->setReadBufferSize(64 * 1024);
-            r->elapsed.start(); r->idle.start();
+            if (!r->elapsed.isValid()) r->elapsed.start();
+            r->responseElapsed.start(); r->idle.start();
             const auto weak = weak_from_this();
-            QObject::connect(r->reply, &QNetworkReply::readyRead, owner, [weak, r] { if (auto self = weak.lock()) self->postPump(r); });
-            QObject::connect(r->reply, &QNetworkReply::metaDataChanged, owner, [weak, r] { if (auto self = weak.lock()) self->postPump(r); });
-            QObject::connect(r->reply, &QNetworkReply::finished, owner, [weak, r] {
+            QObject::connect(r->reply, &QNetworkReply::readyRead, owner, [weak, r, exchange] { if (auto self = weak.lock(); self && r->exchange == exchange) self->postPump(r); });
+            QObject::connect(r->reply, &QNetworkReply::metaDataChanged, owner, [weak, r, exchange] { if (auto self = weak.lock(); self && r->exchange == exchange) self->postPump(r); });
+            QObject::connect(r->reply, &QNetworkReply::finished, owner, [weak, r, exchange] {
+                if (r->exchange != exchange) return;
                 r->finished = true; if (auto self = weak.lock()) self->postPump(r);
             });
-            r->timer = new QTimer(r->reply); r->timer->setInterval(qMin(100, qMin(options.headerTimeoutMs, options.idleTimeoutMs)));
-            QObject::connect(r->timer, &QTimer::timeout, owner, [weak, r] {
-                if (auto self = weak.lock(); self && self->current(r)) {
-                    if ((!r->headers && r->elapsed.elapsed() >= self->options.headerTimeoutMs)
-                        || r->idle.elapsed() >= self->options.idleTimeoutMs || r->elapsed.elapsed() >= self->options.totalTimeoutMs)
-                        self->fault(r, Network, int(QNetworkReply::TimeoutError), QStringLiteral("Request timed out"));
-                }
-            });
-            r->timer->start(); postPump(r);
+            if (!r->timer) {
+                r->timer = new QTimer(owner); r->timer->setSingleShot(true); r->timer->setTimerType(Qt::PreciseTimer);
+                QObject::connect(r->timer,&QTimer::timeout,owner,[weak,r] {
+                    const auto self = weak.lock(); if (!self || !self->current(r)) return;
+                    if (self->expired(r)) {
+                        self->fault(r,Network,int(QNetworkReply::TimeoutError),QStringLiteral("Request timed out")); return;
+                    }
+                    if (r->pollScheduled && r->elapsed.elapsed() >= r->nextPoll) self->start({},r);
+                    else self->arm(r);
+                });
+            }
+            arm(r); postPump(r);
         } catch (const CodecError &error) { fault(r, Binding, int(error.code()), QStringLiteral("Request limit or binding failure")); }
         catch (...) { fault(r, Binding, 0, QStringLiteral("Cannot start request")); }
     }
     void postPump(std::shared_ptr<Request> r)
     {
-        if (!current(r) || r->pumping || std::exchange(r->scheduled, true)) return;
+        if (!current(r) || r->pollScheduled || !r->reply || r->pumping || std::exchange(r->scheduled, true)) return;
         const auto weak = weak_from_this();
         peer->callbacks->post([weak, r] {
             if (auto self = weak.lock(); self && self->current(r)) {
@@ -524,18 +584,18 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
         }
         r->sse = mime == "text/event-stream";
         if ((!contentEncoding.isEmpty() && contentEncoding != "identity")
-            || (mime != "application/json" && (!r->sse || r->output.lane == Discovery || r->output.lane == Control))) {
+            || (mime != "application/json" && (!r->sse || r->nonStreaming || r->output.lane == Discovery || r->output.lane == Control))) {
             fault(r, Binding, 0, QStringLiteral("Unsupported response encoding")); return false;
         }
         const auto maximum = r->output.lane == Discovery ? limits.cardBytes : r->sse ? limits.exchangeBytes : limits.jsonBytes;
         bool valid = false;
         const auto length = r->reply->rawHeader("Content-Length").toLongLong(&valid);
         if (valid && (length < 0 || length > maximum)) { fault(r, Binding, int(Error::Limit), QStringLiteral("Response size limit exceeded")); return false; }
-        r->headers = true; r->idle.restart(); return true;
+        r->headers = true; r->idle.restart(); arm(r); return true;
     }
     void pump(std::shared_ptr<Request> r)
     {
-        if (!current(r) || std::exchange(r->pumping, true)) return;
+        if (!current(r) || r->pollScheduled || !r->reply || std::exchange(r->pumping, true)) return;
         const auto reset = qScopeGuard([r] { r->pumping = false; });
         try {
             if (!headers(r)) return;
@@ -557,11 +617,13 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
                 if (!r->event.isEmpty()) {
                     auto bytes = std::exchange(r->event, {}); ++items; r->parsed = true;
                     auto reply = decodeReply(bytes, r->id, r->sse, limits, card.wireVersion,
-                        r->output.lane == Control ? ReplyShape::Task : ReplyShape::Stream);
+                        r->output.lane == Control || r->pollRequest ? ReplyShape::Task
+                            : r->nonStreaming ? ReplyShape::Send : ReplyShape::Stream);
                     if (reply.errorCode) { fault(r, JsonRpc, *reply.errorCode, QStringLiteral("JSON-RPC request failed")); return; }
                     if (r->httpStatus >= 400) { fault(r, Http, r->httpStatus, QStringLiteral("HTTP request refused")); return; }
                     if (r->output.lane == Control) { controlReply(r, std::move(reply.result)); return; }
-                    r->decoded = r->decoder->decode(std::move(reply.result)); r->item = 0;
+                    r->decoded = r->nonStreaming ? r->decoder->decodeSnapshot(std::move(reply.result),r->pollRequest)
+                        : r->decoder->decode(std::move(reply.result)); r->item = 0;
                     if (r->output.lane == Primary && !r->decoded->taskId.isEmpty() && task != r->decoded->taskId) {
                         if (!r->output.task.isEmpty() && r->output.task != r->decoded->taskId) throw CodecError(Error::IdentityConflict);
                         setTask(r->decoded->taskId); emit owner->taskChanged();
@@ -587,7 +649,10 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
                     const auto maximum = r->output.lane == Discovery ? limits.cardBytes : r->sse ? limits.exchangeBytes : limits.jsonBytes;
                     const auto count = qMin<qint64>(64 * 1024, r->reply->bytesAvailable());
                     if (count > maximum - r->received || count > limits.pendingBytes - pending()) throw CodecError(Error::Limit);
-                    r->chunk = r->reply->read(count); r->received += r->chunk.size(); r->idle.restart(); continue;
+                    if (r->nonStreaming && count > limits.exchangeBytes-r->exchangeBytes) throw CodecError(Error::Limit);
+                    r->chunk = r->reply->read(count); r->received += r->chunk.size();
+                    if (r->nonStreaming) r->exchangeBytes += r->chunk.size();
+                    r->idle.restart(); arm(r); continue;
                 }
                 if (!r->finished) return;
                 const auto networkError = r->reply->error();
@@ -603,6 +668,7 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
                 }
                 r->stream.finish();
                 if (r->decoder->completeAtEof()) complete(r);
+                else if (r->nonStreaming && !r->decoder->taskId().isEmpty()) poll(r);
                 else fault(r, Network, 0, QStringLiteral("Incomplete response stream"));
                 return;
             }
@@ -610,7 +676,6 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
             if (r->httpStatus >= 400) fault(r, Http, r->httpStatus, QStringLiteral("HTTP request refused"));
             else fault(r, Binding, int(error.code()), error.code() == Error::UnsupportedBinding
                 ? QStringLiteral("Unsupported A2A binding or security policy; REST and gRPC are not supported")
-                : error.code() == Error::UnsupportedStreaming ? QStringLiteral("Agent does not support streaming")
                 : error.code() == Error::UnsupportedVersion ? QStringLiteral("No supported A2A protocol version")
                 : error.code() == Error::UnsupportedExtension ? QStringLiteral("Unsupported required A2A extension")
                 : QStringLiteral("Invalid or oversized response"));
@@ -703,6 +768,7 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
     void complete(std::shared_ptr<Request> r)
     {
         if (!current(r)) return;
+        if (r->nonStreaming && expired(r)) { fault(r,Network,int(QNetworkReply::TimeoutError),QStringLiteral("Request timed out")); return; }
         const auto out = r->output;
         detach(r);
         if (out.lane != Primary) { schedule(); return; }

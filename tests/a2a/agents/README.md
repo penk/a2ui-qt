@@ -2,7 +2,9 @@
 
 These deterministic executors use a2a-sdk 1.4.0 and @a2a-js/sdk 1.3.0.
 Their native route speaks A2A 1.0. With `--wire 0.3`, they enable the SDK's
-compatibility adapter and advertise only 0.3. Python uses public A2UI helper
+compatibility adapter and advertise only 0.3. `--non-streaming` advertises
+`streaming:false` and exercises `SendMessage` / `message/send` with task polling.
+Python uses public A2UI helper
 0.5.0 APIs built from the pinned source archive. Nothing here changes the SDK
 or the repository's A2UI submodule.
 
@@ -48,7 +50,8 @@ Malformed oneofs and conflicting MIME are mutations in the codec tests, not
 claimed SDK output.
 
 Both compatibility adapters send `final:false` at input-required and close.
-The client accepts that EOF as `NeedsInput`. Both SDKs round
+The client accepts that EOF as `NeedsInput`. The SDK matrix includes streaming
+and non-streaming forms, actions and function-response round trips. Both SDKs round
 9007199254740993 to 9007199254740992 before serialization; the raw Value
 captures retain that evidence. JS's `Part.fromJSON` treats null as absent, so
 the executor sets the native data oneof for the null fixture and lets the SDK

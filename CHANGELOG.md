@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A2A selects non-streaming sends for agents without streaming support, follows
+  working tasks with bounded polling, and applies task history/artifacts once.
 - Hosts can configure MCP text and transform work limits; the viewer uses
   larger bounded allowances for directory listings.
 - MCP automatic discovery accepts bounded older HTTP server errors before

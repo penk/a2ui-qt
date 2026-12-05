@@ -40,6 +40,8 @@ struct A2UIA2A_EXPORT Options {
     int headerTimeoutMs = 10000;
     int idleTimeoutMs = 30000;
     int totalTimeoutMs = 120000;
+    enum MessageMode { Automatic, Streaming, NonStreaming };
+    MessageMode messageMode = Automatic; // Automatic follows capabilities.streaming.
 };
 class A2UIA2A_EXPORT A2aSession final : public QObject {
     Q_OBJECT

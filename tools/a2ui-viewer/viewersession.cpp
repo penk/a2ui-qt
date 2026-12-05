@@ -329,7 +329,7 @@ void ViewerSession::connectA2a(a2ui::a2a::Options options, QString prompt)
     m_input = {}; reset();
     m_title = QStringLiteral("A2A agent"); m_description = QStringLiteral("A2UI 1.0 over A2A 0.3"); m_fileName.clear();
     m_processor->setOutboundListener({});
-    m_a2a = std::make_unique<a2ui::a2a::A2aSession>(*m_processor, std::move(options));
+    m_a2a = std::make_unique<a2ui::a2a::A2aSession>(*m_processor, std::move(options), this);
     connect(m_a2a.get(), &a2ui::a2a::A2aSession::stateChanged, this, [this, prompt = std::move(prompt), sent = false]() mutable {
         emit connectionStatusChanged();
         if (!sent && m_a2a && m_a2a->state() == a2ui::a2a::A2aSession::Ready) { sent = true; m_a2a->sendText(prompt); }

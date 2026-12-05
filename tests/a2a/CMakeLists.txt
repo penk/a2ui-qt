@@ -18,6 +18,12 @@ if(TARGET a2ui-viewer)
     add_dependencies(tst-a2a-session a2ui-viewer)
 endif()
 
+qt_add_executable(tst-a2a-send tst_send.cpp)
+target_link_libraries(tst-a2a-send PRIVATE A2uiA2a Qt6::Test Qt6::Network)
+a2ui_target_defaults(tst-a2a-send)
+add_test(NAME a2a-send COMMAND tst-a2a-send)
+set_tests_properties(a2a-send PROPERTIES TIMEOUT 90)
+
 option(A2UI_A2A_LIVE_TESTS "Test prepared upstream A2A agents" OFF)
 set(A2UI_A2A_LIVE_SOURCE "" CACHE PATH "Prepared upstream source tree")
 set(A2UI_A2A_LIVE_PYTHON "" CACHE FILEPATH "Prepared Python interpreter with a2ui-e2e-agent")

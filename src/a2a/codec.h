@@ -75,7 +75,7 @@ private:
     bool m_first = true, m_skipLf = false, m_hasData = false, m_finished = false, m_failed = false;
 };
 enum class WireVersion { V03, V10 };
-enum class ReplyShape { Stream, Task };
+enum class ReplyShape { Stream, Task, Send };
 struct RpcReply {
     QJsonObject result;
     std::optional<qint32> errorCode;
@@ -93,7 +93,7 @@ struct AgentCard {
     WireVersion wireVersion = WireVersion::V03;
     QString tenant;
     QStringList requiredExtensions;
-    bool a2ui = false, acceptsInlineCatalogs = false, requiresBearer = false;
+    bool a2ui = false, acceptsInlineCatalogs = false, requiresBearer = false, streaming = false;
     QStringList supportedCatalogIds;
 };
 A2UIA2A_EXPORT AgentCard decodeCard(QByteArrayView, Limits = {},
@@ -112,7 +112,7 @@ A2UIA2A_EXPORT QJsonObject textPart(QString, WireVersion = WireVersion::V03);
 A2UIA2A_EXPORT QJsonObject dataPart(QJsonObject, WireVersion = WireVersion::V03);
 A2UIA2A_EXPORT QByteArray makeRequest(QString rpcId, QString messageId, QString contextId,
     QJsonArray parts, const Offer &, std::optional<QJsonObject> dataModel = {}, QString taskId = {}, Limits = {},
-    WireVersion = WireVersion::V03, QString tenant = {});
+    WireVersion = WireVersion::V03, QString tenant = {}, bool streaming = true);
 
 struct Item {
     enum Kind { Text, Envelope, InvalidItem, UnrequestedUi } kind = InvalidItem;
@@ -131,12 +131,14 @@ class A2UIA2A_EXPORT IdentityLedger {
 public:
     explicit IdentityLedger(Limits = {});
     qsizetype rememberMessage(QString context, QString task, QString id, QJsonArray parts);
+    qsizetype rememberArtifact(QString context, QString task, QString id, QJsonArray parts);
     bool rememberCall(QString id, QJsonObject call);
     void rememberResult(QString id, QJsonObject result);
     std::optional<QJsonObject> callResult(QStringView id) const;
     qsizetype retainedBytes() const { return m_bytes; }
     qsizetype entries() const { return m_messages.size() + m_calls.size(); }
 private:
+    qsizetype rememberParts(QString kind, QString context, QString task, QString id, QJsonArray parts);
     struct Call { QByteArray payload; std::optional<QByteArray> result; };
     Limits m_limits;
     QMap<QString, QByteArray> m_messages;
@@ -147,11 +149,12 @@ private:
 class A2UIA2A_EXPORT EventDecoder {
 public:
     EventDecoder(QString contextId, bool offeredUi, IdentityLedger &, Limits = {}, WireVersion = WireVersion::V03);
-    Event decode(QJsonObject, bool controlTask = false);
+    Event decode(QJsonObject, bool controlTask = false, bool snapshot = false);
+    Event decodeSnapshot(QJsonObject, bool rawTask = false);
     bool completeAtEof() const { return m_complete; }
     QString taskId() const { return m_task; }
 private:
-    QList<Item> message(QJsonObject, QString task);
+    QList<Item> message(QJsonObject, QString task, bool artifact = false);
     void bind(QString context, QString task);
     Limits m_limits;
     WireVersion m_wire = WireVersion::V03;

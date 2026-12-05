@@ -206,6 +206,8 @@ int main(int argc, char *argv[])
     if (parser.isSet(QStringLiteral("a2a"))) {
 #if A2UI_HAS_A2A
         a2ui::a2a::Options options;
+        // Task snapshots may repeat an app payload in history and status.
+        options.limits.jsonBytes = options.limits.eventBytes;
         options.cardUrl = QUrl(parser.value(QStringLiteral("a2a")), QUrl::StrictMode);
         if (options.cardUrl.path().isEmpty() || options.cardUrl.path() == QLatin1String("/"))
             options.cardUrl.setPath(QStringLiteral("/.well-known/agent-card.json"));

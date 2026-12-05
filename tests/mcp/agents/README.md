@@ -108,10 +108,12 @@ inventories stay in the external output directory.
 
 When A2A and the viewer are built, `mcp-upstream` carries the same `mcp-live`
 label. Its Kanban row mounts the viewer's `Main.qml` with separate outer and
-MCP sessions. The frozen agent's `streaming:false` card is refused by the
-existing A2A client before any turn. Its counters and Quick-Add controls do not
-arrive. The MCP sidecar uses automatic discovery, negotiates 2025-11-25, bootstraps
-`open_board` and shows the fixed notice without reading HTML. It records the
-card, exact error, MCP HTTP traces, tree/props and source hashes under
-`mcp-upstream-results`. HTML drag/drop, selection and bridge traffic are unavailable.
+MCP sessions. The frozen agent's `streaming:false` card selects `message/send`.
+The row checks board counts, edits the Quick-Add fields, and verifies that its
+button is denied without a grant on the outer processor. Agent-directed move
+and layout turns update the board. The MCP sidecar uses automatic discovery,
+negotiates 2025-11-25, bootstraps `open_board` and shows the fixed notice without
+reading HTML. It records the card, safe errors, A2A and MCP HTTP traces,
+tree/props and source hashes under `mcp-upstream-results`. HTML drag/drop,
+selection and bridge traffic are unavailable.
 Build with `-DA2UI_WITH_A2A=ON` to include these viewer evaluations.

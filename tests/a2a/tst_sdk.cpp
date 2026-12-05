@@ -18,16 +18,17 @@ private slots:
     {
         QTest::addColumn<QString>("runtime"); QTest::addColumn<QString>("wire");
         QTest::addColumn<bool>("advertised"); QTest::addColumn<bool>("allowUi");
-        for (const auto *runtime : {"python", "js"}) for (const auto *wire : {"1.0", "0.3"}) {
-            const auto prefix = QByteArray(runtime) + '-' + wire;
-            QTest::newRow((prefix + "-advertised").constData()) << QString::fromUtf8(runtime) << QString::fromUtf8(wire) << true << false;
-            QTest::newRow((prefix + "-unadvertised").constData()) << QString::fromUtf8(runtime) << QString::fromUtf8(wire) << false << false;
-            QTest::newRow((prefix + "-opt-in").constData()) << QString::fromUtf8(runtime) << QString::fromUtf8(wire) << false << true;
+        QTest::addColumn<bool>("nonStreaming");
+        for (const auto *runtime : {"python", "js"}) for (const auto *wire : {"1.0", "0.3"}) for (bool nonStreaming : {false,true}) {
+            const auto prefix = QByteArray(runtime) + '-' + wire + (nonStreaming ? "-send" : "");
+            QTest::newRow((prefix + "-advertised").constData()) << QString::fromUtf8(runtime) << QString::fromUtf8(wire) << true << false << nonStreaming;
+            QTest::newRow((prefix + "-unadvertised").constData()) << QString::fromUtf8(runtime) << QString::fromUtf8(wire) << false << false << nonStreaming;
+            QTest::newRow((prefix + "-opt-in").constData()) << QString::fromUtf8(runtime) << QString::fromUtf8(wire) << false << true << nonStreaming;
         }
     }
     void workflow()
     {
-        QFETCH(QString, runtime); QFETCH(QString, wire); QFETCH(bool, advertised); QFETCH(bool, allowUi);
+        QFETCH(QString, runtime); QFETCH(QString, wire); QFETCH(bool, advertised); QFETCH(bool, allowUi); QFETCH(bool,nonStreaming);
         QTcpServer reserve; QVERIFY(reserve.listen(QHostAddress::LocalHost)); const auto port = reserve.serverPort(); reserve.close();
         QProcess agent;
         QStringList args;
@@ -39,10 +40,11 @@ private slots:
             args << QStringLiteral(A2UI_A2A_V1_JS_DIR "/js_agent.mjs");
         }
         args << QStringLiteral("--port") << QString::number(port) << QStringLiteral("--wire") << wire;
+        if (nonStreaming) args << QStringLiteral("--non-streaming");
         if (!advertised) args << QStringLiteral("--unadvertised");
         agent.setArguments(args); agent.start(); QVERIFY(agent.waitForStarted());
         RecordingProxy proxy;
-        const QString name = runtime + QLatin1Char('-') + wire + (advertised ? QStringLiteral("-advertised") : allowUi ? QStringLiteral("-opt-in") : QStringLiteral("-unadvertised"));
+        const QString name = runtime + QLatin1Char('-') + wire + (nonStreaming ? QStringLiteral("-send") : QString{}) + (advertised ? QStringLiteral("-advertised") : allowUi ? QStringLiteral("-opt-in") : QStringLiteral("-unadvertised"));
         QJsonArray outcomes, statuses;
         const auto stop = qScopeGuard([&] {
             agent.terminate(); if (!agent.waitForFinished(3000)) { agent.kill(); agent.waitForFinished(3000); }
@@ -119,18 +121,20 @@ private slots:
             QVERIFY(!session.sendText(QStringLiteral("wait")).isEmpty()); QTRY_VERIFY(!session.taskId().isEmpty());
             QTRY_VERIFY(text.contains(QStringLiteral("waiting"))); QVERIFY(session.cancelTask()); QTRY_COMPARE(done.size(), 5);
             QCOMPARE(done[4][1].value<A2aSession::Outcome>(), A2aSession::Cancelled); QCOMPARE(session.state(), A2aSession::Ready);
-            text.clear(); QVERIFY(!session.sendText(QStringLiteral("wait")).isEmpty());
-            QTRY_VERIFY(text.contains(QStringLiteral("waiting"))); const auto interrupted = session.taskId();
-            proxy.interruptStreams(); QTRY_COMPARE(session.state(), A2aSession::Interrupted);
-            QCOMPARE(done.size(), 6); QCOMPARE(done[5][1].value<A2aSession::Outcome>(), A2aSession::Incomplete);
-            QVERIFY(p.processor->model().surfaceIds().isEmpty()); const auto posts = proxy.posts.size();
-            QVERIFY(session.observeInterruptedTask()); QTRY_COMPARE(session.state(), A2aSession::Interrupted);
-            QCOMPARE(proxy.posts.size(), posts + 1); QVERIFY(p.processor->model().surfaceIds().isEmpty());
-            QCOMPARE(statuses.last().toObject().value(QStringLiteral("taskId")), QJsonValue(interrupted));
-            // Exactly one stream request answered the form; the action carried the same task.
-            const auto action = proxy.posts[1].body.value(QStringLiteral("params")).toObject().value(QStringLiteral("message")).toObject();
-            QCOMPARE(action.value(QStringLiteral("taskId")), QJsonValue(task));
-            QCOMPARE(failures.size(), 1); QCOMPARE(failures[0][1].value<A2aSession::Layer>(), A2aSession::Network);
+            if (!nonStreaming) {
+                text.clear(); QVERIFY(!session.sendText(QStringLiteral("wait")).isEmpty());
+                QTRY_VERIFY(text.contains(QStringLiteral("waiting"))); const auto interrupted = session.taskId();
+                proxy.interruptStreams(); QTRY_COMPARE(session.state(), A2aSession::Interrupted);
+                QCOMPARE(done.size(), 6); QCOMPARE(done[5][1].value<A2aSession::Outcome>(), A2aSession::Incomplete);
+                QVERIFY(p.processor->model().surfaceIds().isEmpty()); const auto posts = proxy.posts.size();
+                QVERIFY(session.observeInterruptedTask()); QTRY_COMPARE(session.state(), A2aSession::Interrupted);
+                QCOMPARE(proxy.posts.size(), posts + 1); QVERIFY(p.processor->model().surfaceIds().isEmpty());
+                QCOMPARE(statuses.last().toObject().value(QStringLiteral("taskId")), QJsonValue(interrupted));
+                // Exactly one stream request answered the form; the action carried the same task.
+                const auto action = proxy.posts[1].body.value(QStringLiteral("params")).toObject().value(QStringLiteral("message")).toObject();
+                QCOMPARE(action.value(QStringLiteral("taskId")), QJsonValue(task));
+                QCOMPARE(failures.size(), 1); QCOMPARE(failures[0][1].value<A2aSession::Layer>(), A2aSession::Network);
+            } else QCOMPARE(failures.size(),0);
         }
         for (const auto &post : std::as_const(proxy.posts)) {
             QVERIFY(post.headers.toLower().contains("a2a-version: " + wire.toUtf8()));
@@ -140,6 +144,18 @@ private slots:
         }
         QVERIFY2(p.warnings.isEmpty(), qPrintable(p.warnings.join(QLatin1Char('\n'))));
         QVERIFY(p.errors.isEmpty()); session.close();
+        int sends=0,polls=0;
+        for (const auto &post : std::as_const(proxy.posts)) {
+            const auto method=post.body.value(QStringLiteral("method")).toString();
+            if (method == (wire == QLatin1String("1.0") ? QStringLiteral("GetTask") : QStringLiteral("tasks/get"))) ++polls;
+            if (method == (wire == QLatin1String("1.0") ? QStringLiteral("SendMessage") : QStringLiteral("message/send"))) ++sends;
+            if (nonStreaming) QVERIFY(method != QStringLiteral("message/stream") && method != QStringLiteral("SendStreamingMessage"));
+        }
+        if (nonStreaming) { QVERIFY(sends>0); if (advertised || allowUi) QVERIFY(polls>0); }
+        qInfo().noquote() << "A2A_SDK_RESULT" << QJsonDocument(QJsonObject{{QStringLiteral("runtime"),runtime},{QStringLiteral("wire"),wire},
+            {QStringLiteral("mode"),nonStreaming ? QStringLiteral("send") : QStringLiteral("stream")},{QStringLiteral("advertised"),advertised},
+            {QStringLiteral("sendRequests"),sends},{QStringLiteral("getRequests"),polls},{QStringLiteral("effects"),effects},
+            {QStringLiteral("surfacesAfterClose"),p.processor->model().surfaceIds().size()}}).toJson(QJsonDocument::Compact);
     }
 };
 QTEST_MAIN(SdkTest)

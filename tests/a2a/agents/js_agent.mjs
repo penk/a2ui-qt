@@ -86,7 +86,7 @@ const executor = {
 };
 const card = AgentCard.fromJSON({name: 'Qt test executor', description: 'Deterministic interop fixture', version: '1',
   supportedInterfaces: [{url: `http://127.0.0.1:${port}/rpc`, protocolBinding: 'JSONRPC', protocolVersion: wire, ...(wire === '1.0' ? {tenant: 'qt-test'} : {})}],
-  capabilities: {streaming: true, extensions: args.includes('--unadvertised') ? [] : [{uri}]},
+  capabilities: {streaming: !args.includes('--non-streaming'), extensions: args.includes('--unadvertised') ? [] : [{uri}]},
   defaultInputModes: ['text/plain', 'application/a2ui+json'], defaultOutputModes: ['text/plain', 'application/a2ui+json'],
   skills: [{id: 'test', name: 'Test', description: 'Test', tags: ['test']}]});
 const handler = new DefaultRequestHandler(card, new InMemoryTaskStore(), executor);

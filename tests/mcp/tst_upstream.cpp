@@ -4,6 +4,7 @@
 #include "../quick/pipeline.h"
 #include "jsonlines.h"
 #include "liveproxy.h"
+#include "../a2a/recordingproxy.h"
 #include "viewerintegration.h"
 #include <quick/registry/mcpappnotice.h>
 #include "viewersession.h"
@@ -517,19 +518,63 @@ void UpstreamTest::kanban()
     show.allowHydration = true;
     options.grants = { show };
     sidecar.connectMcp(options);
+    RecordingProxy a2aProxy;
     a2ui::a2a::Options a2a;
+    a2a.httpProxy = a2ui::a2a::HttpProxy{QStringLiteral("127.0.0.1"),a2aProxy.serverPort()};
+    // The full task repeats a 560 KiB encoded app in history and status.
+    a2a.limits.jsonBytes = 4*1024*1024;
     a2a.cardUrl = cardUrl;
     a2a.allowLoopbackHttp = true;
     outer.connectA2a(a2a, QStringLiteral("Show me the sprint board"));
     Window ui(outer);
     QVERIFY(ui.window);
-    QTRY_COMPARE_WITH_TIMEOUT(outer.connectionStatus(), QStringLiteral("Failed"), 15000);
-    const auto refusal = errors(outer);
-    QCOMPARE(refusal.size(), 1);
-    QCOMPARE(refusal.at(0).toString(),
-        QStringLiteral("Agent does not support streaming"));
-    QVERIFY(!outer.surface());
-    QVERIFY(!agent.out.contains("POST ")); // Refused at card discovery, before any turn.
+    QTRY_VERIFY_WITH_TIMEOUT(outer.surface(),15000);
+    QTRY_COMPARE_WITH_TIMEOUT(outer.connectionStatus(),QStringLiteral("Ready"),15000);
+    QCOMPARE(errors(outer),QJsonArray{});
+    QTRY_VERIFY(view(ui.window->contentItem(),QStringLiteral("quick_add_button")));
+    const auto textOf = [&](const QString &id) {
+        const auto item=view(ui.window->contentItem(),id);
+        return item ? item->facade()->props().value(QStringLiteral("text")).toString() : QString{};
+    };
+    QTRY_COMPARE(textOf(QStringLiteral("todo_count")),QStringLiteral("Todo: 2"));
+    QCOMPARE(textOf(QStringLiteral("wip_badge")),QStringLiteral("Review 3/3"));
+    QCOMPARE(textOf(QStringLiteral("done_count")),QStringLiteral("Done: 1"));
+    const auto initialTree=tree(ui.window->contentItem());
+    QVERIFY(view(ui.window->contentItem(),QStringLiteral("board"))->implementation()->findChild<QObject*>(QStringLiteral("mcpAppUnsupportedNotice")));
+    QJsonArray actionResults;
+    const auto input=[&](QString id,QString value) {
+        const auto item=view(ui.window->contentItem(),id);
+        auto *target=item && item->implementation() ? item->implementation()->property("input").value<QQuickItem*>() : nullptr;
+        if(!target) return false;
+        target->forceActiveFocus();QTest::keyClick(ui.window,Qt::Key_A,Qt::ControlModifier);
+        for(const auto c:value) QTest::keyClick(ui.window,c.toLatin1());
+        settle();return true;
+    };
+    QVERIFY(input(QStringLiteral("quick_add_title"),QStringLiteral("Qt quick add")));
+    QVERIFY(input(QStringLiteral("quick_add_assignee"),QStringLiteral("Ana")));
+    const auto add=view(ui.window->contentItem(),QStringLiteral("quick_add_button"))->accessibilityTarget();
+    QVERIFY(add);QTest::mouseClick(ui.window,Qt::LeftButton,{},add->mapToScene({add->width()/2,add->height()/2}).toPoint());
+    QTRY_VERIFY(outer.errorCount()>0);
+    const auto denied=errors(outer);
+    actionResults.append(QJsonObject{{QStringLiteral("action"),QStringLiteral("quick-add")},{QStringLiteral("result"),QStringLiteral("denied by separate outer grants")},{QStringLiteral("errors"),denied}});
+    const auto host=outer.findChild<a2ui::a2a::A2aSession*>();QVERIFY(host);
+    QTRY_COMPARE_WITH_TIMEOUT(host->state(),a2ui::a2a::A2aSession::Ready,15000);
+    QSignalSpy turns(host,&a2ui::a2a::A2aSession::turnFinished);
+    QVERIFY(!host->sendText(QStringLiteral("Move Write docs back to Todo")).isEmpty());
+    QTRY_VERIFY_WITH_TIMEOUT(turns.size()>=1,15000);
+    QTRY_COMPARE_WITH_TIMEOUT(host->state(),a2ui::a2a::A2aSession::Ready,15000);
+    QTRY_COMPARE(textOf(QStringLiteral("todo_count")),QStringLiteral("Todo: 3"));
+    QCOMPARE(textOf(QStringLiteral("wip_badge")),QStringLiteral("Review 2/3"));
+    actionResults.append(QJsonObject{{QStringLiteral("action"),QStringLiteral("agent-move")},{QStringLiteral("result"),QStringLiteral("Todo: 3; Review 2/3")}});
+    const auto beforeLayout=turns.size();
+    QVERIFY(!host->sendText(QStringLiteral("Switch to cards layout")).isEmpty());
+    QTRY_VERIFY_WITH_TIMEOUT(turns.size()>beforeLayout,15000);
+    QTRY_COMPARE_WITH_TIMEOUT(host->state(),a2ui::a2a::A2aSession::Ready,15000);
+    QTRY_VERIFY(view(ui.window->contentItem(),QStringLiteral("board_card")));
+    actionResults.append(QJsonObject{{QStringLiteral("action"),QStringLiteral("agent-layout")},{QStringLiteral("result"),QStringLiteral("cards")}});
+    const auto outerTree=tree(ui.window->contentItem());
+    const auto outerModel=QJsonDocument::fromJson(outer.dataJson().toUtf8()).object();
+    const auto outerSurfaces=outer.surfaceIds();
     QTRY_VERIFY_WITH_TIMEOUT(sidecar.surface(), 15000);
     QTRY_COMPARE_WITH_TIMEOUT(sidecar.mcpPending(), 0, 15000);
     QVERIFY(sidecar.connectionStatus().contains(QStringLiteral("2025-11-25")));
@@ -561,8 +606,15 @@ void UpstreamTest::kanban()
     }
     QCOMPARE(count(viewerRequests, QStringLiteral("tools/call"), QStringLiteral("open_board")), 1);
     QCOMPARE(count(viewerRequests, QStringLiteral("resources/read")), 0);
-    QCOMPARE(count(agentRequests, QStringLiteral("tools/call")), 0);
-    QCOMPARE(count(agentRequests, QStringLiteral("resources/read")), 0);
+    QCOMPARE(count(agentRequests, QStringLiteral("tools/call"),QStringLiteral("create_task")),0);
+    QVERIFY(count(agentRequests,QStringLiteral("tools/call"))>=2);
+    QCOMPARE(count(agentRequests, QStringLiteral("resources/read")), 1);
+    QJsonArray a2aRequests,traffic;
+    for(const auto &post:std::as_const(a2aProxy.posts)) a2aRequests.append(post.body);
+    for(const auto &exchange:std::as_const(a2aProxy.exchanges)) traffic.append(QJsonObject{{QStringLiteral("request"),QString::fromUtf8(exchange.request)},{QStringLiteral("response"),QString::fromUtf8(exchange.response)}});
+    write(runDirectory+QStringLiteral("/a2a-traffic.json"),QJsonDocument(traffic).toJson(QJsonDocument::Indented));
+    QVERIFY(count(a2aRequests,QStringLiteral("message/send"))>=3);
+    QCOMPARE(count(a2aRequests,QStringLiteral("message/stream")),0);
     const auto rendered = tree(ui.window->contentItem());
     const auto sidecarStatus = sidecar.connectionStatus();
     sidecar.closeMcp();
@@ -581,12 +633,17 @@ void UpstreamTest::kanban()
         { QStringLiteral("initializations"), count(viewerRequests, QStringLiteral("initialize")) },
         { QStringLiteral("unchangedSourceFiles"), original.size() },
         { QStringLiteral("cardStreaming"), false },
-        { QStringLiteral("outerState"), QStringLiteral("Failed") }, { QStringLiteral("errors"), refusal },
+        { QStringLiteral("outerState"), QStringLiteral("Ready") }, { QStringLiteral("errors"), denied },
+        { QStringLiteral("outerSurfaces"),QJsonArray::fromStringList(outerSurfaces) },
+        { QStringLiteral("a2aSendRequests"),count(a2aRequests,QStringLiteral("message/send")) },
+        { QStringLiteral("a2aGetRequests"),count(a2aRequests,QStringLiteral("tasks/get")) },
+        { QStringLiteral("jsonLimitBytes"),int(a2a.limits.jsonBytes) },
         { QStringLiteral("notice"), noticeText },
         { QStringLiteral("viewerToolCalls"), count(viewerRequests, QStringLiteral("tools/call")) },
         { QStringLiteral("viewerResourceReads"), count(viewerRequests, QStringLiteral("resources/read")) },
-        { QStringLiteral("agentToolCalls"), 0 }, { QStringLiteral("agentResourceReads"), 0 },
-        { QStringLiteral("quickAdd"), QStringLiteral("unavailable; A2A card refused") },
+        { QStringLiteral("agentToolCalls"), count(agentRequests,QStringLiteral("tools/call")) }, { QStringLiteral("agentResourceReads"), count(agentRequests,QStringLiteral("resources/read")) },
+        { QStringLiteral("quickAdd"), QStringLiteral("editable; call denied without outer grant") },
+        { QStringLiteral("actions"),actionResults },
         { QStringLiteral("pending"), sidecar.mcpPending() }, { QStringLiteral("surfacesAfterClose"), 0 } };
     auto result = summary;
     result.insert(QStringLiteral("htmlBytes"), manifest.value(QStringLiteral("htmlBytes")));
@@ -594,6 +651,9 @@ void UpstreamTest::kanban()
     result.insert(QStringLiteral("agentStartupMs"), agentStartupMs);
     result.insert(QStringLiteral("sidecarStatus"), sidecarStatus);
     result.insert(QStringLiteral("tree"), rendered);
+    result.insert(QStringLiteral("initialOuterTree"),initialTree);
+    result.insert(QStringLiteral("outerTree"),outerTree);
+    result.insert(QStringLiteral("outerModel"),outerModel);
     write(results + QStringLiteral("/kanban.json"), QJsonDocument(result).toJson(QJsonDocument::Indented));
     qInfo().noquote() << "MCP_UPSTREAM_RESULT" << QJsonDocument(summary).toJson(QJsonDocument::Compact);
 }

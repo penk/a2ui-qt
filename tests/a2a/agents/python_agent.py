@@ -128,12 +128,13 @@ def main():
     parser.add_argument('--port', type=int, required=True)
     parser.add_argument('--wire', choices=['1.0', '0.3'], default='1.0')
     parser.add_argument('--unadvertised', action='store_true')
+    parser.add_argument('--non-streaming', action='store_true')
     args = parser.parse_args()
     card = ParseDict({'name': 'Qt test executor', 'description': 'Deterministic interop fixture',
         'version': '1', 'supportedInterfaces': [{'url': f'http://127.0.0.1:{args.port}/rpc',
         'protocolBinding': 'JSONRPC', 'protocolVersion': args.wire,
         **({'tenant': 'qt-test'} if args.wire == '1.0' else {})}],
-        'capabilities': {'streaming': True, 'extensions': [] if args.unadvertised else [{'uri': URI}]},
+        'capabilities': {'streaming': not args.non_streaming, 'extensions': [] if args.unadvertised else [{'uri': URI}]},
         'defaultInputModes': ['text/plain', 'application/a2ui+json'],
         'defaultOutputModes': ['text/plain', 'application/a2ui+json'],
         'skills': [{'id': 'test', 'name': 'Test', 'description': 'Test', 'tags': ['test']}]}, pb.AgentCard())
