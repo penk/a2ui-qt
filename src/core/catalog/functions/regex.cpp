@@ -62,7 +62,7 @@ struct Node {
     std::vector<std::unique_ptr<Node>> children;
     Ranges first, chars;
     QString emitted;
-    bool nullable = false, hasUnbounded = false;
+    bool nullable = false, hasUnbounded = false, hasRepeat = false;
     int minimum = 1, maximum = 1; // -1 = unbounded
     explicit Node(Kind k) : kind(k) {}
 };
@@ -81,12 +81,14 @@ static void summarize(Node &n)
     for (const auto &child : n.children) {
         n.chars = unite(std::move(n.chars), child->chars);
         n.hasUnbounded |= child->hasUnbounded;
+        n.hasRepeat |= child->hasRepeat;
         if (prefixNullable || n.kind == Node::Alternative) n.first = unite(std::move(n.first), child->first);
         prefixNullable &= child->nullable;
         if (n.kind == Node::Alternative) n.nullable |= child->nullable;
         else n.nullable &= child->nullable;
     }
     if (n.kind == Node::Repeat) {
+        n.hasRepeat = true;
         n.nullable = n.minimum == 0 || n.children[0]->nullable;
         n.hasUnbounded |= n.maximum < 0;
         if (n.maximum == 0) { n.first.clear(); n.chars.clear(); }
@@ -180,6 +182,7 @@ class Parser {
             if (n->kind == Node::Assertion) {
                 n->nullable = true;
                 n->hasUnbounded = n->children[0]->hasUnbounded;
+                n->hasRepeat = n->children[0]->hasRepeat;
             } else summarize(*n);
             return n;
         }
@@ -276,33 +279,128 @@ public:
     }
     Tree parse() { auto n = alternation(); if (m_pos != m_input.size()) reject("UNSUPPORTED_SYNTAX"); return n; }
 };
+// A conservative bound on competing finite paths. Saturation keeps analysis
+// independent of repeat counts, while retaining small bounded expressions.
+static constexpr qsizetype maxRepeatPaths = 1024;
+static qsizetype addPaths(qsizetype a, qsizetype b)
+{
+    return a > maxRepeatPaths || b > maxRepeatPaths || a > maxRepeatPaths-b
+        ? maxRepeatPaths+1 : a+b;
+}
+static qsizetype multiplyPaths(qsizetype a, qsizetype b)
+{
+    return a > maxRepeatPaths/b ? maxRepeatPaths+1 : a*b;
+}
+static qsizetype powerPaths(qsizetype base, int exponent)
+{
+    qsizetype result = 1;
+    while (exponent) {
+        if (exponent & 1) result = multiplyPaths(result,base);
+        if (result > maxRepeatPaths) return result;
+        exponent >>= 1;
+        if (exponent) base = multiplyPaths(base,base);
+    }
+    return result;
+}
+static bool overlappingBranches(const Node &node)
+{
+    Ranges previous;
+    bool nullable = false;
+    for (const auto &branch : node.children) {
+        if (overlap(previous,branch->first) || nullable || branch->nullable) return true;
+        previous = unite(std::move(previous),branch->first);
+        nullable |= branch->nullable;
+    }
+    return false;
+}
+// Simple repeated fields with a required, disjoint delimiter have one parse
+// per input. In particular, optional spaces followed by a non-space atom do
+// not create ambiguity when that unit repeats.
+static bool delimitedSequence(const Node &node)
+{
+    if (node.kind != Node::Sequence) return false;
+    Ranges varying;
+    bool hasVariable = false;
+    for (const auto &child : node.children) {
+        const auto &atom = unwrap(*child);
+        if (atom.kind == Node::Assertion) continue;
+        if (atom.kind == Node::Set) {
+            if (!overlap(varying,atom.chars)) varying.clear();
+        } else if (atom.kind == Node::Repeat && unwrap(*atom.children[0]).kind == Node::Set) {
+            if (!atom.maximum) continue;
+            const bool variable = atom.maximum < 0 || atom.minimum != atom.maximum;
+            if (variable && overlap(varying,atom.chars)) return false;
+            if (atom.minimum > 0 && !overlap(varying,atom.chars)) varying.clear();
+            if (variable) { varying = unite(std::move(varying),atom.chars); hasVariable = true; }
+        } else return false;
+    }
+    return hasVariable && varying.empty();
+}
+static qsizetype finitePaths(const Node &node)
+{
+    if (node.kind == Node::Set || node.kind == Node::Assertion || delimitedSequence(node)) return 1;
+    if (node.kind == Node::Repeat) {
+        if (!node.maximum) return 1;
+        const auto body = finitePaths(*node.children[0]);
+        if (node.maximum < 0) return body > 1 ? maxRepeatPaths+1 : 1;
+        if (body == 1) return std::min(qsizetype(node.maximum-node.minimum)+1,maxRepeatPaths+1);
+        auto term = powerPaths(body,node.minimum);
+        qsizetype total = 0;
+        // With body >= 2, saturation ends this sum after at most 11 terms.
+        for (int count = node.minimum; count <= node.maximum; ++count) {
+            total = addPaths(total,term);
+            if (total > maxRepeatPaths) return total;
+            term = multiplyPaths(term,body);
+        }
+        return total;
+    }
+    const bool alternative = node.kind == Node::Alternative;
+    const bool ambiguous = alternative && overlappingBranches(node);
+    qsizetype paths = alternative ? 0 : 1;
+    for (const auto &child : node.children) {
+        const auto cost = finitePaths(*child);
+        paths = !alternative ? multiplyPaths(paths,cost)
+            : ambiguous ? addPaths(paths,cost) : std::max(paths,cost);
+    }
+    return std::max(qsizetype(1),paths);
+}
 static void analyze(const Node &n, bool &nested, bool &alternation, bool &adjacent)
 {
     for (const auto &child : n.children) analyze(*child, nested, alternation, adjacent);
     if (n.kind == Node::Repeat) {
-        if ((n.maximum < 0 || n.maximum > 1) && n.children[0]->hasUnbounded) nested = true;
-        const auto &body = unwrap(*n.children[0]);
-        if (n.maximum < 0 && body.kind == Node::Alternative) {
-            Ranges previous;
-            for (const auto &branch : body.children) {
-                alternation |= overlap(previous, branch->first);
-                previous = unite(std::move(previous), branch->first);
-            }
+        const bool multiple = n.maximum < 0 || n.maximum > 1;
+        if (multiple && n.children[0]->hasUnbounded) nested = true;
+        if (multiple && finitePaths(*n.children[0]) > 1 && finitePaths(n) > maxRepeatPaths) {
+            if (n.children[0]->hasRepeat) nested = true;
+            else alternation = true;
         }
     }
     if (n.kind == Node::Sequence) {
         Ranges previous;
+        qsizetype paths = 1;
+        bool unbounded = false, varying = false;
         for (const auto &child : n.children) {
-            const auto &unwrapped = unwrap(*child);
-            const bool unbounded = unwrapped.kind == Node::Repeat && unwrapped.maximum < 0;
-            if (unbounded) adjacent |= overlap(previous, unwrapped.chars);
-            if (!child->nullable) previous.clear();
-            if (unbounded) previous = unite(std::move(previous), unwrapped.chars);
+            const auto &atom = unwrap(*child);
+            if (child->chars.empty()) continue;
+            const bool infinite = atom.kind == Node::Repeat && atom.maximum < 0;
+            const auto cost = infinite ? maxRepeatPaths+1 : finitePaths(*child);
+            const bool varies = infinite || cost > 1;
+            const bool intersects = overlap(previous,child->first);
+            if (unbounded && infinite && overlap(previous,child->chars)) adjacent = true;
+            if (intersects && varying && varies
+                && multiplyPaths(paths,cost) > maxRepeatPaths) adjacent = true;
+            if (!child->nullable && !intersects) {
+                previous.clear(); paths = 1; unbounded = varying = false;
+            }
+            previous = unite(std::move(previous),child->chars);
+            paths = multiplyPaths(paths,cost);
+            unbounded |= infinite;
+            varying |= varies;
         }
     }
 }
 // A caller can additionally cap counted-repeat expansion before the host
-// compiler sees it. Zero preserves the existing basic regex policy.
+// compiler sees it. Zero disables this additional expansion cap.
 static qsizetype expandedSize(const Node &node, qsizetype limit)
 {
     qsizetype size = 1;

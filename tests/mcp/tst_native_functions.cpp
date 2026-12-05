@@ -157,6 +157,8 @@ private slots:
     {
         QTest::addColumn<QString>("pattern");
         QTest::newRow("nested") << QStringLiteral("(a+)+$");
+        QTest::newRow("bounded-nested") << QStringLiteral("(?:a?){25}a{25}[bd]");
+        QTest::newRow("bounded-adjacent") << QStringLiteral("a{0,100}a{0,100}[bd]");
         QTest::newRow("overlap") << QStringLiteral("(a|aa)+$");
         QTest::newRow("adjacent") << QStringLiteral("a*a*");
         QTest::newRow("backreference") << QStringLiteral("(a)\\1");
@@ -171,12 +173,12 @@ private slots:
         const auto result = evaluate(f,QStringLiteral("regexCapture"),{{QStringLiteral("value"),QStringLiteral("aaaa!")},{QStringLiteral("pattern"),pattern}});
         QVERIFY(result.failure); QVERIFY(result.value.isNull() || result.value.isUndefined());
     }
-    void nativeMatchWorkGuard()
+    void boundedAlternationGuard()
     {
         BindingFixture f;
         const auto result = evaluate(f,QStringLiteral("regexCapture"),{{QStringLiteral("value"),QString(100,QLatin1Char('a'))},
             {QStringLiteral("pattern"),QStringLiteral("^(a|aa){1,100}(?=b)")}});
-        QVERIFY(result.failure); QVERIFY(result.failure->message.contains(QStringLiteral("work limit")));
+        QVERIFY(result.failure); QVERIFY(result.failure->message.contains(QStringLiteral("OVERLAPPING_ALTERNATION")));
     }
     void textBudgets_data()
     {

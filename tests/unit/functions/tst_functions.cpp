@@ -25,6 +25,9 @@ private slots:
     void pureCorpus();
     void validationResults();
     void dialectEdges();
+    void boundedRepeatSafety_data();
+    void boundedRepeatSafety();
+    void boundedRepeatTiming();
     void locales();
 };
 void FunctionsTest::regexCorpus_data()
@@ -137,6 +140,58 @@ void FunctionsTest::dialectEdges()
     QString longPattern(1000000, QLatin1Char('('));
     QVERIFY_THROWS_EXCEPTION(A2uiExpressionError, regexMatches(longPattern, u"a"));
     QVERIFY(!regexMatches(longPattern, QString(4097, QLatin1Char('a'))));
+}
+void FunctionsTest::boundedRepeatSafety_data()
+{
+    QTest::addColumn<QString>("pattern"); QTest::addColumn<QString>("token");
+    QTest::newRow("optional-nested") << QStringLiteral("(?:a?){25}a{25}[bd]") << QStringLiteral("NESTED_QUANTIFIER");
+    QTest::newRow("lazy-nested") << QStringLiteral("(?:a?" "?){25}a{25}[bd]") << QStringLiteral("NESTED_QUANTIFIER");
+    QTest::newRow("range-nested") << QStringLiteral("(?:a{0,2}){20}a{20}[bd]") << QStringLiteral("NESTED_QUANTIFIER");
+    QTest::newRow("nested-counted") << QStringLiteral("(?:(?:a?){10}){10}[bd]") << QStringLiteral("NESTED_QUANTIFIER");
+    QTest::newRow("misleading-delimiter") << QStringLiteral("(?:a?a?b){25}[cd]") << QStringLiteral("NESTED_QUANTIFIER");
+    QTest::newRow("nested-alternation") << QStringLiteral("(?:(?:a|aa){2}){20}[bd]") << QStringLiteral("NESTED_QUANTIFIER");
+    QTest::newRow("bounded-alternation") << QStringLiteral("(?:a|aa){25}[bd]") << QStringLiteral("OVERLAPPING_ALTERNATION");
+    QTest::newRow("embedded-alternation") << QStringLiteral("(?:a(?:a|)){25}[bd]") << QStringLiteral("OVERLAPPING_ALTERNATION");
+    QTest::newRow("flat-optionals") << QStringLiteral("a?").repeated(25)+QStringLiteral("a{25}[bd]") << QStringLiteral("ADJACENT_OVERLAP");
+    QTest::newRow("fixed-between") << QStringLiteral("a{0,100}a{2}a{0,100}[bd]") << QStringLiteral("ADJACENT_OVERLAP");
+    QTest::newRow("adjacent-wide") << QStringLiteral("a{0,100}a{0,100}[bd]") << QStringLiteral("ADJACENT_OVERLAP");
+    QTest::newRow("adjacent-chain") << QStringLiteral("a{1,10}a{1,10}a{1,10}a{1,10}[bd]") << QStringLiteral("ADJACENT_OVERLAP");
+    QTest::newRow("nullable-separator") << QStringLiteral("a{0,100}b?a{0,100}[cd]") << QStringLiteral("ADJACENT_OVERLAP");
+    QTest::newRow("mixed-adjacent") << QStringLiteral("a{0,100}a+[bd]") << QStringLiteral("ADJACENT_OVERLAP");
+}
+void FunctionsTest::boundedRepeatSafety()
+{
+    QFETCH(QString, pattern); QFETCH(QString, token);
+    // Reject before compiling or matching the hostile pattern.
+    try {
+        safeRegexPattern(pattern);
+        QFAIL("Ambiguous counted repeats were accepted");
+    } catch (const A2uiExpressionError &error) {
+        QVERIFY2(error.info().message.contains(token), error.what());
+    }
+}
+void FunctionsTest::boundedRepeatTiming()
+{
+    const QString subject(4096, QLatin1Char('a'));
+    QElapsedTimer timer; timer.start();
+    const auto check = [&](QStringView pattern, const QString &value, bool expected) {
+        try { QCOMPARE(regexMatches(pattern, value), expected); }
+        catch (const A2uiExpressionError &error) {
+            QFAIL(qPrintable(pattern.toString() + QStringLiteral(": ") + error.info().message));
+        }
+    };
+    check(u"^a{4096}$", subject, true);
+    check(u"^a{4096}b$", subject, false);
+    // Fixed nested counts and disjoint alternatives have no partition ambiguity.
+    check(u"^(?:a{2}){128}$", QString(256, QLatin1Char('a')), true);
+    check(u"^[ab]+$", subject, true);
+    check(u"^a{1,5000}a{2}$", QString(50, QLatin1Char('a')), true);
+    check(u"^a{1,100}b{1,100}$", QString(50, QLatin1Char('a'))+QString(50, QLatin1Char('b')), true);
+    check(u"^(?:ab|cd){128}$", QStringLiteral("ab").repeated(128), true);
+    check(u"(?:a{1,3}){1,4}", QStringLiteral("aaaa"), true);
+    check(u"^(?: ?\\S){1,20}$", QStringLiteral("a b c"), true);
+    qInfo() << "REGEX_BOUNDED_4096_US" << timer.nsecsElapsed() / 1000;
+    QVERIFY2(timer.elapsed() < 1000, "Accepted bounded patterns exceeded one second");
 }
 void FunctionsTest::locales()
 {
