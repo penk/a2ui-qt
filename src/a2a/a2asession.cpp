@@ -445,6 +445,7 @@ struct A2aSession::Private : std::enable_shared_from_this<Private> {
                     || (options.messageMode == Options::Automatic && !card.streaming));
             active[r->output.lane] = r;
         } else {
+            r->id = uuid();
             r->pollRequest = true; r->pollScheduled = false; ++r->polls;
             r->headers = r->finished = r->parsed = r->final = false;
             r->received = 0; r->body.clear(); r->chunk.clear(); r->event.clear(); r->offset = 0;

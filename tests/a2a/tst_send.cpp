@@ -294,6 +294,13 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(done.size(), 1, 5000);
         QCOMPARE(polls, 2);
         QCOMPARE(server.count(server.send()), 1);
+        QSet<QString> requestIds;
+        for (const auto &request : server.requests) {
+            const auto id = request.body.value(QStringLiteral("id")).toString();
+            QVERIFY(!id.isEmpty());
+            QVERIFY(!requestIds.contains(id));
+            requestIds.insert(id);
+        }
         QStringList received;
         for (const auto &row : text)
             received.append(row[1].toString());
