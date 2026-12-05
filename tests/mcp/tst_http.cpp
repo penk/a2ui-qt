@@ -466,6 +466,48 @@ private slots:
         auto options = server.options(); options.endpoint.setHost(QStringLiteral("localhost"));
         McpClient client(std::make_unique<HttpTransport>(options)); client.open(); QTRY_COMPARE(client.state(),McpClient::Ready); client.close();
     }
+    void expiredSessionReopensWithoutStateReuse()
+    {
+        Server server; int initialized=0; QSet<QString> ids;
+        Server::Request pending;
+        server.handler=[&](const Server::Request &request) {
+            QVERIFY(!request.headers.contains("cookie"));
+            if(request.id().isString()) { QVERIFY(!ids.contains(request.id().toString())); ids.insert(request.id().toString()); }
+            const auto method=request.method();
+            if(method==QLatin1String("initialize")) {
+                QVERIFY(!request.headers.contains("mcp-session-id")); ++initialized;
+                Server::result(request,fixture("legacy-initialize"),false,
+                    "Mcp-Session-Id: session-"+QByteArray::number(initialized)+"\r\nSet-Cookie: stale=secret\r\n");
+            } else if(method==QLatin1String("notifications/initialized")) Server::respond(request,{},202);
+            else if(method==QLatin1String("tools/list")) {
+                QCOMPARE(request.headers.value("mcp-session-id"),"session-"+QByteArray::number(initialized));
+                Server::result(request,fixture("legacy-tools"),false);
+            } else if(method==QLatin1String("tools/call")) {
+                QCOMPARE(request.headers.value("mcp-session-id"),"session-"+QByteArray::number(initialized));
+                if(initialized==1) Server::respond(request,{},404);
+                else pending=request;
+            } else Server::respond(request,{},405);
+        };
+        auto options=server.options(); options.terminateSessionOnClose=false;
+        ClientOptions settings; settings.version=Version::V20251125;
+        McpClient client(std::make_unique<HttpTransport>(options),settings);
+        QSignalSpy failures(&client,&McpClient::errorOccurred);
+        client.open(); QTRY_COMPARE(client.state(),McpClient::Ready);
+        int first=0; auto old=client.callTool(QStringLiteral("echo"),{{QStringLiteral("value"),QStringLiteral("one")}},[&](Reply value) {
+            ++first; QCOMPARE(value.error.code,Error::HttpError); QCOMPARE(value.error.httpStatus,404);
+        });
+        QTRY_COMPARE(first,1); QCOMPARE(client.state(),McpClient::Failed); QCOMPARE(failures.size(),1);
+        QCOMPARE(observed(failures).code,Error::HttpError); QCOMPARE(client.pendingRequests(),0);
+        QTest::qWait(100); QCOMPARE(server.count(QStringLiteral("tools/call")),1);
+        client.open(); QTRY_COMPARE(client.state(),McpClient::Ready); QCOMPARE(initialized,2);
+        int second=0; auto current=client.callTool(QStringLiteral("echo"),{{QStringLiteral("value"),QStringLiteral("two")}},[&](Reply value) {
+            ++second; QVERIFY(value.ok());
+        });
+        QTRY_VERIFY(pending.socket); old.cancel(); QCOMPARE(client.pendingRequests(),1); QCOMPARE(second,0);
+        Server::result(pending,fixture("legacy-call"),false); QTRY_COMPARE(second,1);
+        QCOMPARE(first,1); QCOMPARE(server.count(QStringLiteral("tools/call")),2);
+        QCOMPARE(client.pendingRequests(),0); QCOMPARE(failures.size(),1); client.close();
+    }
     void sessions_data()
     {
         QTest::addColumn<int>("mode"); const char *names[]{"empty","spaces","unicode","duplicate","changed","modern-session"};

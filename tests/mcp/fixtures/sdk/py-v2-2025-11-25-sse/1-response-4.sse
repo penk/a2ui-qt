@@ -1,0 +1,6 @@
+event: message
+data: {"jsonrpc":"2.0","method":"notifications/progress","params":{"progressToken":"progress:id1:5","progress":0,"total":1,"message":"Rendering native cards"}}
+
+event: message
+data: {"jsonrpc":"2.0","id":"id1:5","result":{"_meta":{"ui":{"resourceUri":"a2ui://peer/layout"}},"content":[{"text":"value ✓ 2","type":"text"},{"resource":{"mimeType":"application/a2ui+json","text":"[{\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-a\", \"path\": \"/value\", \"value\": 2}}, {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-a\", \"path\": \"/display\", \"value\": \"card 2\"}}, {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-b\", \"path\": \"/value\", \"value\": 102}}, {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-b\", \"path\": \"/display\", \"value\": \"card 102\"}}]","uri":"a2ui://peer/data"},"type":"resource"}],"isError":false,"structuredContent":{"n":2}}}
+

@@ -1,0 +1,3 @@
+event: message
+data: {"result":{"_meta":{"ui":{"resourceUri":"a2ui://peer/layout"}},"content":[{"type":"text","text":"value ✓ 2"},{"type":"resource","resource":{"uri":"a2ui://peer/data","mimeType":"application/a2ui+json","text":"[{\"version\":\"1.0\",\"updateDataModel\":{\"surfaceId\":\"peer-a\",\"path\":\"/value\",\"value\":2}},{\"version\":\"1.0\",\"updateDataModel\":{\"surfaceId\":\"peer-a\",\"path\":\"/display\",\"value\":\"card 2\"}},{\"version\":\"1.0\",\"updateDataModel\":{\"surfaceId\":\"peer-b\",\"path\":\"/value\",\"value\":102}},{\"version\":\"1.0\",\"updateDataModel\":{\"surfaceId\":\"peer-b\",\"path\":\"/display\",\"value\":\"card 102\"}}]"}}],"structuredContent":{"n":2},"isError":false},"jsonrpc":"2.0","id":"id1:5"}
+

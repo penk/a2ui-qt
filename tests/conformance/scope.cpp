@@ -121,6 +121,9 @@ ScopeDecision scopeDecision(const Case &test, const QString &harness)
         return {QStringLiteral("not-implemented.adapter"), QStringLiteral("Adapter rendering/accessibility/Markdown handler not implemented")};
     }
     const auto action = test.data.value(QStringLiteral("action")).toString();
+    if (test.id == QLatin1String("test_v10_mcp_catalog_round_trip"))
+        return {QStringLiteral("out-of-scope.catalog-export"),
+            QStringLiteral("Published v1.0 MCP catalog round-trip needs Catalog export/toJson, which is not implemented; schema import runs separately at pin 53a931343"),true};
     if (action == QLatin1String("to_json") || action == QLatin1String("derive") || action == QLatin1String("round_trip") || action == QLatin1String("validation_schema"))
         return {QStringLiteral("out-of-scope.catalog-export"), QStringLiteral("Out of scope: catalog export"), true};
     static const QSet<QString> dataSuites{QStringLiteral("data_model"), QStringLiteral("data_model_pointers"), QStringLiteral("data_deletion"), QStringLiteral("data_context"), QStringLiteral("expressions")};

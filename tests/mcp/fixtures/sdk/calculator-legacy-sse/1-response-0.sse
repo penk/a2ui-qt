@@ -1,0 +1,12 @@
+event: message
+data: {"jsonrpc":"2.0","id":"id1:1","result":{"protocolVersion":"2025-11-25","capabilities":{"experimental":{},"resources":{"subscribe":false,"listChanged":false},"tools":{"listChanged":false}},"serverInfo":{"name":"a2ui-mcp-calculator-demo","version":"1.30.0"}}}
+
+event: message
+data: {"jsonrpc":"2.0","id":"id1:2","result":{"tools":[{"name":"calculate","title":"Calculate","description":"Performs a basic arithmetic calculation.","inputSchema":{"type":"object","properties":{"operation":{"type":"string","enum":["add","subtract","multiply","divide"],"description":"The math operation to perform."},"a":{"type":"number","description":"The first operand."},"b":{"type":"number","description":"The second operand."}},"required":["operation","a","b"]}}]}}
+
+event: message
+data: {"jsonrpc":"2.0","id":"id1:3","error":{"code":0,"message":"Resource file not found for uri: ui://calculator/app"}}
+
+event: message
+data: {"jsonrpc":"2.0","id":"id1:4","result":{"content":[{"type":"text","text":"{\n  \"content\": [\n    {\n      \"type\": \"text\",\n      \"text\": \"The calculation of 2.0 + 3.0 is 5.0\"\n    }\n  ]\n}"}],"structuredContent":{"content":[{"type":"text","text":"The calculation of 2.0 + 3.0 is 5.0"}]},"isError":false}}
+

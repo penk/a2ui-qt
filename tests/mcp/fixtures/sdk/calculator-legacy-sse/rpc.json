@@ -1,0 +1,250 @@
+[
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:1",
+      "jsonrpc": "2.0",
+      "method": "initialize",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:1"
+        },
+        "capabilities": {},
+        "clientInfo": {
+          "name": "a2ui-qt",
+          "version": "0.2.0"
+        },
+        "protocolVersion": "2025-11-25"
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "",
+    "object": {
+      "id": "id1:1",
+      "jsonrpc": "2.0",
+      "result": {
+        "capabilities": {
+          "experimental": {},
+          "resources": {
+            "listChanged": false,
+            "subscribe": false
+          },
+          "tools": {
+            "listChanged": false
+          }
+        },
+        "protocolVersion": "2025-11-25",
+        "serverInfo": {
+          "name": "a2ui-mcp-calculator-demo",
+          "version": "1.30.0"
+        }
+      }
+    },
+    "wire": "{\"jsonrpc\":\"2.0\",\"id\":\"id1:1\",\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"experimental\":{},\"resources\":{\"subscribe\":false,\"listChanged\":false},\"tools\":{\"listChanged\":false}},\"serverInfo\":{\"name\":\"a2ui-mcp-calculator-demo\",\"version\":\"1.30.0\"}}}"
+  },
+  {
+    "contentType": "",
+    "direction": "http",
+    "status": 0
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "jsonrpc": "2.0",
+      "method": "notifications/initialized",
+      "params": {}
+    }
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:2",
+      "jsonrpc": "2.0",
+      "method": "tools/list",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:2"
+        }
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "",
+    "object": {
+      "id": "id1:2",
+      "jsonrpc": "2.0",
+      "result": {
+        "tools": [
+          {
+            "description": "Performs a basic arithmetic calculation.",
+            "inputSchema": {
+              "properties": {
+                "a": {
+                  "description": "The first operand.",
+                  "type": "number"
+                },
+                "b": {
+                  "description": "The second operand.",
+                  "type": "number"
+                },
+                "operation": {
+                  "description": "The math operation to perform.",
+                  "enum": [
+                    "add",
+                    "subtract",
+                    "multiply",
+                    "divide"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "operation",
+                "a",
+                "b"
+              ],
+              "type": "object"
+            },
+            "name": "calculate",
+            "title": "Calculate"
+          }
+        ]
+      }
+    },
+    "wire": "{\"jsonrpc\":\"2.0\",\"id\":\"id1:2\",\"result\":{\"tools\":[{\"name\":\"calculate\",\"title\":\"Calculate\",\"description\":\"Performs a basic arithmetic calculation.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"operation\":{\"type\":\"string\",\"enum\":[\"add\",\"subtract\",\"multiply\",\"divide\"],\"description\":\"The math operation to perform.\"},\"a\":{\"type\":\"number\",\"description\":\"The first operand.\"},\"b\":{\"type\":\"number\",\"description\":\"The second operand.\"}},\"required\":[\"operation\",\"a\",\"b\"]}}]}}"
+  },
+  {
+    "contentType": "",
+    "direction": "http",
+    "status": 0
+  },
+  {
+    "contentType": "",
+    "direction": "http",
+    "status": 202
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:3",
+      "jsonrpc": "2.0",
+      "method": "resources/read",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:3"
+        },
+        "uri": "ui://calculator/app"
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "",
+    "object": {
+      "error": {
+        "code": 0,
+        "message": "Resource file not found for uri: ui://calculator/app"
+      },
+      "id": "id1:3",
+      "jsonrpc": "2.0"
+    },
+    "wire": "{\"jsonrpc\":\"2.0\",\"id\":\"id1:3\",\"error\":{\"code\":0,\"message\":\"Resource file not found for uri: ui://calculator/app\"}}"
+  },
+  {
+    "contentType": "",
+    "direction": "http",
+    "status": 0
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:4",
+      "jsonrpc": "2.0",
+      "method": "tools/call",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:4"
+        },
+        "arguments": {
+          "a": 2,
+          "b": 3,
+          "operation": "add"
+        },
+        "name": "calculate"
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "",
+    "object": {
+      "id": "id1:4",
+      "jsonrpc": "2.0",
+      "result": {
+        "content": [
+          {
+            "text": "{\n  \"content\": [\n    {\n      \"type\": \"text\",\n      \"text\": \"The calculation of 2.0 + 3.0 is 5.0\"\n    }\n  ]\n}",
+            "type": "text"
+          }
+        ],
+        "isError": false,
+        "structuredContent": {
+          "content": [
+            {
+              "text": "The calculation of 2.0 + 3.0 is 5.0",
+              "type": "text"
+            }
+          ]
+        }
+      }
+    },
+    "wire": "{\"jsonrpc\":\"2.0\",\"id\":\"id1:4\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\n  \\\"content\\\": [\\n    {\\n      \\\"type\\\": \\\"text\\\",\\n      \\\"text\\\": \\\"The calculation of 2.0 + 3.0 is 5.0\\\"\\n    }\\n  ]\\n}\"}],\"structuredContent\":{\"content\":[{\"type\":\"text\",\"text\":\"The calculation of 2.0 + 3.0 is 5.0\"}]},\"isError\":false}}"
+  },
+  {
+    "contentType": "",
+    "direction": "http",
+    "status": 0
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:5",
+      "jsonrpc": "2.0",
+      "method": "resources/read",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:5"
+        },
+        "uri": "ui://calculator/app"
+      }
+    }
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "jsonrpc": "2.0",
+      "method": "notifications/cancelled",
+      "params": {
+        "requestId": "id1:5"
+      }
+    }
+  },
+  {
+    "contentType": "",
+    "direction": "http",
+    "status": 0
+  },
+  {
+    "contentType": "",
+    "direction": "http",
+    "status": 202
+  },
+  {
+    "contentType": "text/event-stream",
+    "direction": "http",
+    "status": 200
+  }
+]

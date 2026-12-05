@@ -1,0 +1,465 @@
+[
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:1",
+      "jsonrpc": "2.0",
+      "method": "initialize",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:1"
+        },
+        "capabilities": {},
+        "clientInfo": {
+          "name": "a2ui-qt",
+          "version": "0.2.0"
+        },
+        "protocolVersion": "2025-11-25"
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "id1:1",
+    "object": {
+      "id": "id1:1",
+      "jsonrpc": "2.0",
+      "result": {
+        "capabilities": {
+          "resources": {
+            "listChanged": true
+          },
+          "tools": {
+            "listChanged": true
+          }
+        },
+        "protocolVersion": "2025-11-25",
+        "serverInfo": {
+          "name": "qt-mcp-fixture",
+          "version": "2.4.0"
+        }
+      }
+    },
+    "wire": "{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"resources\":{\"listChanged\":true},\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"qt-mcp-fixture\",\"version\":\"2.4.0\"}},\"jsonrpc\":\"2.0\",\"id\":\"id1:1\"}"
+  },
+  {
+    "contentType": "text/event-stream",
+    "direction": "http",
+    "status": 200
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "jsonrpc": "2.0",
+      "method": "notifications/initialized",
+      "params": {}
+    }
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:2",
+      "jsonrpc": "2.0",
+      "method": "tools/list",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:2"
+        }
+      }
+    }
+  },
+  {
+    "contentType": "",
+    "direction": "http",
+    "status": 202
+  },
+  {
+    "direction": "received",
+    "exchange": "id1:2",
+    "object": {
+      "id": "id1:2",
+      "jsonrpc": "2.0",
+      "result": {
+        "tools": [
+          {
+            "_meta": {
+              "ui": {
+                "resourceUri": "a2ui://peer/unused"
+              }
+            },
+            "inputSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "properties": {
+                "n": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "n"
+              ],
+              "type": "object"
+            },
+            "name": "show"
+          },
+          {
+            "inputSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "properties": {
+                "n": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "n"
+              ],
+              "type": "object"
+            },
+            "name": "error"
+          },
+          {
+            "inputSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "properties": {
+                "n": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "n"
+              ],
+              "type": "object"
+            },
+            "name": "denied"
+          },
+          {
+            "inputSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "properties": {
+                "n": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "n"
+              ],
+              "type": "object"
+            },
+            "name": "delay"
+          },
+          {
+            "inputSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "properties": {
+                "n": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "n"
+              ],
+              "type": "object"
+            },
+            "name": "slow"
+          }
+        ]
+      }
+    },
+    "wire": "{\"result\":{\"tools\":[{\"name\":\"show\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"n\":{\"type\":\"integer\",\"minimum\":-9007199254740991,\"maximum\":9007199254740991}},\"required\":[\"n\"]},\"_meta\":{\"ui\":{\"resourceUri\":\"a2ui://peer/unused\"}}},{\"name\":\"error\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"n\":{\"type\":\"integer\",\"minimum\":-9007199254740991,\"maximum\":9007199254740991}},\"required\":[\"n\"]}},{\"name\":\"denied\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"n\":{\"type\":\"integer\",\"minimum\":-9007199254740991,\"maximum\":9007199254740991}},\"required\":[\"n\"]}},{\"name\":\"delay\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"n\":{\"type\":\"integer\",\"minimum\":-9007199254740991,\"maximum\":9007199254740991}},\"required\":[\"n\"]}},{\"name\":\"slow\",\"inputSchema\":{\"type\":\"object\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"properties\":{\"n\":{\"type\":\"integer\",\"minimum\":-9007199254740991,\"maximum\":9007199254740991}},\"required\":[\"n\"]}}]},\"jsonrpc\":\"2.0\",\"id\":\"id1:2\"}"
+  },
+  {
+    "contentType": "text/event-stream",
+    "direction": "http",
+    "status": 200
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:3",
+      "jsonrpc": "2.0",
+      "method": "tools/call",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:3"
+        },
+        "arguments": {
+          "n": 1
+        },
+        "name": "show"
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "id1:3",
+    "object": {
+      "id": "id1:3",
+      "jsonrpc": "2.0",
+      "result": {
+        "_meta": {
+          "ui": {
+            "resourceUri": "a2ui://peer/layout"
+          }
+        },
+        "content": [
+          {
+            "text": "value ✓ 1",
+            "type": "text"
+          },
+          {
+            "resource": {
+              "mimeType": "application/a2ui+json",
+              "text": "[{\"version\":\"1.0\",\"updateDataModel\":{\"surfaceId\":\"peer-a\",\"path\":\"/value\",\"value\":1}},{\"version\":\"1.0\",\"updateDataModel\":{\"surfaceId\":\"peer-a\",\"path\":\"/display\",\"value\":\"card 1\"}},{\"version\":\"1.0\",\"updateDataModel\":{\"surfaceId\":\"peer-b\",\"path\":\"/value\",\"value\":101}},{\"version\":\"1.0\",\"updateDataModel\":{\"surfaceId\":\"peer-b\",\"path\":\"/display\",\"value\":\"card 101\"}}]",
+              "uri": "a2ui://peer/data"
+            },
+            "type": "resource"
+          }
+        ],
+        "isError": false,
+        "structuredContent": {
+          "n": 1
+        }
+      }
+    },
+    "wire": "{\"result\":{\"_meta\":{\"ui\":{\"resourceUri\":\"a2ui://peer/layout\"}},\"content\":[{\"type\":\"text\",\"text\":\"value ✓ 1\"},{\"type\":\"resource\",\"resource\":{\"uri\":\"a2ui://peer/data\",\"mimeType\":\"application/a2ui+json\",\"text\":\"[{\\\"version\\\":\\\"1.0\\\",\\\"updateDataModel\\\":{\\\"surfaceId\\\":\\\"peer-a\\\",\\\"path\\\":\\\"/value\\\",\\\"value\\\":1}},{\\\"version\\\":\\\"1.0\\\",\\\"updateDataModel\\\":{\\\"surfaceId\\\":\\\"peer-a\\\",\\\"path\\\":\\\"/display\\\",\\\"value\\\":\\\"card 1\\\"}},{\\\"version\\\":\\\"1.0\\\",\\\"updateDataModel\\\":{\\\"surfaceId\\\":\\\"peer-b\\\",\\\"path\\\":\\\"/value\\\",\\\"value\\\":101}},{\\\"version\\\":\\\"1.0\\\",\\\"updateDataModel\\\":{\\\"surfaceId\\\":\\\"peer-b\\\",\\\"path\\\":\\\"/display\\\",\\\"value\\\":\\\"card 101\\\"}}]\"}}],\"structuredContent\":{\"n\":1},\"isError\":false},\"jsonrpc\":\"2.0\",\"id\":\"id1:3\"}"
+  },
+  {
+    "contentType": "text/event-stream",
+    "direction": "http",
+    "status": 200
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:4",
+      "jsonrpc": "2.0",
+      "method": "resources/read",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:4"
+        },
+        "uri": "a2ui://peer/layout"
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "id1:4",
+    "object": {
+      "id": "id1:4",
+      "jsonrpc": "2.0",
+      "result": {
+        "contents": [
+          {
+            "mimeType": "application/a2ui+json",
+            "text": "[{\"version\":\"1.0\",\"createSurface\":{\"surfaceId\":\"peer-a\",\"catalogId\":\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\",\"components\":[{\"id\":\"root\",\"component\":\"Text\",\"text\":{\"@path\":\"/display\"}}]}},{\"version\":\"1.0\",\"createSurface\":{\"surfaceId\":\"peer-b\",\"catalogId\":\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\",\"components\":[{\"id\":\"root\",\"component\":\"Text\",\"text\":{\"@path\":\"/display\"}}]}}]",
+            "uri": "a2ui://peer/layout"
+          }
+        ]
+      }
+    },
+    "wire": "{\"result\":{\"contents\":[{\"uri\":\"a2ui://peer/layout\",\"mimeType\":\"application/a2ui+json\",\"text\":\"[{\\\"version\\\":\\\"1.0\\\",\\\"createSurface\\\":{\\\"surfaceId\\\":\\\"peer-a\\\",\\\"catalogId\\\":\\\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\\\",\\\"components\\\":[{\\\"id\\\":\\\"root\\\",\\\"component\\\":\\\"Text\\\",\\\"text\\\":{\\\"@path\\\":\\\"/display\\\"}}]}},{\\\"version\\\":\\\"1.0\\\",\\\"createSurface\\\":{\\\"surfaceId\\\":\\\"peer-b\\\",\\\"catalogId\\\":\\\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\\\",\\\"components\\\":[{\\\"id\\\":\\\"root\\\",\\\"component\\\":\\\"Text\\\",\\\"text\\\":{\\\"@path\\\":\\\"/display\\\"}}]}}]\"}]},\"jsonrpc\":\"2.0\",\"id\":\"id1:4\"}"
+  },
+  {
+    "contentType": "text/event-stream",
+    "direction": "http",
+    "status": 200
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:5",
+      "jsonrpc": "2.0",
+      "method": "tools/call",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:5"
+        },
+        "arguments": {
+          "n": 2
+        },
+        "name": "show"
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "id1:5",
+    "object": {
+      "id": "id1:5",
+      "jsonrpc": "2.0",
+      "result": {
+        "_meta": {
+          "ui": {
+            "resourceUri": "a2ui://peer/layout"
+          }
+        },
+        "content": [
+          {
+            "text": "value ✓ 2",
+            "type": "text"
+          },
+          {
+            "resource": {
+              "mimeType": "application/a2ui+json",
+              "text": "[{\"version\":\"1.0\",\"updateDataModel\":{\"surfaceId\":\"peer-a\",\"path\":\"/value\",\"value\":2}},{\"version\":\"1.0\",\"updateDataModel\":{\"surfaceId\":\"peer-a\",\"path\":\"/display\",\"value\":\"card 2\"}},{\"version\":\"1.0\",\"updateDataModel\":{\"surfaceId\":\"peer-b\",\"path\":\"/value\",\"value\":102}},{\"version\":\"1.0\",\"updateDataModel\":{\"surfaceId\":\"peer-b\",\"path\":\"/display\",\"value\":\"card 102\"}}]",
+              "uri": "a2ui://peer/data"
+            },
+            "type": "resource"
+          }
+        ],
+        "isError": false,
+        "structuredContent": {
+          "n": 2
+        }
+      }
+    },
+    "wire": "{\"result\":{\"_meta\":{\"ui\":{\"resourceUri\":\"a2ui://peer/layout\"}},\"content\":[{\"type\":\"text\",\"text\":\"value ✓ 2\"},{\"type\":\"resource\",\"resource\":{\"uri\":\"a2ui://peer/data\",\"mimeType\":\"application/a2ui+json\",\"text\":\"[{\\\"version\\\":\\\"1.0\\\",\\\"updateDataModel\\\":{\\\"surfaceId\\\":\\\"peer-a\\\",\\\"path\\\":\\\"/value\\\",\\\"value\\\":2}},{\\\"version\\\":\\\"1.0\\\",\\\"updateDataModel\\\":{\\\"surfaceId\\\":\\\"peer-a\\\",\\\"path\\\":\\\"/display\\\",\\\"value\\\":\\\"card 2\\\"}},{\\\"version\\\":\\\"1.0\\\",\\\"updateDataModel\\\":{\\\"surfaceId\\\":\\\"peer-b\\\",\\\"path\\\":\\\"/value\\\",\\\"value\\\":102}},{\\\"version\\\":\\\"1.0\\\",\\\"updateDataModel\\\":{\\\"surfaceId\\\":\\\"peer-b\\\",\\\"path\\\":\\\"/display\\\",\\\"value\\\":\\\"card 102\\\"}}]\"}}],\"structuredContent\":{\"n\":2},\"isError\":false},\"jsonrpc\":\"2.0\",\"id\":\"id1:5\"}"
+  },
+  {
+    "contentType": "text/event-stream",
+    "direction": "http",
+    "status": 200
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:6",
+      "jsonrpc": "2.0",
+      "method": "tools/call",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:6"
+        },
+        "arguments": {
+          "n": 2
+        },
+        "name": "error"
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "id1:6",
+    "object": {
+      "id": "id1:6",
+      "jsonrpc": "2.0",
+      "result": {
+        "_meta": {
+          "ui": {
+            "resourceUri": "a2ui://peer/layout"
+          }
+        },
+        "content": [
+          {
+            "text": "value ✓ 999",
+            "type": "text"
+          },
+          {
+            "resource": {
+              "mimeType": "application/a2ui+json",
+              "text": "[{\"version\":\"1.0\",\"createSurface\":{\"surfaceId\":\"must-not-appear\",\"catalogId\":\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\"}},{\"version\":\"1.0\",\"updateDataModel\":{\"surfaceId\":\"peer-a\",\"path\":\"/value\",\"value\":999}},{\"version\":\"1.0\",\"updateDataModel\":{\"surfaceId\":\"peer-a\",\"path\":\"/display\",\"value\":\"card 999\"}},{\"version\":\"1.0\",\"updateDataModel\":{\"surfaceId\":\"peer-b\",\"path\":\"/value\",\"value\":1099}},{\"version\":\"1.0\",\"updateDataModel\":{\"surfaceId\":\"peer-b\",\"path\":\"/display\",\"value\":\"card 1099\"}}]",
+              "uri": "a2ui://peer/data"
+            },
+            "type": "resource"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "n": 999
+        }
+      }
+    },
+    "wire": "{\"result\":{\"_meta\":{\"ui\":{\"resourceUri\":\"a2ui://peer/layout\"}},\"content\":[{\"type\":\"text\",\"text\":\"value ✓ 999\"},{\"type\":\"resource\",\"resource\":{\"uri\":\"a2ui://peer/data\",\"mimeType\":\"application/a2ui+json\",\"text\":\"[{\\\"version\\\":\\\"1.0\\\",\\\"createSurface\\\":{\\\"surfaceId\\\":\\\"must-not-appear\\\",\\\"catalogId\\\":\\\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\\\"}},{\\\"version\\\":\\\"1.0\\\",\\\"updateDataModel\\\":{\\\"surfaceId\\\":\\\"peer-a\\\",\\\"path\\\":\\\"/value\\\",\\\"value\\\":999}},{\\\"version\\\":\\\"1.0\\\",\\\"updateDataModel\\\":{\\\"surfaceId\\\":\\\"peer-a\\\",\\\"path\\\":\\\"/display\\\",\\\"value\\\":\\\"card 999\\\"}},{\\\"version\\\":\\\"1.0\\\",\\\"updateDataModel\\\":{\\\"surfaceId\\\":\\\"peer-b\\\",\\\"path\\\":\\\"/value\\\",\\\"value\\\":1099}},{\\\"version\\\":\\\"1.0\\\",\\\"updateDataModel\\\":{\\\"surfaceId\\\":\\\"peer-b\\\",\\\"path\\\":\\\"/display\\\",\\\"value\\\":\\\"card 1099\\\"}}]\"}}],\"structuredContent\":{\"n\":999},\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":\"id1:6\"}"
+  },
+  {
+    "contentType": "text/event-stream",
+    "direction": "http",
+    "status": 200
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:7",
+      "jsonrpc": "2.0",
+      "method": "tools/call",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:7"
+        },
+        "arguments": {
+          "n": 2
+        },
+        "name": "delay"
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "id1:7",
+    "object": {
+      "id": "id1:7",
+      "jsonrpc": "2.0",
+      "result": {
+        "content": [
+          {
+            "text": "delay 2",
+            "type": "text"
+          }
+        ]
+      }
+    },
+    "wire": "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"delay 2\"}]},\"jsonrpc\":\"2.0\",\"id\":\"id1:7\"}"
+  },
+  {
+    "contentType": "text/event-stream",
+    "direction": "http",
+    "status": 200
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:8",
+      "jsonrpc": "2.0",
+      "method": "tools/call",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:8"
+        },
+        "arguments": {
+          "n": 2
+        },
+        "name": "slow"
+      }
+    }
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "jsonrpc": "2.0",
+      "method": "notifications/cancelled",
+      "params": {
+        "requestId": "id1:8"
+      }
+    }
+  },
+  {
+    "contentType": "",
+    "direction": "http",
+    "status": 0
+  },
+  {
+    "contentType": "",
+    "direction": "http",
+    "status": 202
+  }
+]

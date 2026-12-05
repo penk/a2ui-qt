@@ -1,0 +1,236 @@
+{
+  "provenance": "Authored golden expectations ported from typescript/catalogs/mcp/src/functions/callMcpTool.test.ts at 53a931343970b374ee4a213ef036282afd5f27b4; scalar/null rows add modern raw-result preservation. These are not SDK captures.",
+  "cases": [
+    {
+      "name": "structured-object",
+      "result": {
+        "resultType": "complete",
+        "content": [
+          {
+            "type": "text",
+            "text": "It is 21 °C."
+          }
+        ],
+        "structuredContent": {
+          "temperature": 21,
+          "unit": "celsius"
+        }
+      },
+      "expected": {
+        "toolName": "echo",
+        "toolInput": {},
+        "toolResult": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "It is 21 °C."
+            }
+          ],
+          "structuredContent": {
+            "temperature": 21,
+            "unit": "celsius"
+          }
+        },
+        "text": "It is 21 °C.",
+        "structuredContent": {
+          "temperature": 21,
+          "unit": "celsius"
+        }
+      }
+    },
+    {
+      "name": "several-json-blocks",
+      "result": {
+        "resultType": "complete",
+        "content": [
+          {
+            "type": "text",
+            "text": "Summarizer key: abc"
+          },
+          {
+            "type": "text",
+            "text": "{\"id\":1}"
+          },
+          {
+            "type": "text",
+            "text": "{\"id\":2}"
+          }
+        ]
+      },
+      "expected": {
+        "toolName": "echo",
+        "toolInput": {},
+        "toolResult": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "Summarizer key: abc"
+            },
+            {
+              "type": "text",
+              "text": "{\"id\":1}"
+            },
+            {
+              "type": "text",
+              "text": "{\"id\":2}"
+            }
+          ]
+        },
+        "text": "Summarizer key: abc\n{\"id\":1}\n{\"id\":2}",
+        "json": [
+          {
+            "id": 1
+          },
+          {
+            "id": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "joined-document",
+      "result": {
+        "resultType": "complete",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"rows\":"
+          },
+          {
+            "type": "text",
+            "text": "[1, 2]}"
+          }
+        ]
+      },
+      "expected": {
+        "toolName": "echo",
+        "toolInput": {},
+        "toolResult": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"rows\":"
+            },
+            {
+              "type": "text",
+              "text": "[1, 2]}"
+            }
+          ]
+        },
+        "text": "{\"rows\":\n[1, 2]}",
+        "json": {
+          "rows": [
+            1,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "name": "scalar-text",
+      "result": {
+        "resultType": "complete",
+        "content": [
+          {
+            "type": "text",
+            "text": "42"
+          }
+        ]
+      },
+      "expected": {
+        "toolName": "echo",
+        "toolInput": {},
+        "toolResult": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "42"
+            }
+          ]
+        },
+        "text": "42"
+      }
+    },
+    {
+      "name": "plain-text",
+      "result": {
+        "resultType": "complete",
+        "content": [
+          {
+            "type": "text",
+            "text": "Prep time is 15 minutes."
+          }
+        ]
+      },
+      "expected": {
+        "toolName": "echo",
+        "toolInput": {},
+        "toolResult": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "Prep time is 15 minutes."
+            }
+          ]
+        },
+        "text": "Prep time is 15 minutes."
+      }
+    },
+    {
+      "name": "structured-scalar",
+      "result": {
+        "resultType": "complete",
+        "content": [],
+        "structuredContent": 42
+      },
+      "expected": {
+        "toolName": "echo",
+        "toolInput": {},
+        "toolResult": {
+          "resultType": "complete",
+          "content": [],
+          "structuredContent": 42
+        }
+      }
+    },
+    {
+      "name": "structured-null",
+      "result": {
+        "resultType": "complete",
+        "content": [],
+        "structuredContent": null
+      },
+      "expected": {
+        "toolName": "echo",
+        "toolInput": {},
+        "toolResult": {
+          "resultType": "complete",
+          "content": [],
+          "structuredContent": null
+        }
+      }
+    },
+    {
+      "name": "structured-string",
+      "result": {
+        "resultType": "complete",
+        "content": [],
+        "structuredContent": "✓"
+      },
+      "expected": {
+        "toolName": "echo",
+        "toolInput": {},
+        "toolResult": {
+          "resultType": "complete",
+          "content": [],
+          "structuredContent": "✓"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+[
+  {
+    "event": "server_start",
+    "sdk": "1.30.0",
+    "monotonic": 0,
+    "requestedWire": "2025-11-25",
+    "transport": "sse"
+  },
+  {
+    "event": "tool",
+    "sdk": "1.30.0",
+    "monotonic": 0,
+    "name": "show",
+    "arguments": {
+      "n": 1
+    },
+    "wire": "2025-11-25"
+  },
+  {
+    "event": "resource_read",
+    "sdk": "1.30.0",
+    "monotonic": 0,
+    "uri": "a2ui://peer/layout"
+  },
+  {
+    "event": "tool",
+    "sdk": "1.30.0",
+    "monotonic": 0,
+    "name": "show",
+    "arguments": {
+      "n": 2
+    },
+    "wire": "2025-11-25"
+  },
+  {
+    "event": "tool",
+    "sdk": "1.30.0",
+    "monotonic": 0,
+    "name": "error",
+    "arguments": {
+      "n": 2
+    },
+    "wire": "2025-11-25"
+  },
+  {
+    "event": "tool",
+    "sdk": "1.30.0",
+    "monotonic": 0,
+    "name": "delay",
+    "arguments": {
+      "n": 2
+    },
+    "wire": "2025-11-25"
+  },
+  {
+    "event": "slow_started",
+    "sdk": "1.30.0",
+    "monotonic": 0,
+    "arguments": {
+      "n": 2
+    },
+    "wire": "2025-11-25"
+  },
+  {
+    "event": "slow_cancelled",
+    "sdk": "1.30.0",
+    "monotonic": 0,
+    "exception": "CancelledError"
+  }
+]

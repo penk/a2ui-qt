@@ -42,7 +42,7 @@ and the plural rules. Sources and hashes are in the scripts.
 | @modelcontextprotocol/sdk 1.30.1, @modelcontextprotocol/server and client 2.4.0 (test only) | MCP TypeScript peers and explicit version negotiation | MIT (1.x), Apache-2.0 (2.x) |
 | Node 22.16.0, npm 10.9.2, uv 0.7.19, Python 3.13.5 (test only) | isolated MCP peer preparation | MIT, Artistic-2.0, MIT/Apache-2.0, PSF |
 | Zod 4.6.7, TypeScript 5.8.3, @types/node 22.16.0 (test only) | MCP fixture schemas and compilation | MIT, Apache-2.0, MIT |
-| antlr4-python3-runtime 4.13.2, Babel 2.19.0, regex 2026.12.2 (test only) | frozen A2UI helper wheel runtime | BSD-3-Clause, BSD-3-Clause, Apache-2.0/CNRI-Python |
+| antlr4-python3-runtime 4.13.2, Babel 2.19.0, regex 2026.12.2 (test only) | frozen A2UI helper wheel runtime | BSD-3-Clause, BSD-3-Clause, Apache-2.0 AND CNRI-Python |
 | jsonschema 4.26.0, referencing 0.37.0, Pydantic 2.14.4, PyYAML 6.0.4 (test only) | frozen MCP peer helper validation | MIT, MIT, MIT, MIT |
 | jsoncons (optional, `A2UI_SCHEMA_CROSSCHECK`) | comparing the schema validator | BSL-1.0 |
 | JSON-Schema-Test-Suite (optional, `A2UI_JSON_SCHEMA_TEST_SUITE`) | schema validator tests | MIT |

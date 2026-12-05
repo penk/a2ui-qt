@@ -1,0 +1,3 @@
+event: message
+data: {"result":{"contents":[{"uri":"a2ui://peer/layout","mimeType":"application/a2ui+json","text":"[{\"version\":\"1.0\",\"createSurface\":{\"surfaceId\":\"peer-a\",\"catalogId\":\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\",\"components\":[{\"id\":\"root\",\"component\":\"Text\",\"text\":{\"@path\":\"/display\"}}]}},{\"version\":\"1.0\",\"createSurface\":{\"surfaceId\":\"peer-b\",\"catalogId\":\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\",\"components\":[{\"id\":\"root\",\"component\":\"Text\",\"text\":{\"@path\":\"/display\"}}]}}]"}]},"jsonrpc":"2.0","id":"id1:4"}
+

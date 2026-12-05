@@ -1,0 +1,551 @@
+[
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:1",
+      "jsonrpc": "2.0",
+      "method": "server/discover",
+      "params": {
+        "_meta": {
+          "io.modelcontextprotocol/clientCapabilities": {},
+          "io.modelcontextprotocol/clientInfo": {
+            "name": "a2ui-qt",
+            "version": "0.2.0"
+          },
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "progressToken": "progress:id1:1"
+        }
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "",
+    "object": {
+      "id": "id1:1",
+      "jsonrpc": "2.0",
+      "result": {
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "name": "qt-mcp-fixture",
+            "version": "2.3.0"
+          }
+        },
+        "cacheScope": "private",
+        "capabilities": {
+          "prompts": {
+            "listChanged": true
+          },
+          "resources": {
+            "listChanged": true,
+            "subscribe": true
+          },
+          "tools": {
+            "listChanged": true
+          }
+        },
+        "resultType": "complete",
+        "supportedVersions": [
+          "2026-07-28"
+        ],
+        "ttlMs": 0
+      }
+    },
+    "wire": "{\"jsonrpc\":\"2.0\",\"id\":\"id1:1\",\"result\":{\"cacheScope\":\"private\",\"capabilities\":{\"prompts\":{\"listChanged\":true},\"resources\":{\"listChanged\":true,\"subscribe\":true},\"tools\":{\"listChanged\":true}},\"resultType\":\"complete\",\"supportedVersions\":[\"2026-07-28\"],\"ttlMs\":0,\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"qt-mcp-fixture\",\"version\":\"2.3.0\"}}}}"
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:2",
+      "jsonrpc": "2.0",
+      "method": "tools/list",
+      "params": {
+        "_meta": {
+          "io.modelcontextprotocol/clientCapabilities": {},
+          "io.modelcontextprotocol/clientInfo": {
+            "name": "a2ui-qt",
+            "version": "0.2.0"
+          },
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "progressToken": "progress:id1:2"
+        }
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "",
+    "object": {
+      "id": "id1:2",
+      "jsonrpc": "2.0",
+      "result": {
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "name": "qt-mcp-fixture",
+            "version": "2.3.0"
+          }
+        },
+        "cacheScope": "private",
+        "resultType": "complete",
+        "tools": [
+          {
+            "_meta": {
+              "ui": {
+                "resourceUri": "a2ui://peer/unused"
+              }
+            },
+            "description": "",
+            "inputSchema": {
+              "properties": {
+                "n": {
+                  "title": "N",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "n"
+              ],
+              "title": "showArguments",
+              "type": "object"
+            },
+            "name": "show"
+          },
+          {
+            "description": "",
+            "inputSchema": {
+              "properties": {
+                "n": {
+                  "title": "N",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "n"
+              ],
+              "title": "errorArguments",
+              "type": "object"
+            },
+            "name": "error"
+          },
+          {
+            "description": "",
+            "inputSchema": {
+              "properties": {
+                "n": {
+                  "title": "N",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "n"
+              ],
+              "title": "deniedArguments",
+              "type": "object"
+            },
+            "name": "denied",
+            "outputSchema": {
+              "properties": {
+                "result": {
+                  "title": "Result",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "result"
+              ],
+              "title": "deniedOutput",
+              "type": "object"
+            }
+          },
+          {
+            "description": "",
+            "inputSchema": {
+              "properties": {
+                "n": {
+                  "title": "N",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "n"
+              ],
+              "title": "delayArguments",
+              "type": "object"
+            },
+            "name": "delay",
+            "outputSchema": {
+              "properties": {
+                "result": {
+                  "title": "Result",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "result"
+              ],
+              "title": "delayOutput",
+              "type": "object"
+            }
+          },
+          {
+            "description": "",
+            "inputSchema": {
+              "properties": {
+                "n": {
+                  "title": "N",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "n"
+              ],
+              "title": "slowArguments",
+              "type": "object"
+            },
+            "name": "slow",
+            "outputSchema": {
+              "properties": {
+                "result": {
+                  "title": "Result",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "result"
+              ],
+              "title": "slowOutput",
+              "type": "object"
+            }
+          }
+        ],
+        "ttlMs": 0
+      }
+    },
+    "wire": "{\"jsonrpc\":\"2.0\",\"id\":\"id1:2\",\"result\":{\"cacheScope\":\"private\",\"resultType\":\"complete\",\"tools\":[{\"_meta\":{\"ui\":{\"resourceUri\":\"a2ui://peer/unused\"}},\"description\":\"\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"n\":{\"title\":\"N\",\"type\":\"integer\"}},\"required\":[\"n\"],\"title\":\"showArguments\"},\"name\":\"show\"},{\"description\":\"\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"n\":{\"title\":\"N\",\"type\":\"integer\"}},\"required\":[\"n\"],\"title\":\"errorArguments\"},\"name\":\"error\"},{\"description\":\"\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"n\":{\"title\":\"N\",\"type\":\"integer\"}},\"required\":[\"n\"],\"title\":\"deniedArguments\"},\"name\":\"denied\",\"outputSchema\":{\"properties\":{\"result\":{\"title\":\"Result\",\"type\":\"string\"}},\"required\":[\"result\"],\"title\":\"deniedOutput\",\"type\":\"object\"}},{\"description\":\"\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"n\":{\"title\":\"N\",\"type\":\"integer\"}},\"required\":[\"n\"],\"title\":\"delayArguments\"},\"name\":\"delay\",\"outputSchema\":{\"properties\":{\"result\":{\"title\":\"Result\",\"type\":\"string\"}},\"required\":[\"result\"],\"title\":\"delayOutput\",\"type\":\"object\"}},{\"description\":\"\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"n\":{\"title\":\"N\",\"type\":\"integer\"}},\"required\":[\"n\"],\"title\":\"slowArguments\"},\"name\":\"slow\",\"outputSchema\":{\"properties\":{\"result\":{\"title\":\"Result\",\"type\":\"string\"}},\"required\":[\"result\"],\"title\":\"slowOutput\",\"type\":\"object\"}}],\"ttlMs\":0,\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"qt-mcp-fixture\",\"version\":\"2.3.0\"}}}}"
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:3",
+      "jsonrpc": "2.0",
+      "method": "tools/call",
+      "params": {
+        "_meta": {
+          "io.modelcontextprotocol/clientCapabilities": {},
+          "io.modelcontextprotocol/clientInfo": {
+            "name": "a2ui-qt",
+            "version": "0.2.0"
+          },
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "progressToken": "progress:id1:3"
+        },
+        "arguments": {
+          "n": 1
+        },
+        "name": "show"
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "",
+    "object": {
+      "id": "id1:3",
+      "jsonrpc": "2.0",
+      "result": {
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "name": "qt-mcp-fixture",
+            "version": "2.3.0"
+          },
+          "ui": {
+            "resourceUri": "a2ui://peer/layout"
+          }
+        },
+        "content": [
+          {
+            "text": "value ✓ 1",
+            "type": "text"
+          },
+          {
+            "resource": {
+              "mimeType": "application/a2ui+json",
+              "text": "[{\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-a\", \"path\": \"/value\", \"value\": 1}}, {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-a\", \"path\": \"/display\", \"value\": \"card 1\"}}, {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-b\", \"path\": \"/value\", \"value\": 101}}, {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-b\", \"path\": \"/display\", \"value\": \"card 101\"}}]",
+              "uri": "a2ui://peer/data"
+            },
+            "type": "resource"
+          }
+        ],
+        "isError": false,
+        "resultType": "complete",
+        "structuredContent": {
+          "n": 1
+        }
+      }
+    },
+    "wire": "{\"jsonrpc\":\"2.0\",\"id\":\"id1:3\",\"result\":{\"_meta\":{\"ui\":{\"resourceUri\":\"a2ui://peer/layout\"},\"io.modelcontextprotocol/serverInfo\":{\"name\":\"qt-mcp-fixture\",\"version\":\"2.3.0\"}},\"content\":[{\"text\":\"value ✓ 1\",\"type\":\"text\"},{\"resource\":{\"mimeType\":\"application/a2ui+json\",\"text\":\"[{\\\"version\\\": \\\"1.0\\\", \\\"updateDataModel\\\": {\\\"surfaceId\\\": \\\"peer-a\\\", \\\"path\\\": \\\"/value\\\", \\\"value\\\": 1}}, {\\\"version\\\": \\\"1.0\\\", \\\"updateDataModel\\\": {\\\"surfaceId\\\": \\\"peer-a\\\", \\\"path\\\": \\\"/display\\\", \\\"value\\\": \\\"card 1\\\"}}, {\\\"version\\\": \\\"1.0\\\", \\\"updateDataModel\\\": {\\\"surfaceId\\\": \\\"peer-b\\\", \\\"path\\\": \\\"/value\\\", \\\"value\\\": 101}}, {\\\"version\\\": \\\"1.0\\\", \\\"updateDataModel\\\": {\\\"surfaceId\\\": \\\"peer-b\\\", \\\"path\\\": \\\"/display\\\", \\\"value\\\": \\\"card 101\\\"}}]\",\"uri\":\"a2ui://peer/data\"},\"type\":\"resource\"}],\"isError\":false,\"resultType\":\"complete\",\"structuredContent\":{\"n\":1}}}"
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:4",
+      "jsonrpc": "2.0",
+      "method": "resources/read",
+      "params": {
+        "_meta": {
+          "io.modelcontextprotocol/clientCapabilities": {},
+          "io.modelcontextprotocol/clientInfo": {
+            "name": "a2ui-qt",
+            "version": "0.2.0"
+          },
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "progressToken": "progress:id1:4"
+        },
+        "uri": "a2ui://peer/layout"
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "",
+    "object": {
+      "id": "id1:4",
+      "jsonrpc": "2.0",
+      "result": {
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "name": "qt-mcp-fixture",
+            "version": "2.3.0"
+          }
+        },
+        "cacheScope": "private",
+        "contents": [
+          {
+            "mimeType": "application/a2ui+json",
+            "text": "[{\"version\":\"1.0\",\"createSurface\":{\"surfaceId\":\"peer-a\",\"catalogId\":\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\",\"components\":[{\"id\":\"root\",\"component\":\"Text\",\"text\":{\"@path\":\"/display\"}}]}},{\"version\":\"1.0\",\"createSurface\":{\"surfaceId\":\"peer-b\",\"catalogId\":\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\",\"components\":[{\"id\":\"root\",\"component\":\"Text\",\"text\":{\"@path\":\"/display\"}}]}}]",
+            "uri": "a2ui://peer/layout"
+          }
+        ],
+        "resultType": "complete",
+        "ttlMs": 60000
+      }
+    },
+    "wire": "{\"jsonrpc\":\"2.0\",\"id\":\"id1:4\",\"result\":{\"cacheScope\":\"private\",\"contents\":[{\"mimeType\":\"application/a2ui+json\",\"text\":\"[{\\\"version\\\":\\\"1.0\\\",\\\"createSurface\\\":{\\\"surfaceId\\\":\\\"peer-a\\\",\\\"catalogId\\\":\\\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\\\",\\\"components\\\":[{\\\"id\\\":\\\"root\\\",\\\"component\\\":\\\"Text\\\",\\\"text\\\":{\\\"@path\\\":\\\"/display\\\"}}]}},{\\\"version\\\":\\\"1.0\\\",\\\"createSurface\\\":{\\\"surfaceId\\\":\\\"peer-b\\\",\\\"catalogId\\\":\\\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\\\",\\\"components\\\":[{\\\"id\\\":\\\"root\\\",\\\"component\\\":\\\"Text\\\",\\\"text\\\":{\\\"@path\\\":\\\"/display\\\"}}]}}]\",\"uri\":\"a2ui://peer/layout\"}],\"resultType\":\"complete\",\"ttlMs\":60000,\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"qt-mcp-fixture\",\"version\":\"2.3.0\"}}}}"
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:5",
+      "jsonrpc": "2.0",
+      "method": "tools/call",
+      "params": {
+        "_meta": {
+          "io.modelcontextprotocol/clientCapabilities": {},
+          "io.modelcontextprotocol/clientInfo": {
+            "name": "a2ui-qt",
+            "version": "0.2.0"
+          },
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "progressToken": "progress:id1:5"
+        },
+        "arguments": {
+          "n": 2
+        },
+        "name": "show"
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "",
+    "object": {
+      "id": "id1:5",
+      "jsonrpc": "2.0",
+      "result": {
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "name": "qt-mcp-fixture",
+            "version": "2.3.0"
+          },
+          "ui": {
+            "resourceUri": "a2ui://peer/layout"
+          }
+        },
+        "content": [
+          {
+            "text": "value ✓ 2",
+            "type": "text"
+          },
+          {
+            "resource": {
+              "mimeType": "application/a2ui+json",
+              "text": "[{\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-a\", \"path\": \"/value\", \"value\": 2}}, {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-a\", \"path\": \"/display\", \"value\": \"card 2\"}}, {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-b\", \"path\": \"/value\", \"value\": 102}}, {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-b\", \"path\": \"/display\", \"value\": \"card 102\"}}]",
+              "uri": "a2ui://peer/data"
+            },
+            "type": "resource"
+          }
+        ],
+        "isError": false,
+        "resultType": "complete",
+        "structuredContent": {
+          "n": 2
+        }
+      }
+    },
+    "wire": "{\"jsonrpc\":\"2.0\",\"id\":\"id1:5\",\"result\":{\"_meta\":{\"ui\":{\"resourceUri\":\"a2ui://peer/layout\"},\"io.modelcontextprotocol/serverInfo\":{\"name\":\"qt-mcp-fixture\",\"version\":\"2.3.0\"}},\"content\":[{\"text\":\"value ✓ 2\",\"type\":\"text\"},{\"resource\":{\"mimeType\":\"application/a2ui+json\",\"text\":\"[{\\\"version\\\": \\\"1.0\\\", \\\"updateDataModel\\\": {\\\"surfaceId\\\": \\\"peer-a\\\", \\\"path\\\": \\\"/value\\\", \\\"value\\\": 2}}, {\\\"version\\\": \\\"1.0\\\", \\\"updateDataModel\\\": {\\\"surfaceId\\\": \\\"peer-a\\\", \\\"path\\\": \\\"/display\\\", \\\"value\\\": \\\"card 2\\\"}}, {\\\"version\\\": \\\"1.0\\\", \\\"updateDataModel\\\": {\\\"surfaceId\\\": \\\"peer-b\\\", \\\"path\\\": \\\"/value\\\", \\\"value\\\": 102}}, {\\\"version\\\": \\\"1.0\\\", \\\"updateDataModel\\\": {\\\"surfaceId\\\": \\\"peer-b\\\", \\\"path\\\": \\\"/display\\\", \\\"value\\\": \\\"card 102\\\"}}]\",\"uri\":\"a2ui://peer/data\"},\"type\":\"resource\"}],\"isError\":false,\"resultType\":\"complete\",\"structuredContent\":{\"n\":2}}}"
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:6",
+      "jsonrpc": "2.0",
+      "method": "tools/call",
+      "params": {
+        "_meta": {
+          "io.modelcontextprotocol/clientCapabilities": {},
+          "io.modelcontextprotocol/clientInfo": {
+            "name": "a2ui-qt",
+            "version": "0.2.0"
+          },
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "progressToken": "progress:id1:6"
+        },
+        "arguments": {
+          "n": 2
+        },
+        "name": "error"
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "",
+    "object": {
+      "id": "id1:6",
+      "jsonrpc": "2.0",
+      "result": {
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "name": "qt-mcp-fixture",
+            "version": "2.3.0"
+          },
+          "ui": {
+            "resourceUri": "a2ui://peer/layout"
+          }
+        },
+        "content": [
+          {
+            "text": "value ✓ 999",
+            "type": "text"
+          },
+          {
+            "resource": {
+              "mimeType": "application/a2ui+json",
+              "text": "[{\"version\": \"1.0\", \"createSurface\": {\"surfaceId\": \"must-not-appear\", \"catalogId\": \"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\"}}, {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-a\", \"path\": \"/value\", \"value\": 999}}, {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-a\", \"path\": \"/display\", \"value\": \"card 999\"}}, {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-b\", \"path\": \"/value\", \"value\": 1099}}, {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-b\", \"path\": \"/display\", \"value\": \"card 1099\"}}]",
+              "uri": "a2ui://peer/data"
+            },
+            "type": "resource"
+          }
+        ],
+        "isError": true,
+        "resultType": "complete",
+        "structuredContent": {
+          "n": 999
+        }
+      }
+    },
+    "wire": "{\"jsonrpc\":\"2.0\",\"id\":\"id1:6\",\"result\":{\"_meta\":{\"ui\":{\"resourceUri\":\"a2ui://peer/layout\"},\"io.modelcontextprotocol/serverInfo\":{\"name\":\"qt-mcp-fixture\",\"version\":\"2.3.0\"}},\"content\":[{\"text\":\"value ✓ 999\",\"type\":\"text\"},{\"resource\":{\"mimeType\":\"application/a2ui+json\",\"text\":\"[{\\\"version\\\": \\\"1.0\\\", \\\"createSurface\\\": {\\\"surfaceId\\\": \\\"must-not-appear\\\", \\\"catalogId\\\": \\\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\\\"}}, {\\\"version\\\": \\\"1.0\\\", \\\"updateDataModel\\\": {\\\"surfaceId\\\": \\\"peer-a\\\", \\\"path\\\": \\\"/value\\\", \\\"value\\\": 999}}, {\\\"version\\\": \\\"1.0\\\", \\\"updateDataModel\\\": {\\\"surfaceId\\\": \\\"peer-a\\\", \\\"path\\\": \\\"/display\\\", \\\"value\\\": \\\"card 999\\\"}}, {\\\"version\\\": \\\"1.0\\\", \\\"updateDataModel\\\": {\\\"surfaceId\\\": \\\"peer-b\\\", \\\"path\\\": \\\"/value\\\", \\\"value\\\": 1099}}, {\\\"version\\\": \\\"1.0\\\", \\\"updateDataModel\\\": {\\\"surfaceId\\\": \\\"peer-b\\\", \\\"path\\\": \\\"/display\\\", \\\"value\\\": \\\"card 1099\\\"}}]\",\"uri\":\"a2ui://peer/data\"},\"type\":\"resource\"}],\"isError\":true,\"resultType\":\"complete\",\"structuredContent\":{\"n\":999}}}"
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:7",
+      "jsonrpc": "2.0",
+      "method": "tools/call",
+      "params": {
+        "_meta": {
+          "io.modelcontextprotocol/clientCapabilities": {},
+          "io.modelcontextprotocol/clientInfo": {
+            "name": "a2ui-qt",
+            "version": "0.2.0"
+          },
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "progressToken": "progress:id1:7"
+        },
+        "arguments": {
+          "n": 2
+        },
+        "name": "delay"
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "",
+    "object": {
+      "id": "id1:7",
+      "jsonrpc": "2.0",
+      "result": {
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "name": "qt-mcp-fixture",
+            "version": "2.3.0"
+          }
+        },
+        "content": [
+          {
+            "text": "delayed 2",
+            "type": "text"
+          }
+        ],
+        "isError": false,
+        "resultType": "complete",
+        "structuredContent": {
+          "result": "delayed 2"
+        }
+      }
+    },
+    "wire": "{\"jsonrpc\":\"2.0\",\"id\":\"id1:7\",\"result\":{\"content\":[{\"text\":\"delayed 2\",\"type\":\"text\"}],\"isError\":false,\"resultType\":\"complete\",\"structuredContent\":{\"result\":\"delayed 2\"},\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"qt-mcp-fixture\",\"version\":\"2.3.0\"}}}}"
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:8",
+      "jsonrpc": "2.0",
+      "method": "tools/call",
+      "params": {
+        "_meta": {
+          "io.modelcontextprotocol/clientCapabilities": {},
+          "io.modelcontextprotocol/clientInfo": {
+            "name": "a2ui-qt",
+            "version": "0.2.0"
+          },
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "progressToken": "progress:id1:8"
+        },
+        "arguments": {
+          "n": 2
+        },
+        "name": "slow"
+      }
+    }
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "jsonrpc": "2.0",
+      "method": "notifications/cancelled",
+      "params": {
+        "_meta": {
+          "io.modelcontextprotocol/clientCapabilities": {},
+          "io.modelcontextprotocol/clientInfo": {
+            "name": "a2ui-qt",
+            "version": "0.2.0"
+          },
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+        },
+        "requestId": "id1:8"
+      }
+    }
+  }
+]

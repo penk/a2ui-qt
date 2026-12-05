@@ -1,0 +1,542 @@
+[
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:1",
+      "jsonrpc": "2.0",
+      "method": "initialize",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:1"
+        },
+        "capabilities": {},
+        "clientInfo": {
+          "name": "a2ui-qt",
+          "version": "0.2.0"
+        },
+        "protocolVersion": "2025-11-25"
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "id1:1",
+    "object": {
+      "id": "id1:1",
+      "jsonrpc": "2.0",
+      "result": {
+        "capabilities": {
+          "prompts": {
+            "listChanged": false
+          },
+          "resources": {
+            "listChanged": false,
+            "subscribe": false
+          },
+          "tools": {
+            "listChanged": false
+          }
+        },
+        "protocolVersion": "2025-11-25",
+        "serverInfo": {
+          "name": "qt-mcp-fixture",
+          "version": "2.3.0"
+        }
+      }
+    },
+    "wire": "{\"jsonrpc\":\"2.0\",\"id\":\"id1:1\",\"result\":{\"capabilities\":{\"prompts\":{\"listChanged\":false},\"resources\":{\"listChanged\":false,\"subscribe\":false},\"tools\":{\"listChanged\":false}},\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"qt-mcp-fixture\",\"version\":\"2.3.0\"}}}"
+  },
+  {
+    "contentType": "text/event-stream",
+    "direction": "http",
+    "status": 200
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "jsonrpc": "2.0",
+      "method": "notifications/initialized",
+      "params": {}
+    }
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:2",
+      "jsonrpc": "2.0",
+      "method": "tools/list",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:2"
+        }
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "id1:2",
+    "object": {
+      "id": "id1:2",
+      "jsonrpc": "2.0",
+      "result": {
+        "tools": [
+          {
+            "_meta": {
+              "ui": {
+                "resourceUri": "a2ui://peer/unused"
+              }
+            },
+            "description": "",
+            "inputSchema": {
+              "properties": {
+                "n": {
+                  "title": "N",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "n"
+              ],
+              "title": "showArguments",
+              "type": "object"
+            },
+            "name": "show"
+          },
+          {
+            "description": "",
+            "inputSchema": {
+              "properties": {
+                "n": {
+                  "title": "N",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "n"
+              ],
+              "title": "errorArguments",
+              "type": "object"
+            },
+            "name": "error"
+          },
+          {
+            "description": "",
+            "inputSchema": {
+              "properties": {
+                "n": {
+                  "title": "N",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "n"
+              ],
+              "title": "deniedArguments",
+              "type": "object"
+            },
+            "name": "denied",
+            "outputSchema": {
+              "properties": {
+                "result": {
+                  "title": "Result",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "result"
+              ],
+              "title": "deniedOutput",
+              "type": "object"
+            }
+          },
+          {
+            "description": "",
+            "inputSchema": {
+              "properties": {
+                "n": {
+                  "title": "N",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "n"
+              ],
+              "title": "delayArguments",
+              "type": "object"
+            },
+            "name": "delay",
+            "outputSchema": {
+              "properties": {
+                "result": {
+                  "title": "Result",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "result"
+              ],
+              "title": "delayOutput",
+              "type": "object"
+            }
+          },
+          {
+            "description": "",
+            "inputSchema": {
+              "properties": {
+                "n": {
+                  "title": "N",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "n"
+              ],
+              "title": "slowArguments",
+              "type": "object"
+            },
+            "name": "slow",
+            "outputSchema": {
+              "properties": {
+                "result": {
+                  "title": "Result",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "result"
+              ],
+              "title": "slowOutput",
+              "type": "object"
+            }
+          }
+        ]
+      }
+    },
+    "wire": "{\"jsonrpc\":\"2.0\",\"id\":\"id1:2\",\"result\":{\"tools\":[{\"_meta\":{\"ui\":{\"resourceUri\":\"a2ui://peer/unused\"}},\"description\":\"\",\"inputSchema\":{\"properties\":{\"n\":{\"title\":\"N\",\"type\":\"integer\"}},\"required\":[\"n\"],\"type\":\"object\",\"title\":\"showArguments\"},\"name\":\"show\"},{\"description\":\"\",\"inputSchema\":{\"properties\":{\"n\":{\"title\":\"N\",\"type\":\"integer\"}},\"required\":[\"n\"],\"type\":\"object\",\"title\":\"errorArguments\"},\"name\":\"error\"},{\"description\":\"\",\"inputSchema\":{\"properties\":{\"n\":{\"title\":\"N\",\"type\":\"integer\"}},\"required\":[\"n\"],\"type\":\"object\",\"title\":\"deniedArguments\"},\"name\":\"denied\",\"outputSchema\":{\"properties\":{\"result\":{\"title\":\"Result\",\"type\":\"string\"}},\"required\":[\"result\"],\"type\":\"object\",\"title\":\"deniedOutput\"}},{\"description\":\"\",\"inputSchema\":{\"properties\":{\"n\":{\"title\":\"N\",\"type\":\"integer\"}},\"required\":[\"n\"],\"type\":\"object\",\"title\":\"delayArguments\"},\"name\":\"delay\",\"outputSchema\":{\"properties\":{\"result\":{\"title\":\"Result\",\"type\":\"string\"}},\"required\":[\"result\"],\"type\":\"object\",\"title\":\"delayOutput\"}},{\"description\":\"\",\"inputSchema\":{\"properties\":{\"n\":{\"title\":\"N\",\"type\":\"integer\"}},\"required\":[\"n\"],\"type\":\"object\",\"title\":\"slowArguments\"},\"name\":\"slow\",\"outputSchema\":{\"properties\":{\"result\":{\"title\":\"Result\",\"type\":\"string\"}},\"required\":[\"result\"],\"type\":\"object\",\"title\":\"slowOutput\"}}]}}"
+  },
+  {
+    "contentType": "text/event-stream",
+    "direction": "http",
+    "status": 200
+  },
+  {
+    "contentType": "application/json",
+    "direction": "http",
+    "status": 202
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:3",
+      "jsonrpc": "2.0",
+      "method": "tools/call",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:3"
+        },
+        "arguments": {
+          "n": 1
+        },
+        "name": "show"
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "id1:3",
+    "object": {
+      "jsonrpc": "2.0",
+      "method": "notifications/progress",
+      "params": {
+        "message": "Rendering native cards",
+        "progress": 0,
+        "progressToken": "progress:id1:3",
+        "total": 1
+      }
+    },
+    "wire": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\",\"params\":{\"progressToken\":\"progress:id1:3\",\"progress\":0,\"total\":1,\"message\":\"Rendering native cards\"}}"
+  },
+  {
+    "direction": "received",
+    "exchange": "id1:3",
+    "object": {
+      "id": "id1:3",
+      "jsonrpc": "2.0",
+      "result": {
+        "_meta": {
+          "ui": {
+            "resourceUri": "a2ui://peer/layout"
+          }
+        },
+        "content": [
+          {
+            "text": "value ✓ 1",
+            "type": "text"
+          },
+          {
+            "resource": {
+              "mimeType": "application/a2ui+json",
+              "text": "[{\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-a\", \"path\": \"/value\", \"value\": 1}}, {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-a\", \"path\": \"/display\", \"value\": \"card 1\"}}, {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-b\", \"path\": \"/value\", \"value\": 101}}, {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-b\", \"path\": \"/display\", \"value\": \"card 101\"}}]",
+              "uri": "a2ui://peer/data"
+            },
+            "type": "resource"
+          }
+        ],
+        "isError": false,
+        "structuredContent": {
+          "n": 1
+        }
+      }
+    },
+    "wire": "{\"jsonrpc\":\"2.0\",\"id\":\"id1:3\",\"result\":{\"_meta\":{\"ui\":{\"resourceUri\":\"a2ui://peer/layout\"}},\"content\":[{\"text\":\"value ✓ 1\",\"type\":\"text\"},{\"resource\":{\"mimeType\":\"application/a2ui+json\",\"text\":\"[{\\\"version\\\": \\\"1.0\\\", \\\"updateDataModel\\\": {\\\"surfaceId\\\": \\\"peer-a\\\", \\\"path\\\": \\\"/value\\\", \\\"value\\\": 1}}, {\\\"version\\\": \\\"1.0\\\", \\\"updateDataModel\\\": {\\\"surfaceId\\\": \\\"peer-a\\\", \\\"path\\\": \\\"/display\\\", \\\"value\\\": \\\"card 1\\\"}}, {\\\"version\\\": \\\"1.0\\\", \\\"updateDataModel\\\": {\\\"surfaceId\\\": \\\"peer-b\\\", \\\"path\\\": \\\"/value\\\", \\\"value\\\": 101}}, {\\\"version\\\": \\\"1.0\\\", \\\"updateDataModel\\\": {\\\"surfaceId\\\": \\\"peer-b\\\", \\\"path\\\": \\\"/display\\\", \\\"value\\\": \\\"card 101\\\"}}]\",\"uri\":\"a2ui://peer/data\"},\"type\":\"resource\"}],\"isError\":false,\"structuredContent\":{\"n\":1}}}"
+  },
+  {
+    "contentType": "text/event-stream",
+    "direction": "http",
+    "status": 200
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:4",
+      "jsonrpc": "2.0",
+      "method": "resources/read",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:4"
+        },
+        "uri": "a2ui://peer/layout"
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "id1:4",
+    "object": {
+      "id": "id1:4",
+      "jsonrpc": "2.0",
+      "result": {
+        "contents": [
+          {
+            "mimeType": "application/a2ui+json",
+            "text": "[{\"version\":\"1.0\",\"createSurface\":{\"surfaceId\":\"peer-a\",\"catalogId\":\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\",\"components\":[{\"id\":\"root\",\"component\":\"Text\",\"text\":{\"@path\":\"/display\"}}]}},{\"version\":\"1.0\",\"createSurface\":{\"surfaceId\":\"peer-b\",\"catalogId\":\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\",\"components\":[{\"id\":\"root\",\"component\":\"Text\",\"text\":{\"@path\":\"/display\"}}]}}]",
+            "uri": "a2ui://peer/layout"
+          }
+        ]
+      }
+    },
+    "wire": "{\"jsonrpc\":\"2.0\",\"id\":\"id1:4\",\"result\":{\"contents\":[{\"mimeType\":\"application/a2ui+json\",\"text\":\"[{\\\"version\\\":\\\"1.0\\\",\\\"createSurface\\\":{\\\"surfaceId\\\":\\\"peer-a\\\",\\\"catalogId\\\":\\\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\\\",\\\"components\\\":[{\\\"id\\\":\\\"root\\\",\\\"component\\\":\\\"Text\\\",\\\"text\\\":{\\\"@path\\\":\\\"/display\\\"}}]}},{\\\"version\\\":\\\"1.0\\\",\\\"createSurface\\\":{\\\"surfaceId\\\":\\\"peer-b\\\",\\\"catalogId\\\":\\\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\\\",\\\"components\\\":[{\\\"id\\\":\\\"root\\\",\\\"component\\\":\\\"Text\\\",\\\"text\\\":{\\\"@path\\\":\\\"/display\\\"}}]}}]\",\"uri\":\"a2ui://peer/layout\"}]}}"
+  },
+  {
+    "contentType": "text/event-stream",
+    "direction": "http",
+    "status": 200
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:5",
+      "jsonrpc": "2.0",
+      "method": "tools/call",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:5"
+        },
+        "arguments": {
+          "n": 2
+        },
+        "name": "show"
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "id1:5",
+    "object": {
+      "jsonrpc": "2.0",
+      "method": "notifications/progress",
+      "params": {
+        "message": "Rendering native cards",
+        "progress": 0,
+        "progressToken": "progress:id1:5",
+        "total": 1
+      }
+    },
+    "wire": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\",\"params\":{\"progressToken\":\"progress:id1:5\",\"progress\":0,\"total\":1,\"message\":\"Rendering native cards\"}}"
+  },
+  {
+    "direction": "received",
+    "exchange": "id1:5",
+    "object": {
+      "id": "id1:5",
+      "jsonrpc": "2.0",
+      "result": {
+        "_meta": {
+          "ui": {
+            "resourceUri": "a2ui://peer/layout"
+          }
+        },
+        "content": [
+          {
+            "text": "value ✓ 2",
+            "type": "text"
+          },
+          {
+            "resource": {
+              "mimeType": "application/a2ui+json",
+              "text": "[{\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-a\", \"path\": \"/value\", \"value\": 2}}, {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-a\", \"path\": \"/display\", \"value\": \"card 2\"}}, {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-b\", \"path\": \"/value\", \"value\": 102}}, {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-b\", \"path\": \"/display\", \"value\": \"card 102\"}}]",
+              "uri": "a2ui://peer/data"
+            },
+            "type": "resource"
+          }
+        ],
+        "isError": false,
+        "structuredContent": {
+          "n": 2
+        }
+      }
+    },
+    "wire": "{\"jsonrpc\":\"2.0\",\"id\":\"id1:5\",\"result\":{\"_meta\":{\"ui\":{\"resourceUri\":\"a2ui://peer/layout\"}},\"content\":[{\"text\":\"value ✓ 2\",\"type\":\"text\"},{\"resource\":{\"mimeType\":\"application/a2ui+json\",\"text\":\"[{\\\"version\\\": \\\"1.0\\\", \\\"updateDataModel\\\": {\\\"surfaceId\\\": \\\"peer-a\\\", \\\"path\\\": \\\"/value\\\", \\\"value\\\": 2}}, {\\\"version\\\": \\\"1.0\\\", \\\"updateDataModel\\\": {\\\"surfaceId\\\": \\\"peer-a\\\", \\\"path\\\": \\\"/display\\\", \\\"value\\\": \\\"card 2\\\"}}, {\\\"version\\\": \\\"1.0\\\", \\\"updateDataModel\\\": {\\\"surfaceId\\\": \\\"peer-b\\\", \\\"path\\\": \\\"/value\\\", \\\"value\\\": 102}}, {\\\"version\\\": \\\"1.0\\\", \\\"updateDataModel\\\": {\\\"surfaceId\\\": \\\"peer-b\\\", \\\"path\\\": \\\"/display\\\", \\\"value\\\": \\\"card 102\\\"}}]\",\"uri\":\"a2ui://peer/data\"},\"type\":\"resource\"}],\"isError\":false,\"structuredContent\":{\"n\":2}}}"
+  },
+  {
+    "contentType": "text/event-stream",
+    "direction": "http",
+    "status": 200
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:6",
+      "jsonrpc": "2.0",
+      "method": "tools/call",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:6"
+        },
+        "arguments": {
+          "n": 2
+        },
+        "name": "error"
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "id1:6",
+    "object": {
+      "id": "id1:6",
+      "jsonrpc": "2.0",
+      "result": {
+        "_meta": {
+          "ui": {
+            "resourceUri": "a2ui://peer/layout"
+          }
+        },
+        "content": [
+          {
+            "text": "value ✓ 999",
+            "type": "text"
+          },
+          {
+            "resource": {
+              "mimeType": "application/a2ui+json",
+              "text": "[{\"version\": \"1.0\", \"createSurface\": {\"surfaceId\": \"must-not-appear\", \"catalogId\": \"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\"}}, {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-a\", \"path\": \"/value\", \"value\": 999}}, {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-a\", \"path\": \"/display\", \"value\": \"card 999\"}}, {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-b\", \"path\": \"/value\", \"value\": 1099}}, {\"version\": \"1.0\", \"updateDataModel\": {\"surfaceId\": \"peer-b\", \"path\": \"/display\", \"value\": \"card 1099\"}}]",
+              "uri": "a2ui://peer/data"
+            },
+            "type": "resource"
+          }
+        ],
+        "isError": true,
+        "structuredContent": {
+          "n": 999
+        }
+      }
+    },
+    "wire": "{\"jsonrpc\":\"2.0\",\"id\":\"id1:6\",\"result\":{\"_meta\":{\"ui\":{\"resourceUri\":\"a2ui://peer/layout\"}},\"content\":[{\"text\":\"value ✓ 999\",\"type\":\"text\"},{\"resource\":{\"mimeType\":\"application/a2ui+json\",\"text\":\"[{\\\"version\\\": \\\"1.0\\\", \\\"createSurface\\\": {\\\"surfaceId\\\": \\\"must-not-appear\\\", \\\"catalogId\\\": \\\"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json\\\"}}, {\\\"version\\\": \\\"1.0\\\", \\\"updateDataModel\\\": {\\\"surfaceId\\\": \\\"peer-a\\\", \\\"path\\\": \\\"/value\\\", \\\"value\\\": 999}}, {\\\"version\\\": \\\"1.0\\\", \\\"updateDataModel\\\": {\\\"surfaceId\\\": \\\"peer-a\\\", \\\"path\\\": \\\"/display\\\", \\\"value\\\": \\\"card 999\\\"}}, {\\\"version\\\": \\\"1.0\\\", \\\"updateDataModel\\\": {\\\"surfaceId\\\": \\\"peer-b\\\", \\\"path\\\": \\\"/value\\\", \\\"value\\\": 1099}}, {\\\"version\\\": \\\"1.0\\\", \\\"updateDataModel\\\": {\\\"surfaceId\\\": \\\"peer-b\\\", \\\"path\\\": \\\"/display\\\", \\\"value\\\": \\\"card 1099\\\"}}]\",\"uri\":\"a2ui://peer/data\"},\"type\":\"resource\"}],\"isError\":true,\"structuredContent\":{\"n\":999}}}"
+  },
+  {
+    "contentType": "text/event-stream",
+    "direction": "http",
+    "status": 200
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:7",
+      "jsonrpc": "2.0",
+      "method": "tools/call",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:7"
+        },
+        "arguments": {
+          "n": 2
+        },
+        "name": "delay"
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "id1:7",
+    "object": {
+      "id": "id1:7",
+      "jsonrpc": "2.0",
+      "result": {
+        "content": [
+          {
+            "text": "delayed 2",
+            "type": "text"
+          }
+        ],
+        "isError": false,
+        "structuredContent": {
+          "result": "delayed 2"
+        }
+      }
+    },
+    "wire": "{\"jsonrpc\":\"2.0\",\"id\":\"id1:7\",\"result\":{\"content\":[{\"text\":\"delayed 2\",\"type\":\"text\"}],\"isError\":false,\"structuredContent\":{\"result\":\"delayed 2\"}}}"
+  },
+  {
+    "contentType": "text/event-stream",
+    "direction": "http",
+    "status": 200
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:8",
+      "jsonrpc": "2.0",
+      "method": "tools/call",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:8"
+        },
+        "arguments": {
+          "n": 2
+        },
+        "name": "slow"
+      }
+    }
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "jsonrpc": "2.0",
+      "method": "notifications/cancelled",
+      "params": {
+        "requestId": "id1:8"
+      }
+    }
+  },
+  {
+    "contentType": "",
+    "direction": "http",
+    "status": 0
+  },
+  {
+    "contentType": "application/json",
+    "direction": "http",
+    "status": 202
+  }
+]

@@ -1,0 +1,313 @@
+[
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:1",
+      "jsonrpc": "2.0",
+      "method": "initialize",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:1"
+        },
+        "capabilities": {},
+        "clientInfo": {
+          "name": "a2ui-qt",
+          "version": "0.2.0"
+        },
+        "protocolVersion": "2025-11-25"
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "",
+    "object": {
+      "id": "id1:1",
+      "jsonrpc": "2.0",
+      "result": {
+        "capabilities": {
+          "experimental": {},
+          "resources": {
+            "listChanged": false,
+            "subscribe": false
+          },
+          "tools": {
+            "listChanged": false
+          }
+        },
+        "protocolVersion": "2025-11-25",
+        "serverInfo": {
+          "name": "a2ui-mcp-recipe-demo",
+          "version": "1.30.0"
+        }
+      }
+    },
+    "wire": "{\"jsonrpc\":\"2.0\",\"id\":\"id1:1\",\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"experimental\":{},\"resources\":{\"subscribe\":false,\"listChanged\":false},\"tools\":{\"listChanged\":false}},\"serverInfo\":{\"name\":\"a2ui-mcp-recipe-demo\",\"version\":\"1.30.0\"}}}"
+  },
+  {
+    "contentType": "",
+    "direction": "http",
+    "status": 0
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "jsonrpc": "2.0",
+      "method": "notifications/initialized",
+      "params": {}
+    }
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:2",
+      "jsonrpc": "2.0",
+      "method": "tools/list",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:2"
+        }
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "",
+    "object": {
+      "id": "id1:2",
+      "jsonrpc": "2.0",
+      "result": {
+        "tools": [
+          {
+            "_meta": {
+              "ui": {
+                "mimeType": "application/a2ui+json",
+                "resourceUri": "a2ui://recipe-form"
+              }
+            },
+            "description": "Returns initial form data and links to the A2UI recipe-form presentation template.",
+            "inputSchema": {
+              "additionalProperties": true,
+              "properties": {},
+              "type": "object"
+            },
+            "name": "get_recipe_form_a2ui",
+            "title": "Get Recipe Form A2UI"
+          },
+          {
+            "_meta": {
+              "ui": {
+                "mimeType": "application/a2ui+json",
+                "resourceUri": "a2ui://recipe-card"
+              }
+            },
+            "description": "Returns recipe data and links to the A2UI recipe-card presentation template.",
+            "inputSchema": {
+              "additionalProperties": true,
+              "properties": {
+                "cookingStyle": {
+                  "description": "List of cooking styles selected by user",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "protein": {
+                  "description": "List of proteins selected by user",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "name": "get_recipe_a2ui",
+            "title": "Get Recipe A2UI"
+          },
+          {
+            "description": "Handles A2UI user actions",
+            "inputSchema": {
+              "properties": {
+                "context": {
+                  "type": "object"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "name": "action",
+            "title": "A2UI Action"
+          },
+          {
+            "description": "Handles A2UI client errors",
+            "inputSchema": {
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "surfaceId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "message"
+              ],
+              "type": "object"
+            },
+            "name": "error",
+            "title": "A2UI Error"
+          }
+        ]
+      }
+    },
+    "wire": "{\"jsonrpc\":\"2.0\",\"id\":\"id1:2\",\"result\":{\"tools\":[{\"name\":\"get_recipe_form_a2ui\",\"title\":\"Get Recipe Form A2UI\",\"description\":\"Returns initial form data and links to the A2UI recipe-form presentation template.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{},\"additionalProperties\":true},\"_meta\":{\"ui\":{\"resourceUri\":\"a2ui://recipe-form\",\"mimeType\":\"application/a2ui+json\"}}},{\"name\":\"get_recipe_a2ui\",\"title\":\"Get Recipe A2UI\",\"description\":\"Returns recipe data and links to the A2UI recipe-card presentation template.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"cookingStyle\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"List of cooking styles selected by user\"},\"protein\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"List of proteins selected by user\"}},\"additionalProperties\":true},\"_meta\":{\"ui\":{\"resourceUri\":\"a2ui://recipe-card\",\"mimeType\":\"application/a2ui+json\"}}},{\"name\":\"action\",\"title\":\"A2UI Action\",\"description\":\"Handles A2UI user actions\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},\"context\":{\"type\":\"object\"}},\"required\":[\"name\"]}},{\"name\":\"error\",\"title\":\"A2UI Error\",\"description\":\"Handles A2UI client errors\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"code\":{\"type\":\"string\"},\"message\":{\"type\":\"string\"},\"surfaceId\":{\"type\":\"string\"}},\"required\":[\"code\",\"message\"]}}]}}"
+  },
+  {
+    "contentType": "",
+    "direction": "http",
+    "status": 0
+  },
+  {
+    "contentType": "",
+    "direction": "http",
+    "status": 202
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:3",
+      "jsonrpc": "2.0",
+      "method": "resources/read",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:3"
+        },
+        "uri": "a2ui://recipe-form"
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "",
+    "object": {
+      "id": "id1:3",
+      "jsonrpc": "2.0",
+      "result": {
+        "contents": [
+          {
+            "mimeType": "application/a2ui+json",
+            "text": "[{\"version\": \"v0.9\", \"createSurface\": {\"surfaceId\": \"recipe-form\", \"catalogId\": \"https://a2ui.org/specification/v0_9/catalogs/basic_with_mcp/catalog.json\"}}, {\"version\": \"v0.9\", \"updateComponents\": {\"surfaceId\": \"recipe-form\", \"components\": [{\"id\": \"root\", \"component\": \"Card\", \"child\": \"main-column\"}, {\"id\": \"main-column\", \"component\": \"Column\", \"children\": [\"title\", \"cooking-style-picker\", \"protein-picker\", \"submit-button\"]}, {\"id\": \"title\", \"component\": \"Text\", \"text\": \"Customize Your Recipe\", \"variant\": \"h3\"}, {\"id\": \"cooking-style-picker\", \"component\": \"ChoicePicker\", \"label\": \"Cooking style\", \"variant\": \"mutuallyExclusive\", \"displayStyle\": \"chips\", \"options\": [{\"label\": \"Grilled\", \"value\": \"Grilled\"}, {\"label\": \"Baked\", \"value\": \"Baked\"}, {\"label\": \"Slow-Cooked\", \"value\": \"Slow-Cooked\"}], \"value\": {\"path\": \"/cookingStyle\"}}, {\"id\": \"protein-picker\", \"component\": \"ChoicePicker\", \"label\": \"Protein Type\", \"variant\": \"mutuallyExclusive\", \"displayStyle\": \"chips\", \"options\": [{\"label\": \"Chicken\", \"value\": \"Chicken\"}, {\"label\": \"Beef\", \"value\": \"Beef\"}, {\"label\": \"Tofu\", \"value\": \"Tofu\"}, {\"label\": \"Salmon\", \"value\": \"Salmon\"}], \"value\": {\"path\": \"/protein\"}}, {\"id\": \"submit-button\", \"component\": \"Button\", \"child\": \"submit-button-text\", \"variant\": \"primary\", \"action\": {\"functionCall\": {\"call\": \"callMcpTool\", \"args\": {\"name\": \"get_recipe_a2ui\", \"arguments\": {\"cookingStyle\": {\"path\": \"/cookingStyle\"}, \"protein\": {\"path\": \"/protein\"}}}}}}, {\"id\": \"submit-button-text\", \"component\": \"Text\", \"text\": \"Get Recipe\"}]}}]",
+            "uri": "a2ui://recipe-form"
+          }
+        ]
+      }
+    },
+    "wire": "{\"jsonrpc\":\"2.0\",\"id\":\"id1:3\",\"result\":{\"contents\":[{\"uri\":\"a2ui://recipe-form\",\"mimeType\":\"application/a2ui+json\",\"text\":\"[{\\\"version\\\": \\\"v0.9\\\", \\\"createSurface\\\": {\\\"surfaceId\\\": \\\"recipe-form\\\", \\\"catalogId\\\": \\\"https://a2ui.org/specification/v0_9/catalogs/basic_with_mcp/catalog.json\\\"}}, {\\\"version\\\": \\\"v0.9\\\", \\\"updateComponents\\\": {\\\"surfaceId\\\": \\\"recipe-form\\\", \\\"components\\\": [{\\\"id\\\": \\\"root\\\", \\\"component\\\": \\\"Card\\\", \\\"child\\\": \\\"main-column\\\"}, {\\\"id\\\": \\\"main-column\\\", \\\"component\\\": \\\"Column\\\", \\\"children\\\": [\\\"title\\\", \\\"cooking-style-picker\\\", \\\"protein-picker\\\", \\\"submit-button\\\"]}, {\\\"id\\\": \\\"title\\\", \\\"component\\\": \\\"Text\\\", \\\"text\\\": \\\"Customize Your Recipe\\\", \\\"variant\\\": \\\"h3\\\"}, {\\\"id\\\": \\\"cooking-style-picker\\\", \\\"component\\\": \\\"ChoicePicker\\\", \\\"label\\\": \\\"Cooking style\\\", \\\"variant\\\": \\\"mutuallyExclusive\\\", \\\"displayStyle\\\": \\\"chips\\\", \\\"options\\\": [{\\\"label\\\": \\\"Grilled\\\", \\\"value\\\": \\\"Grilled\\\"}, {\\\"label\\\": \\\"Baked\\\", \\\"value\\\": \\\"Baked\\\"}, {\\\"label\\\": \\\"Slow-Cooked\\\", \\\"value\\\": \\\"Slow-Cooked\\\"}], \\\"value\\\": {\\\"path\\\": \\\"/cookingStyle\\\"}}, {\\\"id\\\": \\\"protein-picker\\\", \\\"component\\\": \\\"ChoicePicker\\\", \\\"label\\\": \\\"Protein Type\\\", \\\"variant\\\": \\\"mutuallyExclusive\\\", \\\"displayStyle\\\": \\\"chips\\\", \\\"options\\\": [{\\\"label\\\": \\\"Chicken\\\", \\\"value\\\": \\\"Chicken\\\"}, {\\\"label\\\": \\\"Beef\\\", \\\"value\\\": \\\"Beef\\\"}, {\\\"label\\\": \\\"Tofu\\\", \\\"value\\\": \\\"Tofu\\\"}, {\\\"label\\\": \\\"Salmon\\\", \\\"value\\\": \\\"Salmon\\\"}], \\\"value\\\": {\\\"path\\\": \\\"/protein\\\"}}, {\\\"id\\\": \\\"submit-button\\\", \\\"component\\\": \\\"Button\\\", \\\"child\\\": \\\"submit-button-text\\\", \\\"variant\\\": \\\"primary\\\", \\\"action\\\": {\\\"functionCall\\\": {\\\"call\\\": \\\"callMcpTool\\\", \\\"args\\\": {\\\"name\\\": \\\"get_recipe_a2ui\\\", \\\"arguments\\\": {\\\"cookingStyle\\\": {\\\"path\\\": \\\"/cookingStyle\\\"}, \\\"protein\\\": {\\\"path\\\": \\\"/protein\\\"}}}}}}, {\\\"id\\\": \\\"submit-button-text\\\", \\\"component\\\": \\\"Text\\\", \\\"text\\\": \\\"Get Recipe\\\"}]}}]\"}]}}"
+  },
+  {
+    "contentType": "",
+    "direction": "http",
+    "status": 0
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:4",
+      "jsonrpc": "2.0",
+      "method": "tools/call",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:4"
+        },
+        "arguments": {},
+        "name": "get_recipe_form_a2ui"
+      }
+    }
+  },
+  {
+    "direction": "received",
+    "exchange": "",
+    "object": {
+      "id": "id1:4",
+      "jsonrpc": "2.0",
+      "result": {
+        "_meta": {
+          "ui": {
+            "mimeType": "application/a2ui+json",
+            "resourceUri": "a2ui://recipe-form"
+          }
+        },
+        "content": [
+          {
+            "text": "Initialized recipe form data.",
+            "type": "text"
+          },
+          {
+            "resource": {
+              "mimeType": "application/a2ui+json",
+              "text": "[{\"version\": \"v0.9\", \"updateDataModel\": {\"surfaceId\": \"recipe-form\", \"path\": \"/\", \"value\": {\"cookingStyle\": [\"Grilled\"], \"protein\": [\"Chicken\"]}}}]",
+              "uri": "a2ui://recipe-form/data"
+            },
+            "type": "resource"
+          }
+        ],
+        "isError": false
+      }
+    },
+    "wire": "{\"jsonrpc\":\"2.0\",\"id\":\"id1:4\",\"result\":{\"_meta\":{\"ui\":{\"resourceUri\":\"a2ui://recipe-form\",\"mimeType\":\"application/a2ui+json\"}},\"content\":[{\"type\":\"text\",\"text\":\"Initialized recipe form data.\"},{\"type\":\"resource\",\"resource\":{\"uri\":\"a2ui://recipe-form/data\",\"mimeType\":\"application/a2ui+json\",\"text\":\"[{\\\"version\\\": \\\"v0.9\\\", \\\"updateDataModel\\\": {\\\"surfaceId\\\": \\\"recipe-form\\\", \\\"path\\\": \\\"/\\\", \\\"value\\\": {\\\"cookingStyle\\\": [\\\"Grilled\\\"], \\\"protein\\\": [\\\"Chicken\\\"]}}}]\"}}],\"isError\":false}}"
+  },
+  {
+    "contentType": "",
+    "direction": "http",
+    "status": 0
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "id": "id1:5",
+      "jsonrpc": "2.0",
+      "method": "resources/read",
+      "params": {
+        "_meta": {
+          "progressToken": "progress:id1:5"
+        },
+        "uri": "a2ui://recipe-form"
+      }
+    }
+  },
+  {
+    "direction": "sent",
+    "object": {
+      "jsonrpc": "2.0",
+      "method": "notifications/cancelled",
+      "params": {
+        "requestId": "id1:5"
+      }
+    }
+  },
+  {
+    "contentType": "",
+    "direction": "http",
+    "status": 0
+  },
+  {
+    "contentType": "",
+    "direction": "http",
+    "status": 202
+  },
+  {
+    "contentType": "text/event-stream",
+    "direction": "http",
+    "status": 200
+  }
+]
