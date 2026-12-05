@@ -16,7 +16,7 @@ struct Message {
     QJsonObject result;
     Error error;
 };
-A2UIMCP_EXPORT Error parse(QByteArrayView, const Limits &, Message &);
+A2UIMCP_EXPORT Error parse(QByteArrayView, const Limits &, Message &, bool allowNullErrorId = false);
 A2UIMCP_EXPORT Error checkValue(const QJsonValue &, const Limits &, qsizetype maxBytes);
 A2UIMCP_EXPORT QJsonObject params(Version, QJsonObject, const QJsonObject &clientInfo);
 A2UIMCP_EXPORT QJsonObject request(QString id, QString method, QJsonObject params);

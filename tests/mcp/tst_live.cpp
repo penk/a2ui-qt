@@ -385,7 +385,8 @@ private slots:
         }
         std::unique_ptr<McpTransport> underlying;
         ClientOptions options;
-        options.version = wire == QLatin1String("2026-07-28") ? Version::V20260728 : Version::V20251125;
+        options.version = peer == QLatin1String("ts-v1") && !stdio ? Version::Auto
+            : wire == QLatin1String("2026-07-28") ? Version::V20260728 : Version::V20251125;
         options.limits.callTimeoutMs = 10000;
         options.limits.idleTimeoutMs = 500;
         if (stdio)
@@ -693,6 +694,11 @@ private slots:
         QCOMPARE(caller->subscriptionStats().total(), 0);
         QCOMPARE(binding.pendingOperations(), 0);
         QCOMPARE(client.pendingRequests(), 0);
+        if (peer == QLatin1String("ts-v1") && !stdio) {
+            QCOMPARE(options.version,Version::Auto);
+            QCOMPARE(observed->count(QStringLiteral("server/discover")),1);
+            QCOMPARE(observed->count(QStringLiteral("initialize")),1);
+        }
         const auto readCount = observed->count(QStringLiteral("resources/read")),
                    callCount = observed->count(QStringLiteral("tools/call"));
         QCOMPARE(readCount, upstream ? 2 : 1);
@@ -719,6 +725,9 @@ private slots:
             { { QStringLiteral("preparationSha256"),
                   QString::fromLatin1(hashFile(peers + QStringLiteral("/build-manifest.json"))) },
                 { QStringLiteral("peer"), peer }, { QStringLiteral("wire"), wire },
+                { QStringLiteral("discoveryMode"), options.version == Version::Auto ? QStringLiteral("auto") : versionString(options.version) },
+                { QStringLiteral("discoveryProbes"), observed->count(QStringLiteral("server/discover")) },
+                { QStringLiteral("initializations"), observed->count(QStringLiteral("initialize")) },
                 { QStringLiteral("transport"), transport }, { QStringLiteral("resourcesRead"), readCount },
                 { QStringLiteral("toolDispatches"), callCount }, { QStringLiteral("sdk"), sdk },
                 { QStringLiteral("cancellationSettlements"), cancellationSettlements },

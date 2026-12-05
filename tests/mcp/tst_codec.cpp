@@ -9,6 +9,18 @@ using namespace a2ui::mcp::detail;
 class CodecTest : public QObject {
     Q_OBJECT
 private slots:
+    void probeNullErrorId()
+    {
+        Message message;
+        const auto error = json(errorEnvelope(QJsonValue(QJsonValue::Null),-32000));
+        QVERIFY(parse(error,{},message));
+        QVERIFY(!parse(error,{},message,true));
+        QCOMPARE(message.kind,Message::Failure); QVERIFY(message.id.isNull());
+        QVERIFY(parse(json(resultEnvelope(QJsonValue(QJsonValue::Null),{})),{},message,true));
+        auto invalid = errorEnvelope(QJsonValue(QJsonValue::Null),-32000);
+        invalid.insert(QStringLiteral("method"),QStringLiteral("tools/call"));
+        QVERIFY(parse(json(invalid),{},message,true));
+    }
     void envelopes_data();
     void envelopes();
     void budgets();

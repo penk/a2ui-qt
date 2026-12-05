@@ -483,16 +483,20 @@ struct HttpTransport::Private : std::enable_shared_from_this<Private> {
         }
         if (exchange->status < 200 || exchange->status >= 300) {
             detail::Message message;
-            auto parseError = detail::parse(exchange->body,options.limits,message);
+            auto parseError = detail::parse(exchange->body,options.limits,message,
+                options.mode == HttpOptions::Streamable && exchange->status == 400
+                    && exchange->method == QLatin1String("server/discover"));
             if (!parseError && message.kind == detail::Message::Failure) {
                 if (message.error.remoteCode == -32020) {
                     fail({Error::HeaderMismatch,QStringLiteral("Server rejected mirrored headers"),-32020,exchange->status}); return;
                 }
-                if (exchange->method == QLatin1String("server/discover") && exchange->status == 400
-                    && message.error.remoteCode == -32600) {
-                    // Only a legacy InvalidRequest-style 400 permits this
-                    // opening. It may precede ID routing (missing session ID).
-                    // Method, parameter and recognized modern errors do not.
+                if (options.mode == HttpOptions::Streamable
+                    && exchange->method == QLatin1String("server/discover") && exchange->status == 400
+                    && !detail::modernError(message.error.remoteCode)
+                    && (message.id.isNull() || (message.id.isString() && message.id.toString() == exchange->id))) {
+                    // The effect-free probe may be rejected before ID routing
+                    // by older servers. Only a bounded JSON-RPC error with the
+                    // probe ID or null permits the single older initialization.
                     legacyAllowed = true;
                     requestError(exchange,{Error::LegacyDiscovery,QStringLiteral("Legacy discovery opening permitted"),message.error.remoteCode,400}); return;
                 }

@@ -74,6 +74,13 @@ int main(int argc, char **argv)
 For local servers, set an `http://127.0.0.1` endpoint and
 `allowLoopbackHttp = true`, and leave `bearerToken` unset.
 
+With automatic discovery, an HTTP 400 response to `server/discover` permits
+one 2025-11-25 initialization when its bounded JSON-RPC error uses the probe
+ID or null and is not a recognized modern error (-32020 through -32022).
+Authentication failures, redirects, TLS/network failures, timeouts, 404/405,
+and empty or non-JSON responses never trigger this fallback. Tool and resource
+requests are never replayed.
+
 HTTP replies can use JSON or SSE. Redirects and URL credentials are refused;
 cookies and credential reuse are off.
 Connect `errorOccurred(Error)` to report failures.

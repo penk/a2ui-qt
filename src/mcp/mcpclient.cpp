@@ -240,6 +240,9 @@ struct McpClient::Private : std::enable_shared_from_this<Private> {
                              || reply.error.code == Error::Timeout))
                         || reply.error.code == Error::LegacyDiscovery);
                 if (fallback) { self->beginDiscovery(true); return; }
+                if (reply.error.code == Error::LegacyDiscovery)
+                    reply.error = {Error::HttpError,QStringLiteral("MCP discovery refused"),
+                        reply.error.remoteCode,reply.error.httpStatus};
                 self->fail(reply.error);
                 return;
             }

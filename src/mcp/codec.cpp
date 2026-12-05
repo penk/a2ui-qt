@@ -148,7 +148,7 @@ Error checkValue(const QJsonValue &root, const Limits &limits, qsizetype maxByte
         return {Error::LimitExceeded, QStringLiteral("JSON byte budget exceeded")};
     return {};
 }
-Error parse(QByteArrayView input, const Limits &limits, Message &message)
+Error parse(QByteArrayView input, const Limits &limits, Message &message, bool allowNullErrorId)
 {
     if (input.size() > limits.frameBytes)
         return {Error::LimitExceeded, QStringLiteral("JSON frame too large")};
@@ -181,7 +181,9 @@ Error parse(QByteArrayView input, const Limits &limits, Message &message)
     message = {};
     message.id = object.value(QStringLiteral("id"));
     const bool hasId = object.contains(QStringLiteral("id"));
-    if (hasId && !id(message.id, limits.idBytes))
+    if (hasId && !id(message.id, limits.idBytes)
+        && !(allowNullErrorId && message.id.isNull() && object.contains(QStringLiteral("error"))
+            && !object.contains(QStringLiteral("method"))))
         return invalid(QStringLiteral("Invalid JSON-RPC id"));
     if (object.contains(QStringLiteral("method"))) {
         if (!identifier(object.value(QStringLiteral("method")), 256)

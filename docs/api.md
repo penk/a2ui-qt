@@ -1440,7 +1440,8 @@ for connection examples, grants and supported features.
 
 `HttpOptions::mode` defaults to `HttpOptions::Streamable`. The explicit
 `HttpOptions::LegacySse` mode selects 2025-11-25 over a GET event stream and
-server-supplied POST endpoint. Its initial GET has no bearer credential.
+server-supplied POST endpoint. Its initial GET may carry the host-supplied bearer
+credential; the POST endpoint is validated before its credential lookup.
 
 Client methods, handles and completions use the client thread. Wait for Ready
 before calling tools. Keep returned handles until completion. Callbacks may

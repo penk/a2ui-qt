@@ -90,7 +90,7 @@ public:
         if (request.verb == "DELETE") { respond(request,{},405,{}); return; }
         const auto method = request.method();
         if (method == QLatin1String("server/discover")) {
-            if (legacy) respond(request,json(errorEnvelope(QStringLiteral("server-error"),-32600)),400);
+            if (legacy) respond(request,json(errorEnvelope(request.id(),-32600)),400);
             else result(request,fixture("modern-discover"),sse,"Set-Cookie: secret=value\r\n");
         } else if (method == QLatin1String("initialize")) result(request,fixture("legacy-initialize"),sse,"Mcp-Session-Id: fixture-session\r\n");
         else if (method == QLatin1String("tools/list")) result(request,fixture(legacy ? "legacy-tools" : "modern-tools"),sse);
@@ -310,30 +310,40 @@ private slots:
     }
     void fallback_data()
     {
-        QTest::addColumn<int>("status"); QTest::addColumn<int>("code"); QTest::addColumn<bool>("allowed");
-        QTest::newRow("legacy-400") << 400 << -32600 << true;
-        QTest::newRow("modern-version") << 400 << -32022 << false;
-        QTest::newRow("modern-capability") << 400 << -32021 << false;
-        QTest::newRow("modern-header") << 400 << -32020 << false;
-        QTest::newRow("method-400") << 400 << -32601 << false;
-        QTest::newRow("params-400") << 400 << -32602 << false;
-        QTest::newRow("unknown-error-400") << 400 << -32099 << false;
-        QTest::newRow("empty-400") << 400 << 0 << false;
-        QTest::newRow("text-400") << 400 << 1 << false;
-        QTest::newRow("method-404") << 404 << -32601 << false;
-        QTest::newRow("empty-405") << 405 << 0 << false;
-        QTest::newRow("auth-401") << 401 << -32600 << false;
-        QTest::newRow("auth-403") << 403 << -32600 << false;
-        QTest::newRow("redirect") << 307 << 0 << false;
-        QTest::newRow("timeout") << 0 << 0 << false;
+        QTest::addColumn<int>("status"); QTest::addColumn<int>("code"); QTest::addColumn<bool>("allowed"); QTest::addColumn<int>("idMode");
+        QTest::newRow("legacy-400") << 400 << -32600 << true << 0;
+        QTest::newRow("modern-version") << 400 << -32022 << false << 0;
+        QTest::newRow("modern-capability") << 400 << -32021 << false << 0;
+        QTest::newRow("modern-header") << 400 << -32020 << false << 0;
+        QTest::newRow("method-400") << 400 << -32601 << true << 0;
+        QTest::newRow("params-400") << 400 << -32602 << true << 0;
+        QTest::newRow("unknown-error-400") << 400 << -32099 << true << 0;
+        QTest::newRow("empty-400") << 400 << 0 << false << 0;
+        QTest::newRow("text-400") << 400 << 1 << false << 0;
+        QTest::newRow("method-404") << 404 << -32601 << false << 0;
+        QTest::newRow("empty-405") << 405 << 0 << false << 0;
+        QTest::newRow("auth-401") << 401 << -32600 << false << 0;
+        QTest::newRow("auth-403") << 403 << -32600 << false << 0;
+        QTest::newRow("redirect") << 307 << 0 << false << 0;
+        QTest::newRow("timeout") << 0 << 0 << false << 0;
+        QTest::newRow("typescript-v1-null-id") << 400 << -32000 << true << 1;
+        QTest::newRow("typescript-v1-probe-id") << 400 << -32000 << true << 0;
+        QTest::newRow("different-id") << 400 << -32000 << false << 2;
+        QTest::newRow("numeric-id") << 400 << -32000 << false << 3;
+        QTest::newRow("modern-version-null-id") << 400 << -32022 << false << 1;
+        QTest::newRow("modern-capability-null-id") << 400 << -32021 << false << 1;
+        QTest::newRow("proxy-auth-407") << 407 << -32000 << false << 0;
     }
     void fallback()
     {
-        QFETCH(int,status); QFETCH(int,code); QFETCH(bool,allowed); Server server;
+        QFETCH(int,status); QFETCH(int,code); QFETCH(bool,allowed); QFETCH(int,idMode); Server server;
         server.handler = [&](const Server::Request &request) {
             if (request.method() == QLatin1String("server/discover")) {
                 if (status == 0) return;
-                auto body = code == 0 ? QByteArray{} : code == 1 ? QByteArray("legacy text") : json(errorEnvelope(request.id(),code));
+                const QJsonValue id = idMode == 1 ? QJsonValue(QJsonValue::Null)
+                    : idMode == 2 ? QJsonValue(QStringLiteral("another-id"))
+                    : idMode == 3 ? QJsonValue(7) : QJsonValue(request.id());
+                auto body = code == 0 ? QByteArray{} : code == 1 ? QByteArray("legacy text") : json(errorEnvelope(id,code));
                 const auto extra = status == 307 ? QByteArray("Location: /elsewhere\r\n")
                     : allowed ? QByteArray("Mcp-Session-Id: uninitialized-probe-session\r\n") : QByteArray{};
                 Server::respond(request,body,status,"application/json",extra); return;
@@ -349,6 +359,7 @@ private slots:
             const auto expected = status == 0 ? Error::Timeout
                 : (status == 401 || status == 403) ? Error::AuthenticationError
                 : code == -32020 ? Error::HeaderMismatch
+                : (idMode != 0) ? Error::InvalidMessage
                 : (code != 0 && code != 1 && status != 307) ? Error::RemoteError : Error::HttpError;
             QCOMPARE(errors.size(),1); QCOMPARE(observed(errors).code,expected);
             QVERIFY(observed(errors).code != Error::LegacyDiscovery);
@@ -357,11 +368,27 @@ private slots:
         for (const auto &request : server.requests) QVERIFY(request.verb != "GET");
         client.close();
     }
+    void forcedModernDoesNotFallback()
+    {
+        Server server;
+        server.handler = [&](const Server::Request &request) {
+            Server::respond(request,json(errorEnvelope(QJsonValue(QJsonValue::Null),-32000)),400);
+        };
+        ClientOptions options; options.version = Version::V20260728;
+        McpClient client(std::make_unique<HttpTransport>(server.options()),options);
+        QSignalSpy errors(&client,&McpClient::errorOccurred);
+        client.open(); QTRY_COMPARE(client.state(),McpClient::Failed);
+        QCOMPARE(errors.size(),1); QCOMPARE(observed(errors).code,Error::HttpError);
+        QCOMPARE(observed(errors).remoteCode,-32000); QCOMPARE(observed(errors).httpStatus,400);
+        QCOMPARE(server.count(QStringLiteral("server/discover")),1);
+        QCOMPARE(server.count(QStringLiteral("initialize")),0);
+        client.close();
+    }
     void noReplay_data()
     {
         QTest::addColumn<int>("mode");
-        const char *names[]{"disconnect","http-500","redirect","auth-401","auth-403","header-mismatch","interaction","unknown-result","session-404"};
-        for (int i = 0; i < 9; ++i) QTest::newRow(names[i]) << i;
+        const char *names[]{"disconnect","http-500","redirect","auth-401","auth-403","header-mismatch","interaction","unknown-result","session-404","legacy-error-after-call"};
+        for (int i = 0; i < 10; ++i) QTest::newRow(names[i]) << i;
     }
     void noReplay()
     {
@@ -374,6 +401,7 @@ private slots:
             if (mode == 3 || mode == 4) { Server::respond(request,{},mode == 3 ? 401 : 403); return; }
             if (mode == 5) { Server::respond(request,json(errorEnvelope(request.id(),-32020)),400); return; }
             if (mode == 8) { Server::respond(request,{},404); return; }
+            if (mode == 9) { Server::respond(request,json(errorEnvelope(QJsonValue(QJsonValue::Null),-32000)),400); return; }
             auto result = fixture("modern-call"); result.insert(QStringLiteral("resultType"),mode == 6 ? QStringLiteral("input_required") : QStringLiteral("unknown")); Server::result(request,result,false);
         };
         ClientOptions options; if (legacy) options.version = Version::V20251125;
@@ -383,7 +411,7 @@ private slots:
         QTRY_COMPARE(count,1);
         const Error::Code expected[]{Error::NetworkError,Error::RemoteError,Error::HttpError,
             Error::AuthenticationError,Error::AuthenticationError,Error::HeaderMismatch,
-            Error::UnsupportedInteraction,Error::InvalidMessage,Error::HttpError};
+            Error::UnsupportedInteraction,Error::InvalidMessage,Error::HttpError,Error::HttpError};
         QCOMPARE(result.error.code,expected[mode]); QTest::qWait(75); QCOMPARE(count,1); QCOMPARE(server.count(QStringLiteral("tools/call")),1);
         QCOMPARE(server.count(QStringLiteral("initialize")),legacy ? 1 : 0); QCOMPARE(client.pendingRequests(),0);
         if (mode == 6) QCOMPARE(result.error.code,Error::UnsupportedInteraction);

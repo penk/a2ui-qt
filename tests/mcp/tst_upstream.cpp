@@ -508,7 +508,6 @@ void UpstreamTest::kanban()
     ViewerMcpOptions options;
     options.enabled = true;
     options.publishedCatalog = true;
-    options.version = Version::V20251125;
     options.http.endpoint = QUrl(QStringLiteral("http://127.0.0.1:%1/mcp").arg(viewerProxy.serverPort()));
     options.http.allowLoopbackHttp = true;
     options.call = QStringLiteral("open_board");
@@ -551,7 +550,7 @@ void UpstreamTest::kanban()
     QVERIFY2(ui.warnings.isEmpty(), qPrintable(ui.warnings.join(QLatin1Char('\n'))));
     const auto viewerRequests = rpcRequests(runDirectory + QStringLiteral("/viewer-mcp"));
     const auto agentRequests = rpcRequests(runDirectory + QStringLiteral("/agent-mcp"));
-    QCOMPARE(count(viewerRequests, QStringLiteral("server/discover")), 0);
+    QCOMPARE(count(viewerRequests, QStringLiteral("server/discover")), 1);
     QCOMPARE(count(viewerRequests, QStringLiteral("initialize")), 1);
     for (const auto &value : viewerRequests) {
         const auto request = value.toObject();
@@ -577,6 +576,9 @@ void UpstreamTest::kanban()
         QCOMPARE(hash(source + QLatin1Char('/') + it.key()), it.value().toString());
     const QJsonObject summary { { QStringLiteral("sample"), QStringLiteral("kanban") },
         { QStringLiteral("agent"), QStringLiteral("scripted") },
+        { QStringLiteral("discoveryMode"), QStringLiteral("auto") },
+        { QStringLiteral("discoveryProbes"), count(viewerRequests, QStringLiteral("server/discover")) },
+        { QStringLiteral("initializations"), count(viewerRequests, QStringLiteral("initialize")) },
         { QStringLiteral("unchangedSourceFiles"), original.size() },
         { QStringLiteral("cardStreaming"), false },
         { QStringLiteral("outerState"), QStringLiteral("Failed") }, { QStringLiteral("errors"), refusal },

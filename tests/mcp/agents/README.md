@@ -110,7 +110,7 @@ When A2A and the viewer are built, `mcp-upstream` carries the same `mcp-live`
 label. Its Kanban row mounts the viewer's `Main.qml` with separate outer and
 MCP sessions. The frozen agent's `streaming:false` card is refused by the
 existing A2A client before any turn. Its counters and Quick-Add controls do not
-arrive. The MCP sidecar, explicitly configured for 2025-11-25, bootstraps
+arrive. The MCP sidecar uses automatic discovery, negotiates 2025-11-25, bootstraps
 `open_board` and shows the fixed notice without reading HTML. It records the
 card, exact error, MCP HTTP traces, tree/props and source hashes under
 `mcp-upstream-results`. HTML drag/drop, selection and bridge traffic are unavailable.
