@@ -1304,7 +1304,8 @@ takes over the processor's outbound listener and owns surfaces created during
 attachment, including surfaces created through direct processor calls.
 Pre-existing surfaces stay host-owned. Their data, actions, calls and errors are
 not sent to the agent. Incoming agent messages cannot modify, delete or replace
-these surfaces.
+these surfaces. Renderer calls targeting them receive "Surface not found" before
+argument evaluation.
 An agent still receives the errors that its own messages cause.
 
 | Member | Description |

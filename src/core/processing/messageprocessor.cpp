@@ -684,7 +684,8 @@ void MessageProcessor::apply(const AgentToRendererMessage &message, const std::o
             // DataContext borrows only weak data-model state, while the catalog
             // and host snapshots remain valid until the request has answered.
             auto *target = m.surfaceId ? m_model.surface(*m.surfaceId) : nullptr;
-            if (m.surfaceId && !target) {
+            if (m.surfaceId && (!target || (peerInput && m_peerSurfaceAdmission
+                && !m_peerSurfaceAdmission(detail::SurfaceAccess::lifetime(*target))))) {
                 emitOutbound({{QStringLiteral("version"), QStringLiteral("1.0")}, {QStringLiteral("rendererFunctionResponse"), QJsonObject{
                     {QStringLiteral("functionCallId"), m.functionCallId}, {QStringLiteral("error"), QJsonObject{{QStringLiteral("code"), QStringLiteral("INVALID_FUNCTION_CALL")}, {QStringLiteral("message"), QStringLiteral("Surface not found: ") + *m.surfaceId}}}}}});
                 return;

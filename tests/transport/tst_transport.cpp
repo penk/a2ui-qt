@@ -104,6 +104,7 @@ private slots:
     void sessionPreservesLocalSurface();
     void sessionKeepsLocalSurfaceTraffic();
     void peerCannotMutateHostSurface();
+    void peerCannotReadHostSurface();
     void stoppedSessionCannotClearReplacement();
     void sessionHandoffDuringCancellation();
     void sessionReadyReentrancy();
@@ -1094,6 +1095,42 @@ void TransportTest::peerCannotMutateHostSurface()
     QCoreApplication::processEvents();
     QCOMPARE(processor.model().surface(u"s"), original.data());
     QVERIFY(!original->isDisposed());
+}
+
+void TransportTest::peerCannotReadHostSurface()
+{
+    MessageProcessor processor({sessionRpcCatalog()});
+    processor.processMessages(sessionRpcCreate());
+    auto *host = processor.model().surface(u"s");
+    host->dataModel().set(JsonPointer::parse(u"/secret"), QStringLiteral("s3"));
+    LifetimeTransport transport;
+    TransportSession session(processor, transport);
+    transport.feed(hello(false));
+    QSignalSpy sent(&session, &TransportSession::outbound);
+    auto call = sessionRpcCall(QStringLiteral("echo"));
+    call.insert(QStringLiteral("args"), QJsonObject{{QStringLiteral("value"), QJsonObject{{QStringLiteral("@path"), QStringLiteral("/secret")}}}});
+    for (const auto &id : {QStringLiteral("s"), QStringLiteral("unknown")}) {
+        const auto before = sent.size();
+        transport.feed(message({{QStringLiteral("version"), QStringLiteral("1.0")}, {QStringLiteral("callRendererFunction"),
+            QJsonObject{{QStringLiteral("surfaceId"), id}, {QStringLiteral("functionCallId"), id}, {QStringLiteral("callFunction"), call}}}}));
+        QCOMPARE(sent.size(), before + 1);
+        const auto response = sent.last().first().toJsonObject().value(QStringLiteral("message")).toObject().value(QStringLiteral("rendererFunctionResponse")).toObject();
+        validateOutbound(sent.last().first().toJsonObject().value(QStringLiteral("message")).toObject());
+        QVERIFY(!response.contains(QStringLiteral("value")));
+        const auto error = response.value(QStringLiteral("error")).toObject();
+        QCOMPARE(error.value(QStringLiteral("code")), QJsonValue(QStringLiteral("INVALID_FUNCTION_CALL")));
+        QCOMPARE(error.value(QStringLiteral("message")), QJsonValue(QStringLiteral("Surface not found: ") + id));
+        QVERIFY(!QJsonDocument(response).toJson().contains("s3"));
+    }
+    session.stop(); QCoreApplication::processEvents();
+    QCOMPARE(processor.model().surface(u"s"), host);
+    QJsonObject local;
+    processor.setOutboundListener([&](QJsonObject response) { local = response; });
+    processor.processMessages(QJsonObject{{QStringLiteral("version"), QStringLiteral("1.0")}, {QStringLiteral("callRendererFunction"),
+        QJsonObject{{QStringLiteral("surfaceId"), QStringLiteral("s")}, {QStringLiteral("functionCallId"), QStringLiteral("host-direct")}, {QStringLiteral("callFunction"), call}}}});
+    QCOMPARE(local.value(QStringLiteral("rendererFunctionResponse")).toObject().value(QStringLiteral("value")), QJsonValue(QStringLiteral("s3")));
+    QCOMPARE(sent.size(), 2);
+    QCOMPARE(host->dataModel().get(JsonPointer::parse(u"/secret")), QJsonValue(QStringLiteral("s3")));
 }
 
 void TransportTest::stoppedSessionCannotClearReplacement()

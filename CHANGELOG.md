@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Peer renderer-function calls cannot read data from host-owned surfaces.
 - MCP validation limits and throwing completions return safe errors without
   interrupting request settlement or blocking queued calls.
 - Incoming peer updates and deletes cannot modify host-owned surfaces;
